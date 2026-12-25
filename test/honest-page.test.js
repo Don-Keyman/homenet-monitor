@@ -64,7 +64,7 @@ const snapOf = (mon) => JSON.parse(JSON.stringify(mon.snapshot(NOW)));
 async function page(mon, hash, prefs = { style: 'plain' }) {
   return loadPage(PAGE, { hash, prefs, answers: { 'api/snapshot': snapOf(mon), 'api/session': HERE } });
 }
-const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
+const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
 const SCREENS = ['#now', '#devices', '#network/gateway', '#network/router', '#network/pc', '#activity'];
 const BAD = /Invalid Date|undefined|NaN|\bnull\b/;
 // The words the page gives a look time: the clock for today, "yesterday at" or the day name and "at" for another day. Worked out by the calendar, in whatever zone the test runs in.

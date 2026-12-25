@@ -22,7 +22,7 @@ const HERE = { here: true, signedIn: true, passcodeSet: false };
 const NOW = Date.UTC(2026, 11, 10, 18, 31, 0);
 const STEP = 10e3; const MBPS = 125000;
 const BAD = /Invalid Date|undefined|NaN|\bnull\b/;
-const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
+const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
 const SERIES = ['internet', 'pc', 'router', 'gwwifi', 'inside'];
 
 const opened = [];

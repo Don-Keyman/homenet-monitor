@@ -22,7 +22,7 @@ const MIN = 60e3; const HOUR = 60 * MIN; const DAY = 24 * HOUR;
 const cfg = () => ({ ...merge(DEFAULTS, {}), home: '/nonexistent' });
 const LINKS = ['internet', 'pc', 'router', 'gwwifi'];
 const THIS_PC = (down = 0, up = 0) => ({ ts: NOW, host: 'MADE-UP', nic: { name: 'Ethernet', linkBps: 1e9, errors: 0, discards: 0 }, downBps: down, upBps: up, programs: [], listeners: [] });
-const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
+const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
 const BAD = /Invalid Date|undefined|NaN|\bnull\b/;
 
 const opened = [];

@@ -1,0 +1,109 @@
+/* ---- acid house: the lit house turned up loud ------------------------------------------------
+   "Acid house" style only (Look > Style). The page still says data-style="house", so every lit-house rule
+   applies, and adds data-trip: every rule here starts from :root[data-trip], so the other styles never see it.
+   Four ideas: colour drifts slowly behind the page like oil on water, paint drips off the header,
+   the lettering is poured in moving colour, and every panel is a slightly melted shape with a rainbow edge.
+   What you read stays put: body text, readings, blue for in, orange for out and the status colours are untouched.
+   All of it stands still when Look > Movement is off or the device asks for less motion. */
+:root[data-trip]{--t1:#c4007f;--t2:#6a1fc2;--t3:#00746a;--t4:#a3006a;--t5:#4a12a0; /* day: deep enough to read as lettering on cream */
+  --b1:#ff5fc0;--b2:#fff06a;--b3:#9dff6a;--b4:#5ff0e0;--b5:#b98cff;--ring:rgba(43,15,77,.07);
+  --p1:#ff2fa8;--p2:#ffd400;--p3:#46d81e;--p4:#00c9b8;--p5:#8a3dff;
+  --hsh:#fff7e3;--page:#ffb7df;--funk:#e0158a;--shadow:0 10px 30px rgba(106,31,194,.3)}
+@media (prefers-color-scheme:dark){:root[data-trip]:not([data-theme="light"]){--t1:#ff5cc4;--t2:#ffe53a;--t3:#8dff5c;--t4:#3ff5e2;--t5:#c79bff;
+  --b1:#c2188f;--b2:#7a5cff;--b3:#0f8f7f;--b4:transparent;--b5:#5a1fd0;--ring:rgba(255,241,208,.045);--p1:var(--t1);--p2:var(--t2);--p3:var(--t3);--p4:var(--t4);--p5:var(--t5);--hsh:#0d0420;--page:#0d0420;--funk:#ff3fb4}}
+:root[data-trip][data-theme="dark"]{--t1:#ff5cc4;--t2:#ffe53a;--t3:#8dff5c;--t4:#3ff5e2;--t5:#c79bff;
+  --b1:#c2188f;--b2:#7a5cff;--b3:#0f8f7f;--b4:transparent;--b5:#5a1fd0;--ring:rgba(255,241,208,.045);--p1:var(--t1);--p2:var(--t2);--p3:var(--t3);--p4:var(--t4);--p5:var(--t5);--hsh:#0d0420;--page:#0d0420;--funk:#ff3fb4}
+/* --pour is for lettering, --paint for decoration: the same at night, and by day the paint is brighter than letters could be */
+:root[data-trip]{--pour:linear-gradient(100deg,var(--t1),var(--t2),var(--t3),var(--t4),var(--t5),var(--t1),var(--t2));--paint:linear-gradient(100deg,var(--p1),var(--p2),var(--p3),var(--p4),var(--p5),var(--p1),var(--p2))}
+
+/* the sky: big soft pools of colour that turn slowly, and faint rings that breathe. Only transform moves, so it is cheap to draw. */
+:root[data-trip] body{background-image:none}
+:root[data-trip] body::before,:root[data-trip] body::after{content:"";position:fixed;z-index:-1;pointer-events:none}
+:root[data-trip] body::before{inset:-30vmax;
+  background:radial-gradient(circle at 24% 30%,var(--b1) 0,transparent 30%),radial-gradient(circle at 72% 22%,var(--b2) 0,transparent 27%),
+    radial-gradient(circle at 78% 70%,var(--b3) 0,transparent 31%),radial-gradient(circle at 30% 76%,var(--b5) 0,transparent 30%),radial-gradient(circle at 50% 50%,var(--b4) 0,transparent 22%);
+  animation:tripturn 70s linear infinite}
+:root[data-trip] body::after{inset:-20vmax;background:repeating-radial-gradient(circle at 50% 42%,transparent 0 26px,var(--ring) 26px 52px);animation:tripbreathe 16s ease-in-out infinite}
+/* heat: a faster swirl between the pools and the rings that fades in as the network gets busy (data-busy 0 to 3, set by the page's script) */
+:root[data-trip] .app::before{content:"";position:fixed;inset:-30vmax;z-index:-1;pointer-events:none;opacity:0;transition:opacity 3s linear;
+  background:conic-gradient(var(--p1),transparent 18%,var(--p2) 34%,transparent 50%,var(--p5) 66%,transparent 82%,var(--p1));animation:tripturn 14s linear infinite reverse}
+:root[data-trip][data-busy="1"] .app::before{opacity:.2}:root[data-trip][data-busy="2"] .app::before{opacity:.38}:root[data-trip][data-busy="3"] .app::before{opacity:.6}
+:root[data-trip][data-busy="3"] body::after{animation-duration:6s}
+:root[data-trip] .nowall{justify-content:center;margin-top:var(--s2)}
+@keyframes tripturn{to{transform:rotate(360deg)}}
+@keyframes tripbreathe{50%{transform:scale(1.18)}}
+@keyframes trippour{to{background-position:-200% 0}}
+
+/* the header: its three stripes melt into paint that hangs over the page. It hangs outside the header, so nothing moves down to make room.
+   Two coats: the front one is still, the back one slowly runs longer and draws back. The shapes are uneven on purpose and
+   were made by scripts/make-drips.js (the numbers are beside each one); the two tiles have different widths, so the pair rarely repeats. */
+:root[data-trip]{--drip1:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 43' preserveAspectRatio='none'%3E%3Cfilter id='s' x='-5%' y='-20%' width='110%' height='140%'%3E%3CfeGaussianBlur stdDeviation='0.7'/%3E%3C/filter%3E%3Cpath filter='url(%23s)' d='M-6 -6V9Q-2.2 9.2 1.6 7.8C7.2 7.8 7.2 15.8 12.8 15.8S19.5 7.8 25.1 7.8Q26.6 9.7 28.2 8.7C30.8 8.7 31.9 10 31.9 11.3C31.8 15.6 30.8 16.1 30.8 18.5C30.8 22.1 36.1 22.1 36.1 18.5C36.1 16.1 35 15.6 35.1 11.3C35.1 10 36.1 8.7 38.7 8.7Q42.3 9 46 9C54.6 9 54.6 25.3 60.9 25.3S67.5 9 76.2 9Q79.9 9 83.7 9.4C86.3 9.4 87.4 10.7 87.4 12C86.9 14.1 85.9 12.8 85.9 15.2C85.9 18.8 91.2 18.8 91.2 15.2C91.2 12.8 90.1 14.1 90.6 12C90.6 10.7 91.7 9.4 94.2 9.4Q96 8.4 97.7 9.6C103.2 9.6 103.2 13.2 106.7 13.2S110.5 9.6 116 9.6Q126.2 7.8 136.5 8C140.7 8 141.3 10.1 141.3 12.2C141.4 13.8 140.8 13.8 140.8 16.1C140.8 19.5 145.9 19.5 145.9 16.1C145.9 13.8 145.3 13.8 145.2 12.2C145.2 10.1 145.8 8 150 8Q150 8 150 9.3C155.7 9.3 155.7 19.5 160.4 19.5S165.2 9.3 170.9 9.3Q173.3 7.9 175.7 9.4C182.3 9.4 182.3 13.7 187.5 13.7S193.4 9.4 200 9.4Q211.9 10.1 223.8 9.1C228.1 9.1 228.1 16.2 231.1 16.2S233.7 9.1 238 9.1Q249.7 10.2 261.3 8.5C265 8.5 265.7 10.3 265.7 12.1C265.2 16.5 264.5 17.8 264.5 20.3C264.5 24 270 24 270 20.3C270 17.8 269.3 16.5 269.8 12.1C269.8 10.3 270.5 8.5 274.1 8.5Q278.2 7.2 282.3 8.6C287 8.6 288.7 10.9 288.7 13.3C288.7 21.9 287.1 23.1 287.1 27.8C287.1 34.7 297.3 34.7 297.3 27.8C297.3 23.1 295.7 21.9 295.6 13.3C295.6 10.9 297.3 8.6 302 8.6Q308.9 7.2 315.8 8.8C320 8.8 320.5 10.9 320.5 13.1C321.2 14.6 320.7 14.3 320.7 16.7C320.7 20.2 325.9 20.2 325.9 16.7C325.9 14.3 325.3 14.6 324.7 13.1C324.7 10.9 325.2 8.8 329.4 8.8Q325.6 8.1 321.7 8.8C328.9 8.8 328.9 14.4 336.2 14.4S342.1 8.8 349.3 8.8Q356.7 8.9 364.2 10.1C367.2 10.1 367.2 17.4 369.6 17.4S373.2 10.1 376.3 10.1Q378.8 10.1 381.2 9.1C385.3 9.1 385.3 14.7 389.1 14.7S394 9.1 398 9.1Q397.9 10.1 397.8 8.8C403.4 8.8 404.6 11.7 404.6 14.5C403.9 21.1 402.7 24.6 402.7 27.7C402.7 32.4 409.7 32.4 409.7 27.7C409.7 24.6 408.5 21.1 409.2 14.5C409.2 11.7 410.4 8.8 416 8.8Q419.7 8.3 423.3 9C425.6 9 426.5 10.2 426.5 11.3C426.9 18.7 426 21.9 426 24.2C426 27.6 431 27.6 431 24.2C431 21.9 430.1 18.7 429.8 11.3C429.8 10.2 430.6 9 432.9 9Q432.4 9.8 431.8 9.9C437.9 9.9 437.9 21 443.1 21S446.9 9.9 452.9 9.9Q453.4 10.2 453.8 7.8C461.5 7.8 461.5 15.4 468.8 15.4S477.1 7.8 484.8 7.8Q489.3 9.5 493.8 9.7C498.9 9.7 500.5 12.3 500.5 14.9C500.8 18.2 499.2 18 499.2 21.4C499.2 26.4 506.7 26.4 506.7 21.4C506.7 18 505.2 18.2 504.9 14.9C504.9 12.3 506.4 9.7 511.6 9.7Q515.8 10.5 526 9V-6Z'/%3E%3C/svg%3E"); /* 7 520 9 30 0.7 */
+  --drip2:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 370 32' preserveAspectRatio='none'%3E%3Cfilter id='s' x='-5%' y='-20%' width='110%' height='140%'%3E%3CfeGaussianBlur stdDeviation='0.9'/%3E%3C/filter%3E%3Cpath filter='url(%23s)' d='M-6 -6V6Q0.2 6.3 6.4 6C9.8 6 11.1 7.7 11.1 9.4C11.4 14.6 10.1 14.8 10.1 18.1C10.1 23 17.4 23 17.4 18.1C17.4 14.8 16.2 14.6 15.8 9.4C15.8 7.7 17.1 6 20.5 6Q25.4 5.2 30.3 5.2C35.2 5.2 35.2 10.6 38.3 10.6S42.2 5.2 47.1 5.2Q49.3 6.9 51.5 6.1C53.9 6.1 53.9 12.4 57.1 12.4S59.2 6.1 61.6 6.1Q61.2 4.7 60.8 6.3C65.8 6.3 66.7 8.8 66.7 11.4C67 15.4 66.2 16 66.2 19.3C66.2 24.2 73.4 24.2 73.4 19.3C73.4 16 72.6 15.4 72.2 11.4C72.2 8.8 73.1 6.3 78.1 6.3Q88.1 5.8 98.1 5.9C101 5.9 101.8 7.4 101.8 8.8C102.3 13.9 101.5 16 101.5 18.2C101.5 21.3 106.2 21.3 106.2 18.2C106.2 16 105.4 13.9 104.9 8.8C104.9 7.4 105.7 5.9 108.6 5.9Q113.4 6.2 118.2 5C122.3 5 123 7 123 9.1C123.5 9.2 122.8 7.1 122.8 9.8C122.8 13.8 128.8 13.8 128.8 9.8C128.8 7.1 128.2 9.2 127.6 9.1C127.6 7 128.3 5 132.4 5Q132.2 6.8 132.1 6.1C138.3 6.1 138.3 15.2 142.6 15.2S146.3 6.1 152.6 6.1Q155 6.1 157.5 5.7C161.2 5.7 161.8 7.6 161.8 9.4C161.7 10 161 8.1 161 10.7C161 14.6 166.8 14.6 166.8 10.7C166.8 8.1 166.1 10 166.3 9.4C166.3 7.6 166.9 5.7 170.6 5.7Q174 4.8 177.4 6.6C181.2 6.6 182.1 8.5 182.1 10.4C182.2 10.6 181.3 9.1 181.3 11.4C181.3 14.8 186.3 14.8 186.3 11.4C186.3 9.1 185.5 10.6 185.4 10.4C185.4 8.5 186.2 6.6 190 6.6Q191.3 5.6 192.5 5.6C195.4 5.6 196.3 7 196.3 8.4C196.2 12.8 195.3 14.6 195.3 16.6C195.3 19.6 199.7 19.6 199.7 16.6C199.7 14.6 198.8 12.8 198.9 8.4C198.9 7 199.8 5.6 202.7 5.6Q201.8 5.8 200.9 4.9C205.7 4.9 206.6 7.3 206.6 9.7C206.3 10.8 205.4 9.3 205.4 12.3C205.4 16.9 212.2 16.9 212.2 12.3C212.2 9.3 211.3 10.8 211.6 9.7C211.6 7.3 212.5 4.9 217.3 4.9Q228.2 6.3 239.1 5.4C248.3 5.4 248.3 13.2 255.5 13.2S261.5 5.4 270.7 5.4Q272.7 3.9 274.7 4.9C278.6 4.9 278.6 14.6 282.9 14.6S286.8 4.9 290.6 4.9Q293.3 7.2 295.9 6.6C299.2 6.6 300.4 8.2 300.4 9.8C300.1 10.7 298.9 8.9 298.9 11.4C298.9 15.1 304.4 15.1 304.4 11.4C304.4 8.9 303.2 10.7 303.5 9.8C303.5 8.2 304.7 6.6 308 6.6Q320 5.5 332.1 6.9C337.5 6.9 337.5 14.4 342.4 14.4S346.6 6.9 352.1 6.9Q361 7.5 376 6V-6Z'/%3E%3C/svg%3E"); /* 23 370 6 22 0.9 60 */
+  --drip3:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 330 22' preserveAspectRatio='none'%3E%3Cfilter id='s' x='-5%' y='-20%' width='110%' height='140%'%3E%3CfeGaussianBlur stdDeviation='0.6'/%3E%3C/filter%3E%3Cpath filter='url(%23s)' d='M-6 -6V3Q-6.1 3.4 -6.1 2.9C5.1 2.9 5.1 9.5 14.3 9.5S22 2.9 33.2 2.9Q32.3 4.3 31.5 4C35.2 4 36.3 5.9 36.3 7.7C36.6 9.3 35.5 8.5 35.5 10.9C35.5 14.6 40.9 14.6 40.9 10.9C40.9 8.5 39.8 9.3 39.5 7.7C39.5 5.9 40.6 4 44.3 4Q75.7 2.6 107.1 3.7C113.1 3.7 114.6 6.6 114.6 9.6C114.2 10.1 112.7 8.1 112.7 11.5C112.7 16.7 120.3 16.7 120.3 11.5C120.3 8.1 118.8 10.1 119.2 9.6C119.2 6.6 120.7 3.7 126.6 3.7Q121.2 5 115.8 3.3C125.7 3.3 125.7 10.5 131.7 10.5S137.8 3.3 147.7 3.3Q157.7 2.2 167.7 3.2C171.5 3.2 172.6 5.1 172.6 6.9C172.3 7.8 171.2 6.8 171.2 9C171.2 12.4 176.2 12.4 176.2 9C176.2 6.8 175.1 7.8 175.4 6.9C175.4 5.1 176.5 3.2 180.2 3.2Q191.1 1.6 201.9 2.3C205.6 2.3 206.4 4.2 206.4 6C207 9.3 206.2 9.1 206.2 11.9C206.2 16.1 212.4 16.1 212.4 11.9C212.4 9.1 211.6 9.3 211 6C211 4.2 211.8 2.3 215.5 2.3Q221.8 1.5 228 2.3C233.9 2.3 233.9 10.2 237.4 10.2S242.5 2.3 248.3 2.3Q265.9 2.5 283.5 3.7C286.3 3.7 286.3 8.8 287.9 8.8S291 3.7 293.7 3.7Q311.9 4.5 336 3V-6Z'/%3E%3C/svg%3E"); /* 41 330 3 15 0.6 110 */
+  --drip4:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 410 19' preserveAspectRatio='none'%3E%3Cfilter id='s' x='-5%' y='-20%' width='110%' height='140%'%3E%3CfeGaussianBlur stdDeviation='0.5'/%3E%3C/filter%3E%3Cpath filter='url(%23s)' d='M-6 -6V2Q-1.5 2.4 2.9 2.2C9.4 2.2 9.4 9.5 13.5 9.5S17.8 2.2 24.3 2.2Q33.2 1.3 42 3.1C45.5 3.1 45.5 8.4 48.5 8.4S50 3.1 53.5 3.1Q54 2.2 54.6 2.5C57.9 2.5 57.9 10.3 61.8 10.3S64.2 2.5 67.5 2.5Q69.4 0.9 71.2 1.8C75.1 1.8 76.2 3.7 76.2 5.7C76.4 8.1 75.3 8.3 75.3 10.6C75.3 14.1 80.5 14.1 80.5 10.6C80.5 8.3 79.4 8.1 79.2 5.7C79.2 3.7 80.2 1.8 84.1 1.8Q83.5 0.5 82.9 1.2C90.1 1.2 90.1 8.3 95.9 8.3S100.1 1.2 107.4 1.2Q107.8 0.9 108.3 2.2C111.1 2.2 111.9 3.6 111.9 5C111.8 6.1 111 4.5 111 6.7C111 10.1 116 10.1 116 6.7C116 4.5 115.2 6.1 115.3 5C115.3 3.6 116.1 2.2 118.9 2.2Q136.6 1.9 154.3 2.6C157.3 2.6 157.3 6.2 159.3 6.2S161.8 2.6 164.8 2.6Q167.6 1.6 170.3 2.2C172.6 2.2 172.6 5.3 175.1 5.3S177.4 2.2 179.6 2.2Q203.4 0.9 227.2 1.9C229.9 1.9 230.6 3.2 230.6 4.6C230 6.3 229.3 5.6 229.3 7.7C229.3 10.7 233.8 10.7 233.8 7.7C233.8 5.6 233.2 6.3 233.7 4.6C233.7 3.2 234.4 1.9 237.1 1.9Q259.9 2.1 282.6 1.4C284.9 1.4 285.4 2.5 285.4 3.6C285.2 5.7 284.8 4.6 284.8 6.8C284.8 10.1 289.6 10.1 289.6 6.8C289.6 4.6 289.1 5.7 289.2 3.6C289.2 2.5 289.7 1.4 292 1.4Q294.9 3.6 297.9 3C300 3 300.9 4.1 300.9 5.1C300.9 8.8 300 9.2 300 11.2C300 14.2 304.5 14.2 304.5 11.2C304.5 9.2 303.6 8.8 303.6 5.1C303.6 4.1 304.4 3 306.6 3Q327.3 3.7 348.1 1.6C359.2 1.6 359.2 10.6 365.7 10.6S373.5 1.6 384.5 1.6Q378.5 0.5 372.4 1.9C381.3 1.9 381.3 9.3 388.6 9.3S394.7 1.9 403.6 1.9Q406.8 3.5 416 2V-6Z'/%3E%3C/svg%3E")} /* 58 410 2 13 0.5 70 */
+:root[data-trip] .top::after{bottom:-34px;height:43px;border-radius:0;background:var(--paint) 0 0/200% 100%;animation:trippour 18s linear infinite;
+  -webkit-mask:var(--drip1) 0 0/520px 43px repeat-x;mask:var(--drip1) 0 0/520px 43px repeat-x}
+:root[data-trip] .top::before{content:"";position:absolute;left:0;right:0;bottom:-26px;height:32px;pointer-events:none;opacity:.75;transform-origin:50% 0;
+  background:var(--paint) 60% 0/260% 100%;-webkit-mask:var(--drip2) 140px 0/370px 32px repeat-x;mask:var(--drip2) 140px 0/370px 32px repeat-x;animation:triprun 11s ease-in-out infinite}
+@keyframes triprun{50%{transform:scaleY(1.45)}}
+
+/* room for the drips: the page starts a little lower, and so does anything that pins itself under the header */
+:root[data-trip]{--toph:87px;scroll-padding-top:95px}
+:root[data-trip] .top{margin-bottom:calc(var(--s2) + 16px)}
+@media (prefers-contrast:more){:root[data-trip]{--toph:67px;scroll-padding-top:73px}:root[data-trip] .top{margin-bottom:var(--s2)}}
+
+/* lettering: poured colour that slides along, with a solid shadow so the letters keep their edge */
+:root[data-trip] .sky h2.say,:root[data-trip] .brief h2.say,:root[data-trip] .marq b,:root[data-trip] .fname,:root[data-trip] .crumb b,:root[data-trip] .brand h1{
+  background:var(--pour) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+  text-shadow:none;animation:trippour 14s linear infinite}
+:root[data-trip] .sky h2.say,:root[data-trip] .brief h2.say{filter:drop-shadow(2px 2px 0 var(--hsh)) drop-shadow(-1px -1px 0 var(--hsh));padding-bottom:4px}
+:root[data-trip] .marq b,:root[data-trip] .fname{filter:drop-shadow(2px 2px 0 var(--p2)) drop-shadow(2px 2px 0 var(--p1))}
+:root[data-trip][data-theme="dark"] .marq b,:root[data-trip][data-theme="dark"] .fname{filter:drop-shadow(2px 2px 0 var(--sh2)) drop-shadow(2px 2px 0 var(--sh1))}
+@media (prefers-color-scheme:dark){:root[data-trip]:not([data-theme="light"]) .marq b,:root[data-trip]:not([data-theme="light"]) .fname{filter:drop-shadow(2px 2px 0 var(--sh2)) drop-shadow(2px 2px 0 var(--sh1))}}
+
+/* panels: a rainbow edge, a slightly melted outline (no two alike in a row), and a hard offset shadow like a misprinted poster */
+:root[data-trip] .card{border:3px solid transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--ta,20deg),var(--p1),var(--p2),var(--p3),var(--p4),var(--p5),var(--p1)) border-box;
+  border-radius:30px 18px 34px 20px/22px 32px 20px 30px;box-shadow:5px 6px 0 color-mix(in srgb,var(--p5) 55%,transparent)}
+:root[data-trip] .card:nth-of-type(3n+1){--ta:140deg;border-radius:20px 34px 22px 30px/30px 20px 32px 18px;box-shadow:-5px 6px 0 color-mix(in srgb,var(--p1) 55%,transparent)}
+:root[data-trip] .card:nth-of-type(3n+2){--ta:260deg;border-radius:34px 24px 18px 32px/18px 28px 30px 22px;box-shadow:5px 6px 0 color-mix(in srgb,var(--p4) 55%,transparent)}
+:root[data-trip] .tile{border-radius:26px 16px 24px 14px/16px 26px 14px 24px;box-shadow:3px 3px 0 var(--p1),6px 6px 0 var(--p2),9px 9px 0 var(--p4)}
+:root[data-trip] .tile:nth-child(even){border-radius:16px 26px 14px 24px/26px 16px 24px 14px;box-shadow:-3px 3px 0 var(--p4),-6px 6px 0 var(--p3),-9px 9px 0 var(--p5)}
+:root[data-trip] .btn.pri{box-shadow:3px 3px 0 var(--p1),6px 6px 0 var(--p4)}
+:root[data-trip] .btn.pri:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--p1),3px 3px 0 var(--p4)}
+:root[data-trip] .fchip.on{box-shadow:2px 2px 0 var(--p1),4px 4px 0 var(--p4)}
+:root[data-trip] .marq::after{background:var(--paint) 0 0/200% 100%;animation:trippour 10s linear infinite}
+
+/* a little paint runs off the bottom of each panel, and off the roof into the house. Short, so it never covers what you read. */
+:root[data-trip] .card{position:relative}
+:root[data-trip] .card::after{content:"";position:absolute;left:26px;right:26px;top:calc(100% + 1px);height:22px;pointer-events:none;
+  background:var(--paint) 0 0/200% 100%;-webkit-mask:var(--drip3) 40px 0/330px 22px repeat-x;mask:var(--drip3) 40px 0/330px 22px repeat-x}
+:root[data-trip] .card:nth-of-type(3n+1)::after{-webkit-mask-position:190px 0;mask-position:190px 0;background-position:70% 0}
+:root[data-trip] .card:nth-of-type(3n+2)::after{-webkit-mask-position:290px 0;mask-position:290px 0;background-position:35% 0}
+:root[data-trip] .hbody::after{content:"";position:absolute;left:0;right:0;top:0;height:19px;pointer-events:none;background:var(--funk);
+  -webkit-mask:var(--drip4) 70px 0/410px 19px repeat-x;mask:var(--drip4) 70px 0/410px 19px repeat-x}
+
+/* the house: the arch behind the roof turns its colours, the ground runs with paint, and the unlit windows sway as if seen through heat.
+   Lit windows keep their own bump, and their lamp colours still mean how busy the device is. */
+:root[data-trip] .hz::before{background:repeating-radial-gradient(circle farthest-side at 50% 100%,var(--p5) 0 8%,var(--p1) 8% 16%,var(--p2) 16% 24%,var(--p3) 24% 32%,var(--p4) 32% 40%);animation:triphue 12s linear infinite}
+:root[data-trip] .ground{background:linear-gradient(to bottom,var(--ink) 0 3px,transparent 3px),var(--paint) 0 0/200% 100%;animation:trippour 12s linear infinite}
+:root[data-trip] .win:not(.l3) .pane{animation:tripsway 7s ease-in-out infinite}
+:root[data-trip] .win:nth-child(3n+1):not(.l3) .pane{animation-delay:-2.3s}
+:root[data-trip] .win:nth-child(3n+2):not(.l3) .pane{animation-delay:-4.6s}
+:root[data-trip] .spk{animation:tripspin 9s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes triphue{to{filter:hue-rotate(360deg)}}
+@keyframes tripsway{25%{transform:rotate(-2.5deg) skewX(2deg)}75%{transform:rotate(2.5deg) skewX(-2deg)}}
+@keyframes tripspin{50%{transform:rotate(180deg) scale(1.35)}to{transform:rotate(360deg)}}
+
+/* the bar along the bottom: a poured edge on top */
+:root[data-trip] .tabs{border-top:4px solid transparent;border-image:var(--paint) 1}
+:root[data-trip] .tabs a.on{box-shadow:0 0 0 2px var(--ink),3px 3px 0 2px var(--p1)}
+@media (min-width:1024px){:root[data-trip] .tabs{border-top:0;border-image:none}}
+
+/* people who ask for more contrast, or use their own colours, get the lit house as it was */
+@media (prefers-contrast:more){:root[data-trip] body::before,:root[data-trip] body::after,:root[data-trip] .app::before{display:none}
+  :root[data-trip] .card{background:var(--surface);border-color:var(--ink);box-shadow:none}:root[data-trip] .tile,:root[data-trip] .fchip.on{box-shadow:none}
+  :root[data-trip] .sky h2.say,:root[data-trip] .brief h2.say,:root[data-trip] .marq b,:root[data-trip] .fname,:root[data-trip] .crumb b,:root[data-trip] .brand h1{background:none;color:var(--ink);-webkit-text-fill-color:currentColor;filter:none;animation:none}
+  :root[data-trip] .top::after{bottom:0;height:3px;-webkit-mask:none;mask:none}:root[data-trip] .top::before,:root[data-trip] .card::after,:root[data-trip] .hbody::after{display:none}}
+@media (forced-colors:active){:root[data-trip] body::before,:root[data-trip] body::after,:root[data-trip] .app::before{display:none}
+  :root[data-trip] .sky h2.say,:root[data-trip] .brief h2.say,:root[data-trip] .marq b,:root[data-trip] .fname,:root[data-trip] .crumb b,:root[data-trip] .brand h1{background:none;color:CanvasText;-webkit-text-fill-color:currentColor;filter:none;animation:none}
+  :root[data-trip] .card{background:Canvas;border-color:CanvasText;box-shadow:none}:root[data-trip] .top::before,:root[data-trip] .card::after,:root[data-trip] .hbody::after{display:none}}

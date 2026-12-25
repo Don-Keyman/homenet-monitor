@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en" data-style="house">
+<head>
+<meta charset="utf-8">
+<title>Home network monitor</title>
+<meta name="claude:search" content="A home network monitor dashboard running on sample data. It shows in plain words what the network is doing: traffic through the gateway, the router, the PC, every device, recent events and a built-in helper that answers questions.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" id="themecolor" content="#f9cf58">
+<meta name="application-name" content="Home network">
+<meta name="apple-mobile-web-app-title" content="Home network">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!--NETMON_ICONS-->
+<style>
+/*NETMON_DESIGN*/
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="pulse" id="pulse"></span><h1 id="title">Home network</h1><span class="tag" id="mode">Sample</span></div>
+    <div class="top-r"><span id="clock" class="num" title="Time of the last reading"></span><a class="iconbtn" id="lookbtn" href="#look" aria-label="Look"></a></div>
+  </header>
+  <main id="view" class="grid"></main>
+</div>
+<nav class="tabs" id="tabs" aria-label="Sections"></nav>
+<dialog id="sheet" aria-label="Device details"></dialog>
+<div class="vh" id="say" aria-live="polite"></div>
+<!--NETMON_INLINE-->
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+function own(o,k){return Object.prototype.hasOwnProperty.call(o,k)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+// ---- icons ---------------------------------------------------------------
+var P={
+ tv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+ tablet:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 17.5h2"/>',
+ phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+ laptop:'<rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2.5 19h19"/>',
+ console:'<rect x="2.5" y="8" width="19" height="9" rx="4.5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="12.5" r=".6"/>',
+ speaker:'<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><circle cx="12" cy="14" r="2.8"/><circle cx="12" cy="7.3" r=".6"/>',
+ iot:'<circle cx="12" cy="12" r="2.6"/><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/>',
+ camera:'<rect x="3" y="7" width="12.5" height="10" rx="2"/><path d="M15.5 10.5L21 8v8l-5.5-2.5"/>',
+ printer:'<path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8" rx="2"/><rect x="7" y="13.5" width="10" height="7"/>',
+ pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',
+ unknown:'<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 114 2c-.9.6-1.6 1.1-1.6 2.3"/><circle cx="12" cy="16.8" r=".5"/>',
+ router:'<rect x="3" y="13" width="18" height="6.5" rx="2"/><path d="M7 13V7M17 13V7M12 13v-3"/><circle cx="7.5" cy="16.3" r=".5"/><circle cx="10.5" cy="16.3" r=".5"/>',
+ gateway:'<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><circle cx="12" cy="8" r=".6"/><circle cx="12" cy="11.5" r=".6"/><circle cx="12" cy="15" r=".6"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/>',
+ wifi:'<path d="M3.5 9.5a12.5 12.5 0 0117 0M6.5 13a8.2 8.2 0 0111 0M9.5 16.3a4 4 0 015 0"/><circle cx="12" cy="19.3" r=".6"/>',
+ now:'<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',
+ devices:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+ activity:'<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".7"/><circle cx="4" cy="12" r=".7"/><circle cx="4" cy="18" r=".7"/>',
+ ask:'<path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/>',
+ look:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+ network:'<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18.5" r="2.2"/><circle cx="19" cy="18.5" r="2.2"/><path d="M12 7.2v4.3M12 11.5l-5.6 5.2M12 11.5l5.6 5.2"/>',
+ chev:'<path d="M9 6l6 6-6 6"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+ table:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M10 5v14"/>',
+ offline:'<path d="M3.5 9.5a12.5 12.5 0 0117 0M6.5 13a8.2 8.2 0 0111 0M9.5 16.3a4 4 0 015 0M4 3l16 18"/>'
+};
+function ico(n){return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+(P[n]||P.unknown)+'</svg>'}
+var SEV={
+ alert:{label:'Alert',svg:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6l4 4v6l-4 4H5l-4-4V5z" fill="var(--crit)"/><path d="M8 4.2v4.6" stroke="var(--on-crit,#fff)" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.4" r="1" fill="var(--on-crit,#fff)"/></svg>'},
+ warn:{label:'Worth a look',svg:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2l7 12.8H1z" fill="var(--warn)"/><path d="M8 6v4" stroke="#191919" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="12" r=".9" fill="#191919"/></svg>'},
+ notice:{label:'Note',svg:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="4.8" r=".9" fill="currentColor"/></svg>'},
+ info:{label:'',svg:''},
+ good:{label:'Normal',svg:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--good)"/><path d="M4.7 8.3l2.2 2.2 4.4-4.6" fill="none" stroke="var(--on-good,#fff)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'}
+};
+// One state for a whole card, in its heading: an icon and a few words, so the card can be read without its rows. '' draws nothing.
+function glance(k,t){return t?'<span class="sev gl">'+(k==='off'?WAYST.off[1]:(SEV[k]||SEV.notice).svg)+esc(t)+'</span>':''}
+function sev(s){var v=SEV[s]||SEV.info;return v.label?'<span class="sev">'+v.svg+esc(v.label)+'</span>':''}
+
+// ---- preferences ---------------------------------------------------------
+var ACCENTS={ink:['#000000','#ffffff'],violet:['#5b3fd1','#a995ff'],teal:['#096d62','#4fd0c0'],rose:['#b42d62','#ff8ab5'],moss:['#4a6e1f','#a6d36a']};
+var DEF={partsSeen:'no',sampleHouse:'two',style:'house',theme:'auto',accent:'ink',density:'cozy',text:'normal',motion:'auto',units:'bits',floors:{up:'On the router',down:'On the gateway'},cards:{brief:true,alerts:true,house:true,chart:true,talkers:true,totals:true,sources:true,claude:true,line:true,then:true,drops:true}};
+var CARD_NAMES={brief:'Plain-words summary',alerts:'Things to look at',house:'House map',chart:'Traffic chart',talkers:'Busiest devices',totals:'Today\'s totals',sources:'Where the data comes from',claude:'Claude usage',line:'Internet report card',then:'What was wrong then?',drops:'Dropping off Wi-Fi'};
+function load(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+var prefs=Object.assign({},DEF,load('netmon.prefs',{}));
+prefs.cards=Object.assign({},DEF.cards,prefs.cards||{});prefs.floors=Object.assign({},DEF.floors,prefs.floors||{});
+function isDark(){return prefs.theme==='dark'||(prefs.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches)}
+// The styles. Anything else saved in the browser counts as the lit house.
+// "Acid house" is the lit house with design/acid.css on top: the page still says data-style="house", plus data-trip.
+var STYLES=[['house','Lit house'],['acid','Acid house'],['plain','Plain'],['dusk','Dusk']];
+function isLit(){return prefs.style==='house'||prefs.style==='acid'}
+if(!STYLES.some(function(x){return x[0]===prefs.style}))prefs.style='house';
+// The default accent: purple by day and gold by night in the lit house, greyed lavender in dusk.
+function accentOf(k){var a=own(ACCENTS,k)?ACCENTS[k]:ACCENTS.ink;return a!==ACCENTS.ink?a:isLit()?['#6a1fc2','#ffcf3a']:prefs.style==='dusk'?['#6a5796','#b9b0dc']:a}
+function applyPrefs(){
+  var r=document.documentElement;
+  if(prefs.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',prefs.theme);
+  r.setAttribute('data-density',prefs.density);r.setAttribute('data-text',prefs.text==='large'?'large':'normal');
+  if(prefs.motion==='off')r.setAttribute('data-motion','off');else r.removeAttribute('data-motion');
+  var st=isLit()?'house':prefs.style;r.setAttribute('data-style',st);if(prefs.style==='acid')r.setAttribute('data-trip','');else{r.removeAttribute('data-trip');r.removeAttribute('data-busy')}
+  var a=accentOf(prefs.accent),d=isDark(),c=d?a[1]:a[0];
+  r.style.setProperty('--accent',c);r.style.setProperty('--on-accent',d?(isLit()?'#1f0d3f':st==='dusk'?'#1a1924':'#000000'):'#ffffff');
+  r.style.setProperty('--accent-soft','color-mix(in srgb, '+c+' 9%, transparent)');
+  var tc=document.getElementById('themecolor');if(tc)tc.setAttribute('content',{house:['#f9cf58','#170a33'],plain:['#ffffff','#000000'],dusk:['#e2d5ec','#1a1924']}[st][d?1:0]);
+}
+applyPrefs();
+try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function(){applyPrefs();render()})}catch(e){}
+
+// ---- formatting ----------------------------------------------------------
+function rateParts(bytesPerSec){
+  var v=num(bytesPerSec);
+  if(prefs.units==='bytes'){ if(v>=1e6)return[(v/1e6).toFixed(v>=1e8?0:1),'MB/s']; if(v>=1e3)return[(v/1e3).toFixed(0),'kB/s']; return[Math.round(v)+'','B/s']}
+  var b=v*8; if(b>=1e9)return[(b/1e9).toFixed(2),'Gbps']; if(b>=1e6)return[(b/1e6).toFixed(b>=1e8?0:1),'Mbps']; if(b>=1e3)return[(b/1e3).toFixed(0),'kbps']; return[Math.round(b)+'','bps'];
+}
+function rtxt(v){if(v==null)return'–';var p=rateParts(v);return p[0]+' '+p[1]}
+function num(v){v=Number(v);return isFinite(v)?v:0}
+function bytes(n){if(n==null)return'–';var u=['B','KB','MB','GB','TB'],i=0,v=n;while(v>=1000&&i<4){v/=1000;i++}return(i===0?Math.round(v):v.toFixed(v>=100?0:1))+' '+u[i]}
+function pl(n,w){return n+' '+w+(n===1?'':'s')}
+function atSpeed(bps){var t=linkTxt(bps);return t?' at '+t:''}
+function linkTxt(bps){if(!bps)return'';return bps>=1e9?(bps/1e9)+' Gbps':(bps/1e6)+' Mbps'}
+function rate(d,u,cls){var a=rateParts(d),b=rateParts(u);
+  return '<span class="rate num '+(cls||'')+'"><span title="Coming in"><i class="tri dn" aria-hidden="true"></i><span class="vh">in </span>'+a[0]+'<small>'+a[1]+'</small></span><span title="Going out"><i class="tri up" aria-hidden="true"></i><span class="vh">out </span>'+b[0]+'<small>'+b[1]+'</small></span></span>'}
+function drate(d,cls){return d.hasRate===false?'<span class="rate nm '+(cls||'')+'">'+(d.quiet===true?'no reading right now':'not measured')+'</span>':rate(d.down,d.up,cls)}
+// A link that has not been measured yet in this run (known is false) shows a dash with the words, never a rate of zero.
+var NMW='not measured yet';
+function nmw(l){return l&&l.quiet===true?'no reading right now':NMW}
+function lrate(l,cls){return l.known===false?'<span class="rate nm '+(cls||'')+'" title="'+nmw(l)+'">–<span class="vh"> '+nmw(l)+'</span></span>':rate(l.down,l.up,cls)}
+function lval(l,v){return l.known===false?'–':rtxt(v)}
+function lnm(l){return l.known===false?' title="'+nmw(l)+'"':''}
+function lvh(l){return l.known===false?'<span class="vh"> '+nmw(l)+'</span>':''}
+function clock(ts){return new Date(ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+// A device from the router's last full look, shown while the router is not being read: not online and not offline, only as of that look.
+function heardNote(d){var h=d.heard;return h?'heard '+(h.kind==='join'?'joining'+(h.band?' '+h.band:''):h.kind==='address'?'getting an address':'leaving')+' '+lookAt(h.ts)+' (live log, not checked)':''}
+// What a stale device is "as of": a remembered one has the time of the look; one only the live log has heard has no look, so it says when it was heard and that it is not checked.
+function staleWhen(d){return d.heardOnly?(d.heard?'heard in the live log '+lookAt(d.heard.ts)+', not checked':'heard in the live log, not checked'):'as of '+lookWhen(d.lastLook)}
+// The note after the "as of" words: a heard-only device already says what it heard, so it adds nothing.
+function staleHeard(d){return d.heard&&!d.heardOnly?heardNote(d):''}
+// The short form for a narrow tile: the full sentence stays in the title, on the sheet and in the Devices view.
+function heardShort(d){var h=d.heard;return h?(h.kind==='join'?'joined ':h.kind==='address'?'got an address ':'left ')+lookWhen(h.ts):''}
+// The same words for a window of the house, as markup. The words can wrap inside the window's own width; only the clock time they end with is marked to hold together.
+function heardTile(d){var s=heardShort(d);if(!s)return'';var k=s.length-clock(d.heard.ts).length;return esc(s.slice(0,k))+'<span class="nb">'+esc(s.slice(k))+'</span>'}
+function heardMark(){return' <i class="lg" title="From the live log, not checked">log</i>'}
+// "500 devices, 200 shown" when the router listed more than the monitor keeps
+function lookCount(r){var n=r.lastLookDevices||0,k=r.lastLookShown;return pl(n,'device')+(k!=null&&k<n?', '+k+' shown':'')}
+// When a look was made, for a remembered figure: the clock for today, the day and the clock for another day.
+function lookDay(ts){var k=dayKey(ts),now=num(S.snap.ts);if(k===dayKey(now))return'';var y=new Date(now);y.setDate(y.getDate()-1);return k===dayKey(y.getTime())?'yesterday':new Date(ts).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}
+function lookWhen(ts){var d=lookDay(ts);return d?d+' at '+clock(ts):clock(ts)}
+function lookAt(ts){return lookDay(ts)?lookWhen(ts):'at '+clock(ts)}
+// The line under the router tabs, true for each state.
+function routerSub(r,read,src){
+  if(read)return'Read from the router itself.';
+  if(r.lastLook!=null)return'Not being read right now. Last full look '+lookWhen(r.lastLook)+'.'+(src&&src.mode==='live-log'?' The live log is listening.':'');
+  if(src&&src.mode==='live-log')return'Only the live log is on: joins, leaves and sign-ins as they happen.';
+  return'Not being read yet, so most of this page is empty.'}
+// The router's own figures from the last look, while the router is not being read. What stays (firmware, radio bands) and what is under a day old carry the look's time; older moment figures are not given.
+function lastFactsOf(r){var f=r.listing===false&&r.lastFacts&&typeof r.lastFacts==='object'?r.lastFacts:null;return f&&r.lastLook!=null?f:null}
+function factDays(d){return d<1?'Under a day':plural(Math.round(d),'day')}
+// What the router has counted at the last look, by connection: the remembered devices, no speeds.
+function lastLookRows(r,ups){
+  var seen=ups.filter(function(d){return d.stale&&!d.heardOnly}),by={'2.4 GHz':0,'5 GHz':0,'6 GHz':0,'Wi-Fi':0,Wired:0};
+  seen.forEach(function(d){if(own(by,d.conn))by[d.conn]++;else by['Wi-Fi']++});
+  var names=[['2.4 GHz','2.4 GHz Wi-Fi'],['5 GHz','5 GHz Wi-Fi'],['6 GHz','6 GHz Wi-Fi'],['Wi-Fi','Wi-Fi, band not known'],['Wired','Cable']];
+  var rows=names.filter(function(n){return by[n[0]]>0}).map(function(n){return'<div class="li rem"><span class="ic">'+ico(n[0]==='Wired'?'router':'wifi')+'</span><span class="tx"><b>'+esc(n[1]+': '+plural(by[n[0]],'device'))+'</b></span></div>'});
+  if(!rows.length){if(r.lastLookDevices!==0)return[];rows=['<div class="li rem"><span class="tx"><b>No devices were listed</b></span></div>']}
+  return['<p class="small rem">As of the last full look, '+esc(lookWhen(r.lastLook))+'</p>'].concat(rows)}
+// Devices only the live log has heard, as a group under their band when the last join gave one; each carries the "log" mark. Never counted as online.
+function heardRows(ups){
+  var hs=ups.filter(function(d){return d.heardOnly});if(!hs.length)return[];
+  var order=['2.4 GHz','5 GHz','6 GHz'],by={},other=[];
+  hs.forEach(function(d){var b=d.heard&&d.heard.kind==='join'&&order.indexOf(d.heard.band)>=0?d.heard.band:null;if(b){(by[b]=by[b]||[]).push(d)}else other.push(d)});
+  var row=function(title,list){return'<div class="li rem"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+esc(title+': '+pl(list.length,'device'))+heardMark()+'</b><small>'+esc(list.slice(0,12).map(function(d){return d.name}).join(', ')+(list.length>12?' and '+(list.length-12)+' more':''))+'</small></span></div>'};
+  var rows=order.filter(function(b){return by[b]}).map(function(b){return row(b+' Wi-Fi, heard in the live log',by[b])});
+  if(other.length)rows.push(row('Heard in the live log, band not known',other));
+  return['<p class="small rem">Heard in the live log, not checked against the router</p>'].concat(rows)}
+function routerLine(r,upOn){
+  var hn=num(r.heardDevices)>0?' The live log has heard '+pl(num(r.heardDevices),'device')+', not checked.':'';
+  if(r.listing===false&&!S.tbl.gone&&!isLit()&&S.snap.devices.some(function(d){return d.stale&&d.floor==='up'}))return'Not being read right now.'; // short while the chip under it is shut: the chip carries the counts, and opening it brings the whole sentence back
+  if(r.listing===false)return(r.lastLook!=null?'Not being read right now. Last full look '+lookWhen(r.lastLook)+': '+lookCount(r)+'.':'Not being read right now. Never read yet.')+hn;
+  return pl(upOn,'device')+' on it'+(r.cpuPct!=null?', processor '+esc(num(r.cpuPct))+'% busy':'')}
+function ago(ts){var m=Math.max(0,Math.round((S.snap.ts-ts)/60000));if(m<1)return'just now';if(m<60)return m+' min ago';var h=Math.round(m/60);if(h<24)return h+' hr ago';return Math.round(h/24)+' d ago'}
+// a step that is not known (null) is a gap in the line, never a zero
+function gapPath(a,px,py){var p='',prev=false,n=a.length;
+  for(var i=0;i<n;i++){if(a[i]==null){prev=false;continue}
+    var x=px(i).toFixed(1),y=py(a[i]).toFixed(1);p+=(prev?'L':'M')+x+' '+y;
+    if(!prev&&(i===n-1||a[i+1]==null))p+='L'+x+' '+y; // a single known step is a dot
+    prev=true}
+  return p}
+function spark(arr){
+  if(!arr||!arr.length||arr.every(function(v){return v==null}))return'';var mx=Math.max.apply(null,arr.concat([1])),n=arr.length;
+  return '<svg class="spark" viewBox="0 0 72 26" aria-hidden="true"><path d="'+gapPath(arr,function(i){return i/(n-1)*70+1},function(v){return 24-v/mx*21})+'" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>'}
+// wide two-line sparkline for the summary card: coming in (with a light wash) and going out
+function spark2(dn,up){
+  if(!dn||dn.length<2)return'';up=up&&up.length===dn.length?up:null;
+  var mx=Math.max.apply(null,dn.concat(up||[]).concat([1])),n=dn.length,W=240,H=38;
+  var px=function(i){return i/(n-1)*(W-2)+1},py=function(v){return H-2-v/mx*(H-6)},pd=gapPath(dn,px,py),wash='';
+  for(var i=0;i<n;i++){if(dn[i]==null)continue;var j=i;while(j+1<n&&dn[j+1]!=null)j++;
+    var seg=[];for(var k=i;k<=j;k++)seg.push(px(k).toFixed(1)+','+py(dn[k]).toFixed(1));
+    if(j>i)wash+='<polygon points="'+px(i).toFixed(1)+','+(H-1)+' '+seg.join(' ')+' '+px(j).toFixed(1)+','+(H-1)+'" fill="var(--down)" opacity=".12"/>';i=j}
+  return '<svg class="spark2" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+wash+
+    (up?'<path d="'+gapPath(up,px,py)+'" fill="none" stroke="var(--up)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>':'')+
+    '<path d="'+pd+'" fill="none" stroke="var(--down)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>'}
+function sigIcon(d){
+  if(!d.online||d.rssi==null||d.conn==='Wired')return'';var lv=d.rssi>=-55?4:d.rssi>=-65?3:d.rssi>=-75?2:1,r='';
+  for(var i=0;i<4;i++)r+='<rect x="'+(i*3.5)+'" y="'+(7.5-i*2.5)+'" width="2.5" height="'+(2.5+i*2.5)+'" rx=".6"'+(i<lv?' class="f"':'')+'/>';
+  return '<svg class="sig" viewBox="0 0 13 10" aria-hidden="true">'+r+'</svg>'}
+function empty(icon,title,text,action){return'<div class="empty"><span class="ic">'+ico(icon)+'</span><b>'+esc(title)+'</b>'+(text?'<span>'+esc(text)+'</span>':'')+(action||'')+'</div>'}
+// things that have just arrived get a short entrance; everything else is redrawn without moving
+var seen={},primed=false,freshUntil={};
+function noteFresh(s){
+  var now=Date.now();(s.alerts||[]).concat(s.events||[]).forEach(function(x){if(x.id==null)return;var k=String(x.id);if(!seen[k]){seen[k]=1;if(primed)freshUntil[k]=now+1200}});primed=true}
+function fresh(id){var u=freshUntil[String(id)];return u&&u>Date.now()?' fresh':''}
+function floorLabel(f){return prefs.floors[f==='up'?'up':'down']}
+// The house's own names: this computer, the gateway and the router. A reading can carry them (names), so another house shows its own. Until one does, these stand.
+var NAMES={pc:'the PC',gateway:'gateway',router:'Wi-Fi router'},LABELS={pc:'PC',gateway:'Gateway',router:'Wi-Fi router'};
+var SRCNM={pc:'pc',gateway:'gateway',router:'router'}; // a source's label on the page follows the house's name for it
+// lab: a name as a heading or label ("the PC" reads "PC"). Nm: a name at the start of a sentence. place: the side of the house, said only when this house has named its sides itself.
+function lab(k){var v=nm(k);return v===NAMES[k]?LABELS[k]:v}
+function Nm(k){return nm(k).replace(/^the /,'The ')}
+function ownFloors(f){return prefs.floors[f]!==DEF.floors[f]}
+function place(f){return ownFloors(f)?', '+prefs.floors[f].toLowerCase():''}
+function nm(k){var n=S&&S.snap&&S.snap.names,v=n&&typeof n[k]==='string'?n[k].trim().slice(0,40):'';return v||NAMES[k]}
+function nb(h){return h.replace(/Wi-Fi/g,'<span class="nb">Wi-Fi</span>')} // escaped words in (never a tag); "Wi-Fi" is kept on one line, so a narrow row cannot end on "Wi-"
+function where(d){return floorLabel(d.floor)+' · '+(d.self?"this computer's Wi-Fi":d.conn==null?'connection not known':d.conn==='Wired'?'cable':d.conn==='Wi-Fi'?'Wi-Fi':d.conn+' Wi-Fi')+(d.signal?' · '+d.signal+' signal':'')}
+
+// ---- data backends -------------------------------------------------------
+var Demo=window.NetmonDemo||null,backend;
+if(Demo){
+  var demoPause=0;
+  var partsOff=load('netmon.partsOff',{}); // the sample page's own switches for parts of the monitor
+  function pausedWay(s){
+    if(demoPause<=Date.now())return;
+    (s.router.ways||[]).forEach(function(w){if(w.id==='web'){w.state='waiting';w.pausedUntil=demoPause;w.note='Paused until '+clock(demoPause)+' so you can sign in to the router'}});
+  }
+  var house=Demo.createDemo({start:Date.now()}),names=load('netmon.names',{}),acks=load('netmon.acks',[]),kinds=load('netmon.kinds',{});
+  Object.keys(kinds).forEach(function(k){house.setKind(k,kinds[k])});house.settings(load('netmon.settings',{}));
+  Object.keys(names).forEach(function(k){house.rename(k,names[k])});acks.forEach(function(a){house.ack(a)});
+  backend={mode:'demo',
+    session:function(){return Promise.resolve({here:true,signedIn:true,passcodeSet:false})},
+    pauseRouter:function(minutes){demoPause=minutes?Date.now()+minutes*60000:0;return Promise.resolve({ok:true,until:demoPause||null})},
+    snapshot:function(){var s=house.snapshot(Date.now(),prefs.sampleHouse==='one'?1:2);pausedWay(s);s.floors={up:prefs.floors.up.toLowerCase(),down:prefs.floors.down.toLowerCase()};if(prefs.names)s.names=prefs.names;s.brief=Demo.makeBrief(s);if(Demo.overnightLine){var on=Demo.overnightLine(s,house.history('internet',48,s.ts),{always:true});if(on){s.overnight=on;s.brief.lines.unshift(on.text)}}s.features={ask:!partsOff.ask,savedLog:!partsOff.savedLog};if(partsOff.claudeUsage)delete s.claudeUsage;s.coverage=(Demo.coverage?Demo.coverage({mode:'demo',names:s.names}):[]).filter(function(r){return s.boxes!==1||r.area!=='Gateway'});return Promise.resolve(s)},
+    history:function(link,hours){return Promise.resolve(house.history(link,hours,Date.now()))},
+    lookBack:function(at){return Promise.resolve(house.lookBack(at))},
+    ask:function(q){return Promise.resolve(Demo.answer(q,S.snap))},
+    rename:function(id,name){house.rename(id,name);if(name)names[id]=name;else delete names[id];save('netmon.names',names);return Promise.resolve()},
+    ack:function(id){house.ack(id);acks.push(id);save('netmon.acks',acks);return Promise.resolve()},
+    unack:function(id){house.unack(id);acks=acks.filter(function(a){return a!==id});save('netmon.acks',acks);return Promise.resolve()},
+    kind:function(id,k){house.setKind(id,k);kinds[id]=k;save('netmon.kinds',kinds);return Promise.resolve()},
+    device:function(id,hours){return Promise.resolve(house.device(id,hours,Date.now()))},
+    settings:function(patch){var r=house.settings(patch);save('netmon.settings',r);return Promise.resolve(r)},
+    importLog:function(text){var r=Demo.parseLog(text,{now:new Date()});return Promise.resolve({lines:r.lines,recognised:r.recognised,skipped:r.skipped,cutLines:r.cutLines,cutEvents:r.cutEvents,events:r.events})},
+    autostart:function(){return Promise.resolve({supported:true,on:!!load('netmon.autostart',false),here:true,sample:true})},
+    parts:function(){return Promise.resolve({offered:true,here:true,sample:true,parts:PART_ROWS.map(function(r){var on=!partsOff[r[0]];return{id:r[0],title:r[1],note:r[2]||'',locked:!r[2],on:on,running:on,canOn:true}})})},
+    setPart:function(k,on){if(on)delete partsOff[k];else partsOff[k]=true;save('netmon.partsOff',partsOff);return this.parts()},
+    setAutostart:function(on){save('netmon.autostart',!!on);return Promise.resolve({supported:true,on:!!on,here:true,sample:true})}
+  };
+}else{
+  // An answer of 401 means this device has to sign in first (or, with no passcode set, that the page only opens on the PC).
+  var post=function(url,body,signal){return fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{}),signal:signal})};
+  var j=function(url,body,signal){return (body?post(url,body,signal):fetch(url)).then(function(r){
+    if(r.status===401)return r.json().catch(function(){return{}}).then(function(b){if(!S.lock){S.lock={canSign:b.signIn===true,err:''};render()}throw new Error('Sign in first.')});
+    if(!r.ok)throw new Error('The monitor answered '+r.status);return r.json()})};
+  backend={mode:'live',snapshot:function(){return j('api/snapshot')},history:function(link,hours){return j('api/history?link='+encodeURIComponent(link)+'&hours='+hours)},ask:function(q){return j('api/ask',{question:q})},lookBack:function(at){return j('api/then?at='+at)},
+    rename:function(id,name){return j('api/name',{id:id,name:name})},ack:function(id){return j('api/ack',{id:id})},
+    unack:function(id){return j('api/ack',{id:id,undo:true})},kind:function(id,k){return j('api/name',{id:id,kind:k})},
+    device:function(id,hours){return j('api/device?id='+encodeURIComponent(id)+'&hours='+hours)},settings:function(patch){return j('api/settings',patch)},importLog:function(text){return j('api/import-log',{text:text})},
+    autostart:function(){return j('api/autostart')},setAutostart:function(on){return j('api/autostart',{on:!!on})},
+    parts:function(){return j('api/parts')},setPart:function(id,on){return j('api/parts',{id:id,on:!!on})},
+    session:function(){return fetch('api/session').then(function(r){return r.ok?r.json():null})},
+    login:function(code){return post('api/login',{passcode:code}).then(function(r){return r.json().catch(function(){return{}}).then(function(b){return{ok:r.ok,status:r.status,wait:num(b.wait)}})})},
+    logout:function(){return post('api/logout',{})},
+    // A pause or resume that has no answer after 15 seconds is given up on, so the button is not left greyed out.
+    pauseRouter:function(minutes){var ac=new AbortController(),t=setTimeout(function(){ac.abort()},15000);
+      return j('api/router/pause',{minutes:minutes},ac.signal).then(function(r){clearTimeout(t);return r},function(e){clearTimeout(t);throw e})}};
+}
+
+// ---- state ---------------------------------------------------------------
+var S={view:'now',snap:null,err:null,dev:{f:'all',sort:'busy',q:''},tbl:{},enter:true,down:false,asking:0,chatShown:0,act:'all',series:'internet',hover:null,open:{},chat:[],imported:null,sheet:null,sees:'all',range:'30m',hist:null,histBusy:null,dh:null,dhBusy:null,dhRange:'24h',auto:null,net:'gateway',lock:null,session:null,then:{t:'',busy:false,res:null,err:''}};
+var VIEWS=[['now','Now'],['devices','Devices'],['network','Network'],['activity','Activity'],['ask','Ask'],['look','Look']];
+// The Network section has one page for each box the traffic passes through, all laid out the same way.
+var NETPAGES=[['gateway','Gateway','gateway'],['router','Router','router'],['pc',null,'pc']]; // the computer's tab takes its name from lab('pc')
+function isNetPage(k){return NETPAGES.some(function(x){return x[0]===k})}
+S.net=(function(k){return isNetPage(k)?k:'gateway'})(load('netmon.net','gateway'));
+function route(){
+  var h=(location.hash||'#now').slice(1),p=h.split('/');
+  if(h==='pc'){p=['network','pc'];try{history.replaceState(null,'','#network/pc')}catch(e){}} // the PC used to be a section of its own, under an older name; old links and saved choices land on its page
+  if(p[0]==='network'){S.view='network';if(isNetPage(p[1])){S.net=p[1];save('netmon.net',S.net)}}
+  else S.view=(h==='sees'||h==='alerts'||VIEWS.some(function(v){return v[0]===h}))?h:'now';
+  S.hover=null;S.enter=true;render();window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+
+function openAlerts(){return(S.snap.alerts||[]).filter(function(a){return!a.acked})}
+function dev(id){return S.snap.devices.filter(function(d){return d.id===id})[0]}
+// Is the internet figure the gateway's own count of the internet? When it is not, it is the sum of the gateway's ports, which also counts traffic between devices in the house.
+function inet(){var i=S.snap.internet;return i&&i.measured===true?i:null}
+var INSIDE_MIN=125000; // 1 Mbps: smaller amounts of traffic inside the house are not shown
+function insideRate(){var i=inet();return i&&i.inside&&i.inside.known===true&&i.inside.rate>=INSIDE_MIN?i.inside.rate:0}
+function smallPrint(){var i=inet();if(!i)return'Some of this can be traffic between devices in the house.';if(i.inside&&i.inside.pending===true&&i.upApprox)return'Going out may include traffic between devices in the house. The next reading will tell.';if(i.inside&&i.inside.known!==true&&i.upApprox)return'Small amounts of traffic between devices in the house cannot be told apart, so going out may include a little of it.';return i.upWorkedOut?'Going out is worked out, not read directly.':''}
+// The "right now" panel: coming in, going out, the inside-the-house figure in a quieter style, and the small print.
+function liveBlock(N){
+  var ni=rateParts(N.down),no=rateParts(N.up),ir=insideRate(),ip=rateParts(ir),sp=smallPrint();
+  var o=pcOnly();if(o)sp=oneNote();
+  return '<div class="live" role="group" aria-label="'+(o?'This computer right now':inet()?'The internet right now':'Through the gateway right now')+'">'+(o?(part('pc')==='on'?'<div class="lv through"><span class="lk">'+esc(Nm('pc'))+' only</span></div>':''):inet()?'':'<div class="lv through"><span class="lk">Through the gateway</span></div>')+
+    '<div class="lv"><span class="lk"><i class="tri dn" aria-hidden="true"></i>Coming in now'+(o||inet()?'':' (all ports)')+'</span>'+(N.known===false?'<span class="lvv"'+lnm(N)+'>–'+lvh(N)+'</span>':'<span class="lvv">'+ni[0]+'<small>'+ni[1]+'</small></span>')+'</div>'+
+    '<div class="lv"><span class="lk"><i class="tri up" aria-hidden="true"></i>Going out now'+(o?'':inet()?(inet().upApprox?' (up to)':''):' (all ports)')+'</span>'+(N.known===false?'<span class="lvv"'+lnm(N)+'>–'+lvh(N)+'</span>':'<span class="lvv">'+no[0]+'<small>'+no[1]+'</small></span>')+'</div>'+
+    (ir?'<div class="lv inside"><span class="lk">Inside the house</span><span class="lvv">'+ip[0]+'<small>'+ip[1]+'</small></span></div>':'')+
+    spark2(N.spark,N.sparkUp)+(sp?'<p class="fine">'+esc(sp)+'</p>':'')+'</div>'}
+// A house with one box: no gateway in front of the router, so the page leaves out the gateway's side. With a router the monitor cannot read, only this computer is measured.
+function part(k){var p=S.snap&&S.snap.parts;return p&&typeof p[k]==='string'?p[k]:'on'}
+function gwGone(){return part('gateway')!=='on'} // no gateway in this house, or its reader is switched off
+function rtGone(){return part('router')==='none'}
+function rtUnread(){return part('router')==='unread'}
+function pcOnly(){return gwGone()&&link('internet').known===false} // nothing gives a figure for the whole house, so the big numbers are this computer's
+function mainLink(){return link(pcOnly()?'pc':'internet')}
+function oneNote(){return part('pc')!=='on'?'Nothing is being measured right now.':'Only this computer is measured.'+(rtUnread()?' The router is a make the monitor cannot read yet.':'')}
+function feat(k){var f=S.snap&&S.snap.features;return!(f&&f[k]===false)} // a part of the page switched off in the settings
+function link(id){return S.snap.links.filter(function(l){return l.id===id})[0]||{down:0,up:0}}
+
+// ---- views ---------------------------------------------------------------
+// Under the headline: the sentences and the two ways on are folded away until asked for, so the first screen is one line and the numbers.
+function briefMore(s,cls){
+  var open=!!S.tbl.brief,lines=s.brief.lines.map(function(l){return'<p>'+esc(l)+'</p>'}).join('');
+  return(open?(cls&&lines?'<div class="'+cls+'">'+lines+'</div>':lines)+'<div class="row"><a class="btn pri" href="#ask">'+ico('ask')+'Ask about this</a><a class="btn" href="#activity">See what happened</a></div>':'')+
+    '<div class="row"><button class="btn sm" data-tbl="brief" aria-expanded="'+open+'">'+(open?'Less':'More')+'</button></div>'}
+function vNow(){
+  var s=S.snap,c=prefs.cards,out=[],al=openAlerts();
+  var lit=isLit()&&c.house;
+  out.push(partsCard('now'));
+  if(lit)out.push(scene(c));
+  else if(c.brief){var N=mainLink(),ni=rateParts(N.down),no=rateParts(N.up);
+    out.push('<section class="card brief hero"><h2 class="say">'+esc(s.brief.headline)+'</h2>'+
+    liveBlock(N)+
+    briefMore(s,'')+'</section>')}
+  if(c.alerts&&al.length)out.push('<section class="card"><h2><span>Things to look at<span class="n">'+al.length+'</span></span><a class="linkish small" href="#alerts">What it flags</a></h2>'+al.map(alertRow).join('')+'</section>');
+  var left=[],right=[],ord=function(n,h){return'<div class="ord" style="order:'+n+'">'+h+'</div>'};
+  if(c.house&&!lit)left.push(ord(1,houseCard()));
+  if(c.chart)right.push(ord(2,pcOnly()?chartCard(Nm('pc')+'\'s cable',[['pc',lab('pc')]]):chartCard(inet()?'Internet':'Through the gateway',[['internet',inet()?'Internet':'Everything'],['router',nm('router')],['pc',lab('pc')],['gwwifi','Gateway Wi-Fi']].filter(function(o){return o[0]!=='router'||!rtGone()}))));
+  if(c.talkers)right.push(ord(3,talkersCard()));
+  if(c.totals)left.push(ord(4,totalsCard()));
+  if(c.sources)left.push(ord(5,sourcesCard()));
+  if(c.claude&&s.claudeUsage)left.push(ord(6,claudeCard(s.claudeUsage)));
+  // The acid house opens short: the headline, the house and what needs a look. The charts and lists are one press away.
+  var trip=lit&&prefs.style==='acid',all=!trip||!!S.tbl.nowall;
+  if(all)out.push('<div class="grid cols"><div class="grid">'+left.join('')+'</div><div class="grid">'+right.join('')+'</div></div>');
+  if(trip&&left.length+right.length)out.push('<div class="rowx nowall"><button class="btn" data-tbl="nowall" aria-expanded="'+all+'">'+(all?'Show less':'Show the charts and lists')+'</button></div>');
+  return out.join('');
+}
+function alertRow(a){
+  var acts='';
+  // A new device is named right from its alert: the sheet opens with the name ready to type, and a saved name ends the alert.
+  if(a.device&&a.kind==='new-device'&&dev(a.device))acts+='<button class="btn sm pri" data-nameit="'+esc(a.device)+'">Name it</button>';
+  if(a.device)acts+='<button class="btn sm" data-dev="'+esc(a.device)+'">Open the device</button>';
+  acts+='<button class="btn sm" data-ask="'+esc(a.kind==='login-fail'?'Tell me about the failed sign-ins':a.kind==='new-device'?'What is the new device?':'What is sending the most out?')+'">Ask about it</button>';
+  acts+='<button class="btn sm" data-ack="'+esc(a.id)+'">'+(a.kind==='new-device'?'I know this device':'Hide')+'</button>';
+  var sv=own(SEV,a.severity)?a.severity:'notice';
+  return '<div class="alert sv-'+sv+fresh(a.id)+'"><div class="sv">'+(SEV[sv].svg||SEV.notice.svg)+'<span class="vh">'+esc(SEV[sv].label)+': </span></div><div class="body"><b>'+esc(a.title)+'</b><span class="muted small">'+esc(a.detail||'')+' · <span class="when">'+ago(a.ts)+'</span></span><div class="acts">'+acts+'</div></div></div>';
+}
+function chipsFor(list){
+  var busy=list.filter(function(d){return d.online}).sort(function(a,b){return(b.down+b.up)-(a.down+a.up)});
+  var show=busy.filter(function(d,i){return i<5||d.isNew}),goneAll=list.filter(function(d){return d.stale}),gone=goneAll.slice(0,12),rest=busy.length-show.length+goneAll.length-gone.length;
+  // Devices not seen right now (remembered from the last full look, or only heard in the live log) wait behind one chip that says how many.
+  var nh=goneAll.filter(function(d){return d.heardOnly}).length,nl=goneAll.length-nh,openG=!!S.tbl.gone;
+  var fold=goneAll.length?'<button class="dchip stale" data-tbl="gone" aria-expanded="'+openG+'">'+esc([nl?nl+' from the last look':'',nh?nh+' heard in the live log, not checked':''].filter(Boolean).join(' · ')+(openG?' · hide':''))+'</button>':'';
+  if(!openG){rest-=goneAll.length-gone.length;gone=[]}
+  return '<div class="chips">'+fold+gone.map(function(d){return'<button class="dchip stale" data-dev="'+esc(d.id)+'" title="'+esc(d.name+', '+staleWhen(d)+(staleHeard(d)?', '+staleHeard(d):''))+'">'+ico(d.kind)+'<span>'+esc(d.name)+'</span>'+(d.heard?' <small class="hn">'+esc(heardShort(d))+heardMark()+'</small>':'')+'</button>'}).join('')+show.map(function(d){var r=rateParts(d.down+d.up);return'<button class="dchip'+(d.isNew?' new':'')+'" data-dev="'+esc(d.id)+'">'+ico(d.kind)+'<span>'+esc(d.name)+(d.isNew?'<span class="vh">, new</span>':'')+'</span>'+(d.hasRate===false?'':' <span class="num">'+r[0]+' '+r[1]+'</span>')+'</button>'}).join('')+
+    (rest>0?'<a class="dchip" href="#devices">+'+rest+' more</a>':'')+'</div>';
+}
+var flow={};
+function spd(l){
+  var t=(l.down||0)+(l.up||0),s=+Math.max(.25,Math.min(3,2.2-Math.log10(1+t/2e4)*.45)).toFixed(2),k=l.id||'x',f=flow[k],now=(window.performance?performance.now():Date.now())/1000;
+  if(f){f.ph=(f.ph+(now-f.at)/f.s)%1;f.at=now;f.s=s}else f=flow[k]={ph:0,at:now,s:s};
+  return'--spd:'+s+'s;--ph:-'+(f.ph*s).toFixed(3)+'s'}
+// ---- the lit house ---------------------------------------------------------
+// Pace of a lane from its rate in bytes a second: about 2.3s a dash when idle, 0.3s when flat out.
+function pace(r){return+Math.max(.3,Math.min(3,2.3-Math.log10(1+(r||0)/2500)*.62)).toFixed(2)}
+function lanePh(k,s){var f=flow[k],now=(window.performance?performance.now():Date.now())/1000;
+  if(f){f.ph=(f.ph+(now-f.at)/f.s)%1;f.at=now;f.s=s}else f=flow[k]={ph:0,at:now,s:s};return(f.ph*s).toFixed(3)}
+function lanes(l,c){var k=l.id||'x',d=l.down||0,u=l.up||0,si=pace(d),so=pace(u);
+  return'<i class="'+(c||'ln')+(d<125?' i0':'')+(u<125?' o0':'')+'" aria-hidden="true" style="--si:'+si+'s;--pi:-'+lanePh(k+':i',si)+'s;--so:'+so+'s;--po:-'+lanePh(k+':o',so)+'s"></i>'}
+// One window for each device. Level 0 offline, 1 quiet, 2 active (100 kbps or more), 3 busy (1 Mbps or more).
+function lvOf(d){var t=(d.down||0)+(d.up||0);return!d.online?0:d.hasRate===false?1:t>=125000?3:t>=12500?2:1}
+function windowsFor(list){
+  var L=list.map(function(d,i){return{d:d,i:i}}).sort(function(a,b){return((b.d.online?1:0)-(a.d.online?1:0))||(a.i-b.i)}),show=L.slice(0,L.length>12?11:12),rest=L.length-show.length;
+  return'<div class="wins">'+show.map(function(x,k){var d=x.d,t=(d.down||0)+(d.up||0),lv=lvOf(d),r=rateParts(t),st=d.stale?staleWhen(d):['offline','quiet','active','busy'][lv],hn=d.stale?staleHeard(d):'';
+    return'<button class="win l'+lv+(d.stale?' stale':'')+(d.isNew?' new':'')+'"'+(d.stale?' title="'+esc(d.name+', '+st+(hn?', '+hn:''))+'"':'')+' id="win-'+esc(d.id)+'" data-dev="'+esc(d.id)+'" style="--k:'+k+'" aria-label="'+esc(d.name+', '+st+(hn?', '+hn:'')+(d.isNew?', new':'')+(lv>=2?', '+r[0]+' '+r[1]:''))+'"><span class="pane">'+ico(d.kind)+'</span>'+(d.isNew?'<span class="nw">New</span>':'')+'<span class="wn">'+esc(d.name)+'</span>'+(lv>=2?'<span class="wr num">'+r[0]+' '+r[1]+'</span>':d.stale?(d.heard?'<span class="wh">'+heardTile(d)+heardMark()+'</span>':''):lv===0?'<span class="wr">offline</span>':'')+'</button>'}).join('')+
+    (rest>0?'<a class="win more" href="#devices" aria-label="'+pl(rest,'more device')+'"><span class="pane">+'+rest+'</span><span class="wn">more</span></a>':'')+'</div>'}
+// The ship over the house: our own drawing, fixed markup, nothing from the data goes into it.
+var SHIP='<svg class="beam" viewBox="0 0 72 100" preserveAspectRatio="none" aria-hidden="true"><rect class="bw" width="72" height="100"/><path class="bx" d="M36 0V100"/><path class="be" d="M21.6 0 0 100M50.4 0 72 100"/></svg><svg class="ship" viewBox="0 0 120 52" aria-hidden="true"><path class="an" d="M60 13V5"/><circle class="tp" cx="60" cy="3.2" r="2.2"/>'+
+  '<path class="dm" d="M41 27a19 16 0 0 1 38 0z"/><path class="gl" d="M48.5 20a11 9 0 0 1 7-5"/><ellipse class="bs" cx="60" cy="42" rx="18" ry="6"/><ellipse class="bd" cx="60" cy="32" rx="56" ry="9"/>'+
+  '<path class="bn" d="M9 30.5q51-6.5 102 0"/>'+[[22,33],[41,34.8],[60,35.4],[79,34.8],[98,33]].map(function(p,i){return'<circle class="sl" style="--i:'+i+'" cx="'+p[0]+'" cy="'+p[1]+'" r="3"/>'}).join('')+'</svg>';
+function scene(c){
+  var s=S.snap,A=link('router'),ST=link('pc'),W=link('gwwifi'),N=mainLink(),r=s.router||{},ni=rateParts(N.down),no=rateParts(N.up);
+  var up=s.devices.filter(function(d){return d.via==='router'}),gw=s.devices.filter(function(d){return d.via==='gateway'&&d.conn!=='Wired'});
+  var upOn=up.filter(function(d){return d.online}).length,gwOn=gw.filter(function(d){return d.online}).length,st=dev('d-pc')||s.devices.filter(function(d){return d.kind==='pc'})[0];
+  var sky=c.brief?'<div class="sky"><h2 class="say">'+esc(s.brief.headline)+'</h2>'+briefMore(s,'notes')+'</div>':'';
+  return'<section class="scene'+(c.brief?'':' solo')+'" aria-label="The house right now">'+(sky||'<h2 class="vh">The house right now</h2>')+'<div class="hz" style="--bt:-'+(Date.now()%1000)+'ms;--bf:-'+(Date.now()%4000)+'ms">'+SHIP+
+   [1,2,3].map(function(n){return'<svg class="spk s'+n+'" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M10 0 12.6 7.4 20 10 12.6 12.6 10 20 7.4 12.6 0 10 7.4 7.4z"/></svg>'}).join('')+
+   '<svg class="roof" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><rect class="chim" x="72" y="3" width="7" height="16"/><polygon class="fill" points="0,24 50,2 100,24"/><polyline class="trim" points="9,24 50,5.96 91,24"/><polygon class="edge" points="0,24 50,2 100,24"/></svg>'+
+   (gwGone()?'<div class="hbody one">'+
+    '<div class="flr down"><div class="hr head"><h3 class="fname">In the house</h3></div>'+
+     '<div class="hr node par">'+lanes(ST)+'<i class="vdrop" aria-hidden="true"></i><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(Nm('router'))+'</b><small>'+(rtUnread()?'Everything passes through here. Not read yet.':routerLine(r,upOn))+'</small></span></div></div>'+
+     '<div class="hr kid more">'+lanes(ST)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+     '<div class="hr kid">'+lanes(ST)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(rtUnread()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn,'device'))+'</small></span>'+(rtUnread()?lrate({known:false}):lrate(A))+'</div>'+(rtUnread()?'':'<div class="wwrap">'+windowsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
+    '</div>':
+   '<div class="hbody'+(rtGone()?' one':'')+'">'+
+    '<div class="flr up"'+(rtGone()?' hidden':'')+'><div class="hr head"><h3 class="fname">'+esc(prefs.floors.up)+'</h3>'+lrate(A,'inline')+'</div>'+
+     '<div class="hr node first">'+lanes(A)+'<div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(nm('router'))+'</b><small>'+routerLine(r,upOn)+'</small></span></div></div>'+
+     '<div class="hr">'+lanes(A)+windowsFor(up)+'</div>'+
+     '<div class="hr cab">'+lanes(A)+'<div class="cable"><span>Cable to the '+esc(nm('gateway'))+atSpeed(A.linkBps)+'</span>'+spark(A.spark)+'</div></div>'+
+    '</div>'+
+    '<div class="flr down"><div class="hr head">'+lanes(A)+'<h3 class="fname">'+esc(prefs.floors.down)+'</h3></div>'+
+     '<div class="hr node par">'+lanes(N)+'<i class="vdrop" aria-hidden="true"></i><div class="nd"><span class="ic">'+ico('gateway')+'</span><span class="tx"><b>'+esc(lab('gateway'))+'</b><small>Everything passes through here</small></span>'+lanes(A,'lx')+'</div></div>'+
+     '<div class="hr kid more">'+lanes(N)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+     '<div class="hr kid">'+lanes(N)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>Gateway Wi-Fi</b><small>'+pl(gwOn,'device')+'</small></span>'+lrate(W)+'</div><div class="wwrap">'+windowsFor(gw)+'</div></div>'+
+    '</div>')+
+   '</div><div class="ground"></div>'+
+   '<div class="strt"><div class="hr node last">'+lanes(N)+'<div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span></div></div>'+
+    liveBlock(N)+
+   '</div></div></section>';
+}
+function houseCard(){
+  var s=S.snap,A=link('router'),ST=link('pc'),W=link('gwwifi'),N=mainLink();
+  var up=s.devices.filter(function(d){return d.via==='router'}),gw=s.devices.filter(function(d){return d.via==='gateway'&&d.conn!=='Wired'});
+  var upOn=up.filter(function(d){return d.online}).length,gwOn=gw.filter(function(d){return d.online}).length,st=dev('d-pc')||s.devices.filter(function(d){return d.kind==='pc'})[0];
+  var r=s.router||{};
+  if(gwGone())return '<section class="card house" aria-label="House map">'+
+   '<div class="floor"><div class="rw tagrow noline"><span class="floor-tag">In the house</span></div>'+
+    '<div class="rw node first flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(Nm('router'))+'</b><small>'+(rtUnread()?'Everything passes through here. Not read yet.':routerLine(r,upOn))+'</small></span></div></div>'+
+    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+    '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(rtUnread()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn,'device'))+'</small></span>'+(rtUnread()?lrate({known:false}):lrate(A))+'</div>'+(rtUnread()?'':'<div style="margin-top:10px">'+chipsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
+   '</div>'+
+   '<div class="inet"><div class="rw node last flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span></div></div></div>'+
+  '</section>';
+  return '<section class="card house" aria-label="House map">'+
+   '<div class="floor up"'+(rtGone()?' hidden':'')+'><div class="rw tagrow noline"><span class="floor-tag">'+esc(prefs.floors.up)+'</span></div>'+
+    '<div class="rw node first flow" style="'+spd(A)+'"><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(nm('router'))+'</b><small>'+routerLine(r,upOn)+'</small></span>'+lrate(A)+'</div></div>'+
+    '<div class="rw flow" style="'+spd(A)+'">'+chipsFor(up)+'</div>'+
+    '<div class="rw flow" style="'+spd(A)+'"><div class="cable"><span>Cable to the '+esc(nm('gateway'))+atSpeed(A.linkBps)+'</span>'+spark(A.spark)+'</div></div>'+
+   '</div>'+
+   '<div class="floor"><div class="rw tagrow flow" style="'+spd(A)+'"><span class="floor-tag">'+esc(prefs.floors.down)+'</span></div>'+
+    '<div class="rw node flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('gateway')+'</span><span class="tx"><b>'+esc(lab('gateway'))+'</b><small>Everything passes through here</small></span>'+lrate(N)+'</div></div>'+
+    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+    '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>Gateway Wi-Fi</b><small>'+gwOn+' devices</small></span>'+lrate(W)+'</div><div style="margin-top:10px">'+chipsFor(gw)+'</div></div>'+
+   '</div>'+
+   '<div class="inet"><div class="rw node last flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span>'+spark(N.spark)+lrate(N)+'</div></div></div>'+
+  '</section>';
+}
+var RANGES=[['30m','30 min',0,'last 30 minutes'],['6h','6 hr',6,'last 6 hours'],['24h','24 hr',24,'last 24 hours'],['7d','7 days',168,'last 7 days']];
+function rangeOf(k){for(var i=0;i<RANGES.length;i++)if(RANGES[i][0]===k)return RANGES[i];return RANGES[0]}
+function chartCard(title,opts){
+  var cur=opts.some(function(o){return o[0]===S.series})?S.series:opts[0][0],L=link(cur),rg=rangeOf(S.range);
+  return '<section class="card"><h2>'+esc(title)+', '+rg[3]+'</h2><div class="charttop">'+(opts.length>1?'<div class="seg" role="group" aria-label="Which part of the network">'+opts.map(function(o){return'<button data-series="'+o[0]+'" class="'+(o[0]===cur?'on':'')+'" aria-pressed="'+(o[0]===cur)+'">'+esc(o[1])+'</button>'}).join('')+'</div>':'<span></span>')+
+    '<div class="seg" role="group" aria-label="How far back">'+RANGES.map(function(r){return'<button data-range="'+r[0]+'" class="'+(r[0]===rg[0]?'on':'')+'" aria-pressed="'+(r[0]===rg[0])+'">'+r[1]+'</button>'}).join('')+'</div></div>'+
+    '<div class="legend"><span><i class="in"></i>Coming in <b class="num"'+lnm(L)+'>'+lval(L,L.down)+lvh(L)+'</b></span><span><i style="background:var(--up)"></i>Going out <b class="num"'+lnm(L)+'>'+lval(L,L.up)+lvh(L)+'</b></span>'+(rg[2]?'<span class="muted">right now. The lines show averages.</span>':'')+(cur==='internet'&&insideRate()?'<span class="insl"><i></i>Inside the house <b class="num">'+rtxt(insideRate())+'</b></span>':'')+tblBtn(cur)+'</div>'+(cur==='internet'&&smallPrint()?'<p class="fine">'+esc(smallPrint())+'</p>':'')+
+    chartBox(cur,'Traffic coming in and going out over the '+rg[3]+'. '+(L.known===false?(L.quiet===true?'Right now there is no reading.':'Right now '+NMW+'.'):'Right now '+rtxt(L.down)+' in and '+rtxt(L.up)+' out.'))+'</section>';
+}
+function tblBtn(id){var on=!!S.tbl[id];return'<button class="btn sm quiet tbl" data-tbl="'+esc(id)+'" aria-pressed="'+on+'">'+ico(on?'now':'table')+(on?'Show chart':'Show numbers')+'</button>'}
+function chartBox(id,label){return S.tbl[id]?'<div class="chart tblv" data-chart="'+esc(id)+'" tabindex="0" role="region" aria-label="'+esc(label)+' Shown as a table."></div>':
+  '<div class="chart" data-chart="'+esc(id)+'" tabindex="0" role="img" aria-label="'+esc(label)+' Left and right arrow keys step through the readings."></div>'}
+function talkersCard(){
+  var on=S.snap.devices.filter(function(d){return d.online&&d.hasRate!==false}).sort(function(a,b){return(b.down+b.up)-(a.down+a.up)}).slice(0,5),g=S.snap.routerGap,showGap=g&&(g.down+g.up)>250000;
+  var mx=Math.max.apply(null,on.map(function(d){return Math.max(d.down,d.up)}).concat(showGap?[g.down,g.up]:[]).concat([1]));
+  var bar=function(dn,up){return'<span class="bar2" aria-hidden="true"><i style="background:var(--down);width:'+Math.max(2,dn/mx*100).toFixed(0)+'%"></i><i style="background:var(--up);width:'+Math.max(2,up/mx*100).toFixed(0)+'%"></i></span>'};
+  var rows=on.map(function(d){return{v:d.down+d.up,h:'<button class="li" data-dev="'+esc(d.id)+'"><span class="ic dw l'+lvOf(d)+'">'+ico(d.kind)+'</span><span class="tx"><b>'+esc(d.name)+'</b><small>'+nb(esc(where(d)))+'</small></span>'+bar(d.down,d.up)+rate(d.down,d.up)+'</button>'}});
+  if(showGap)rows.push({v:g.down+g.up,h:'<a class="li" href="#sees" style="text-decoration:none;color:inherit"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(g.all?prefs.floors.up+', not split by device yet':'Cabled into the router')+'</b><small>'+esc(g.all?'Per-device speeds there are not being read yet':(g.names.slice(0,3).join(', ')||'Devices on a cable')+' · counted together, not one by one')+'</small></span>'+bar(g.down,g.up)+rate(g.down,g.up)+'</a>'});
+  rows.sort(function(a,b){return b.v-a.v});
+  return '<section class="card"><h2>Busiest right now <a class="linkish small" href="#devices">All devices</a></h2><div class="list">'+rows.slice(0,6).map(function(r){return r.h}).join('')+'</div></section>';
+}
+function tile(k,v,u,s){return'<div class="card tile"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</div>'+(s?'<div class="s">'+esc(s)+'</div>':'')+'</div>'}
+function countedWord(t){return t.counted==='none'?'not measured':t.counted==='pc'?'on this computer':t.counted==='internet'?'from the internet':t.counted==='part'?'part from the internet':'through the gateway'}
+function totalsCard(){
+  var t=S.snap.totals||{},a=bytes(t.todayDown).split(' '),b=bytes(t.todayUp).split(' '),p=rateParts(t.peakDown),on=S.snap.devices.filter(function(d){return d.online}).length,st=S.snap.devices.filter(function(d){return d.stale}).length,hd=S.snap.devices.filter(function(d){return d.heardOnly}).length,rt=S.snap.router||{};
+  if(t.counted==='none'){a=b=p=['–',''];t={counted:'none'}}
+  return '<div class="tw"><div class="tiles">'+tile('In today',a[0],a[1],countedWord(t))+tile('Out today',b[0],b[1],t.todayInside>0&&t.counted!=='ports'?'plus '+bytes(t.todayInside)+' inside the house, not counted':'')+tile(t.counted==='internet'||t.counted==='pc'||t.counted==='none'?'Peak in today':t.counted==='part'?'Peak in today (part from all ports)':'Peak in today, all ports',p[0],p[1],t.peakAt?'at '+clock(t.peakAt):'')+tile('Devices online',on+'','',S.snap.devices.length-on-st+' offline'+(st-hd?' · '+(st-hd)+' '+prefs.floors.up.toLowerCase()+' as of '+lookWhen(rt.lastLook):'')+(hd?' · '+hd+' '+prefs.floors.up.toLowerCase()+' heard in the live log, not checked':''))+'</div></div>';
+}
+// Claude usage: the month's API credit, how much is used and how much is left to use. Drawn only when a reading carries it.
+// The bars are the accent colour: blue and orange stay for traffic coming in and going out.
+function usd(v){v=Number(v);return isFinite(v)?'$'+v.toFixed(2):'not known'}
+function claudeCard(u){
+  var credit=Number(u.creditUsd)||0,used=Math.max(0,Number(u.usedUsd)||0),left=Math.max(0,credit-used),pct=credit>0?Math.min(100,used/credit*100):0;
+  var days=(u.days||[]).slice(0,31),n=Math.max(days.length,Math.min(31,Number(u.daysInMonth)||days.length)),today=days.length,togo=Math.max(0,n-today);
+  var top=days.reduce(function(a,x){return Math.max(a,Number(x.usd)||0)},0)||1;
+  var mon=new Date(Number(u.year)||2000,(Number(u.month)||1)-1,1).toLocaleDateString([],{month:'long'});
+  var bars='';for(var i=0;i<n;i++){var v=i<today?Math.max(0,Number(days[i].usd)||0):null;bars+='<i class="'+(v===null?'tocome':i===today-1?'today':'')+'" style="--h:'+(v===null?0:Math.max(4,Math.round(v/top*100)))+'%"'+(v===null?'':' title="'+esc(mon+' '+(i+1)+': '+usd(v))+'"')+'></i>'}
+  var lim=Number(u.limitUsd)>0;if(lim){credit=Number(u.limitUsd);left=Math.max(0,credit-used);pct=Math.min(100,used/credit*100)}
+  var say=lim?usd(left)+' to go before the limit'+(togo?', with '+togo+(togo===1?' day':' days')+' left in the month':', and the month ends today')+'. The count starts again on the 1st.':credit>0?usd(left)+' left'+(togo?', and '+togo+(togo===1?' day':' days')+' to use it':', and the month ends today')+'. Unused credit does not carry over.':'No monthly limit is set, so this is what was spent.';
+  // Pace: at the average of the days so far, where the month ends. Said only when that is past the limit or credit, and only after three days.
+  var pace='';if(credit>0&&today>=3&&togo>0){var perDay=used/today,end=perDay*n;
+    if(used>=credit)pace='The '+(lim?'limit':'credit')+' is reached.';
+    else if(end>credit*1.02){var hit=Math.min(n,Math.ceil(credit/perDay));pace='At this pace the '+(lim?'limit':'credit')+' is reached around '+mon+' '+hit+', and the month would end near '+usd(end)+'.'}}
+  var by=(u.by||[]).slice(0,6).map(function(x){var w=used>0?Math.min(100,(Number(x.usd)||0)/used*100):0;return'<div class="li"><span class="tx"><b>'+esc(x.label)+'</b></span><span class="cub" aria-hidden="true"><i style="width:'+w.toFixed(1)+'%"></i></span><span class="num">'+esc(usd(x.usd))+'</span></div>'}).join('');
+  var tk=u.tokens&&isFinite(u.tokens.in)&&isFinite(u.tokens.out)?Math.round(u.tokens.in/1e5)/10+' million tokens read and '+Math.round(u.tokens.out/1e5)/10+' million written. ':'';
+  return'<section class="card claude"><h2><span>Claude usage, '+esc(mon)+'</span>'+(u.sample?'<span class="tag">Sample</span>':'')+'</h2>'+
+   '<div class="cuv"><b class="num">'+esc(usd(used))+'</b>'+(credit>0?'<span>used of '+esc(usd(credit))+(lim?' monthly limit':' API credit')+'</span>':'<span>of API use</span>')+'</div>'+
+   (credit>0?'<div class="cum" role="img" aria-label="'+esc(Math.round(pct)+' percent of the '+(lim?'limit':'credit')+' is used')+'"><i style="width:'+pct.toFixed(1)+'%"></i></div>':'')+
+   '<p class="cus">'+esc(say)+'</p>'+
+   (pace?'<p class="cus cuw"><b>'+esc(pace)+'</b></p>':'')+
+   '<div class="cud" role="img" aria-label="'+esc('Spent each day of '+mon+' so far. The most in one day was '+usd(top)+'.')+'">'+bars+'</div>'+
+   '<div class="cux"><span>'+esc(mon)+' 1</span><span>'+esc(mon+' '+n)+'</span></div>'+
+   (by?'<h3>What used it</h3><div class="list">'+by+'</div>':'')+
+   '<p class="small muted" style="margin:10px 0 0">'+esc(tk)+(u.sample?'These numbers are made up.':'Read '+esc(ago(u.asOf))+'.')+'</p></section>'}
+// The internet report card: how steady the line was, from the ping log this computer keeps. One line at the end is written to be quoted.
+function spanWords(sec){sec=Math.max(0,Math.round(sec));if(sec<90)return sec+(sec===1?' second':' seconds');var m=Math.round(sec/60);if(m<90)return m+' minutes';var h=Math.round(m/6)/10;return h+' hours'}
+// When single pings were lost outside an outage: the latest five in one line, the rest behind a button.
+function lostWhen(t){var d=new Date(t),same=d.toDateString()===new Date(S.snap.ts).toDateString(),y=new Date(S.snap.ts-864e5).toDateString()===d.toDateString();
+  return(same?'Today':y?'Yesterday':d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}))+', '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+function lostLine(r){
+  var L=Array.isArray(r.strays)?r.strays:[];if(!L.length)return'';
+  var all=!!S.tbl.lostall,more=r.strayLost>L.reduce(function(a,x){return a+num(x.lost)},0);
+  return'<div class="lostline"><p class="small muted">Latest: '+(all?L:L.slice(0,5)).map(function(x){return esc(lostWhen(x.ts))+(x.lost>1?' ('+num(x.lost)+')':'')}).join(' · ')+(more&&(all||L.length<=5)?' · and earlier ones':'')+'</p>'+
+   (L.length>5?'<button class="btn sm" data-tbl="lostall" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+L.length+' times')+'</button>':'')+'</div>'}
+// Devices that keep dropping off Wi-Fi: five to start with, each with how often and when it last happened. The monitor sends the counts; the words are written here.
+function dropsCard(r){
+  var L=Array.isArray(r.devices)?r.devices:[],days=Math.max(1,Math.round((r.to-r.from)/864e5)),all=!!S.tbl.alldrops,cut=!all&&L.length>5;
+  var rows=(cut?L.slice(0,5):L).map(function(x){var d=dev(x.id),tx='<span class="tx"><b>'+esc(d?d.name:'A device no longer listed')+'</b><small>Last: '+esc(lostWhen(x.last))+'</small></span><span class="num">'+num(x.drops)+' times</span>';
+    return d?'<button class="li" data-dev="'+esc(d.id)+'"><span class="ic dw l'+lvOf(d)+(d.online?'':' offl')+'">'+ico(d.kind)+'</span>'+tx+'</button>':'<div class="li">'+tx+'</div>'}).join('');
+  return'<section class="card drops"><h2><span>Dropping off Wi-Fi, last '+days+(days===1?' day':' days')+'</span>'+(r.sample?'<span class="tag">Sample</span>':'')+'</h2>'+
+   (L.length?'<div class="list">'+rows+'</div>'+(L.length>5?'<div class="rowx"><button class="btn sm" data-tbl="alldrops" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+L.length)+'</button></div>':''):'<p class="muted" style="margin:0">No device kept dropping off.</p>')+
+   '<p class="small muted" style="margin:10px 0 0">'+esc('Lost Wi-Fi and was back within five minutes, three times or more. A phone going to sleep is not counted. '+(r.sample?'These numbers are made up.':'From the router\'s live log, which is not checked.'))+'</p></section>'}
+// The trouble list: each outage and slow stretch with its date and time, to hand to the internet provider. Three to start with, the rest behind a button.
+var TROUBLE_LIMIT='Each entry is this computer not reaching the internet, or reaching it slowly. It cannot tell whether the cause was the provider\'s line, a box in the house or the far end.';
+function troubleSays(x){return x.kind==='out'?'No internet for '+spanWords(x.seconds):'Slow for '+spanWords(num(x.minutes)*60)+(x.worstMs>0?', slowest ping '+num(x.worstMs).toLocaleString()+' ms':'')}
+function troubleText(r){
+  var L=Array.isArray(r.troubles)?r.troubles:[];
+  return['Internet trouble list',S.lineQuote||''].concat(L.length?['']:[],L.map(function(x){return new Date(x.ts).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+': '+troubleSays(x)}),['',TROUBLE_LIMIT]).join('\n')}
+function troubleList(r){
+  if(!Array.isArray(r.troubles))return''; // a report from before the list was kept
+  var L=r.troubles,all=!!S.tbl.troubleall,few=3;
+  if(!L.length)return'<h3>Trouble list</h3><p class="small muted">No outages or slow stretches to list.</p>';
+  return'<h3>Trouble list</h3><div class="list">'+(all?L:L.slice(0,few)).map(function(x){return'<div class="li"><span class="tx"><b>'+esc(lostWhen(x.ts))+'</b><small style="white-space:normal">'+esc(troubleSays(x))+'</small></span></div>'}).join('')+'</div>'+
+   '<div class="rowx">'+(L.length>few?'<button class="btn sm" data-tbl="troubleall" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+L.length)+'</button> ':'')+
+   '<button class="btn sm" data-copy="trouble">'+(S.copied==='trouble'?'Copied':S.copied==='trouble-no'?'Could not copy':'Copy the list')+'</button></div>'+
+   '<p class="small muted" style="margin:8px 0 0">'+esc(TROUBLE_LIMIT)+'</p>'}
+// Copies text for pasting elsewhere. The page is often opened over plain http on the home network, where the newer clipboard is not offered, so the older way is the fallback.
+function copyText(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text);
+  return new Promise(function(ok,no){var a=document.createElement('textarea');a.value=text;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
+    var did=false;try{did=document.execCommand('copy')}catch(e){}document.body.removeChild(a);did?ok():no()})}
+function lineCard(r){
+  // A ping log is set but there is nothing to show from it yet: say why, so the card is not just missing.
+  if(!r.to)return'<section class="card claude line"><h2><span>Internet report card</span></h2><p class="cus">'+esc(r.note)+'</p><p class="small muted" style="margin:10px 0 0">The card fills in once the ping log on '+nm('pc')+' has a minute that can be read.</p></section>';
+  var n=function(v){return num(v).toLocaleString()};
+  var day=function(t){return new Date(t).toLocaleDateString([],{month:'long',day:'numeric'})},at=function(t){return new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+  var days=Math.max(1,Math.round((r.to-r.from)/864e5)),watched=r.spanMin>0?Math.min(100,Math.round(r.watchedMin/r.spanMin*100)):100;
+  var up=(Number(r.upPct)||0).toFixed(2),lost=Math.max(0,Number(r.lost)||0);
+  var out=r.outages>0&&r.longest?r.outages+(r.outages===1?' outage':' outages')+', the longest '+spanWords(r.longest.seconds)+' on '+day(r.longest.ts)+' at '+at(r.longest.ts):'no outages';
+  var stray=r.strayLost>0?n(r.strayLost)+(r.strayLost===1?' other lost ping':' other lost pings'):'no other lost pings';
+  var slow=r.slowMin>0?'slow (over 100 ms) for '+spanWords(r.slowMin*60)+' in all':'never slow for a whole minute';
+  var quote=S.lineQuote='From '+day(r.from)+' to '+day(r.to)+', checked once a second: the line answered '+up+'% of the time, with '+out+', '+stray+', and '+slow+'.';
+  return'<section class="card claude line"><h2><span>Internet, last '+days+(days===1?' day':' days')+'</span>'+glance(r.outages>0?'notice':'good',r.outages>0?pl(r.outages,'outage'):'No outages')+(r.sample?'<span class="tag">Sample</span>':'')+'</h2>'+
+   '<div class="cuv"><b class="num">'+esc(up)+'%</b><span>of pings answered</span></div>'+
+   '<div class="list"><div class="li"><span class="tx"><b>Outages</b><small style="white-space:normal">'+esc(r.outages>0&&r.longest?'The longest was '+spanWords(r.longest.seconds)+', on '+day(r.longest.ts)+' at '+at(r.longest.ts)+'.':'None. An outage is a minute that lost ten pings or more.')+'</small></span><span class="num">'+n(r.outages||0)+'</span></div>'+
+   '<div class="li"><span class="tx"><b>Lost pings</b><small style="white-space:normal">'+esc(spanWords(lost)+' without an answer in all, outages included.')+'</small></span><span class="num">'+n(lost)+'</span></div>'+
+   lostLine(r)+
+   '<div class="li"><span class="tx"><b>Slow minutes</b><small style="white-space:normal">'+esc(r.slowMin>0?'Minutes that averaged over 100 ms. The slowest single ping took '+n(r.worstMs||0)+' ms.':'No minute averaged over 100 ms.')+'</small></span><span class="num">'+n(r.slowMin||0)+'</span></div></div>'+
+   troubleList(r)+
+   (S.tbl.quote?'<h3>To quote</h3><p class="cus" style="user-select:all">'+esc(quote)+'</p>':'')+
+   '<div class="rowx"><button class="btn sm" data-tbl="quote" aria-expanded="'+!!S.tbl.quote+'">'+(S.tbl.quote?'Hide the sentence':'One sentence to quote')+'</button></div>'+
+   '<p class="small muted" style="margin:10px 0 0">'+esc(r.sample?'These numbers are made up.':'From the ping log on '+nm('pc')+'. It covers '+watched+'% of that time; the rest was not being watched.'+(r.note?' '+r.note:''))+'</p></section>'}
+// "What was wrong then?": pick a moment, and the page says what the saved history shows for the five minutes on each side of it.
+// The monitor sends facts; the sentences are written here. It never says more than the history can tell.
+function thenWords(r){
+  var p=r.ping,L=[],head,cant=' Whether that was the '+nm('gateway')+' or the line outside the house can\'t be told from here.';
+  if(r.verdict==='not-running'){head='Nothing was written down then.';L.push('The monitor was not running around '+clock(r.at)+', so there is nothing to go on.')}
+  else if(r.verdict==='no-pings'){head='The line itself can\'t be judged.';L.push('The ping log has nothing for '+clock(r.at)+'.')}
+  else if(r.verdict==='down'){head='The internet itself dropped.';L.push(pl(p.outLost,'ping')+' went unanswered between '+clock(p.outFrom)+' and '+clock(p.outTo)+'.'+cant)}
+  else if(r.verdict==='slow'){head='The internet was slow to answer.';L.push('For '+pl(p.slowMin,'minute')+' pings took about '+num(p.worstAvgMs)+' ms at the worst, and the slowest single one took '+num(p.worstMs)+' ms.'+cant)}
+  else if(r.verdict==='shaky'){head='The internet hiccuped.';L.push(pl(p.lost,'ping')+' went unanswered in these ten minutes, too few to call it an outage.')}
+  else{head='The internet line was fine.';L.push((p.lost?'All but '+pl(p.lost,'ping')+' were answered':'Every ping was answered')+(p.avgMs?', in about '+p.avgMs+' ms':'')+'. If something felt slow, the cause was more likely inside the house: the Wi-Fi, or the device itself.')}
+  if(r.use)L.push('The house was bringing in about '+rtxt(r.use.down)+' and sending out about '+rtxt(r.use.up)+(r.use.peakUp>r.use.up*2&&r.use.peakUp>125000?', with sending as high as '+rtxt(r.use.peakUp):'')+'.');
+  var t=(r.top||[])[0],td=t&&dev(t.id);if(td)L.push('The busiest device was '+td.name+' (in '+rtxt(t.down)+', out '+rtxt(t.up)+').');
+  else if(r.pc)L.push(Nm('pc')+' itself was bringing in about '+rtxt(r.pc.down)+' and sending out about '+rtxt(r.pc.up)+'. The other devices were not being measured then.');
+  (r.events||[]).forEach(function(e){L.push('At '+clock(e.ts)+': '+e.title+'.')});
+  return{head:head,lines:L}}
+function thenCard(){
+  var T=S.then,r=T.res,w=r?thenWords(r):null;
+  var day=function(t){return new Date(t).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})};
+  return'<section class="card claude then"><h2><span>What was wrong then?</span>'+(backend.mode==='demo'||(r&&r.sample)?'<span class="tag">Sample</span>':'')+'</h2>'+
+   '<p class="cus">Pick a moment when things felt slow.</p>'+
+   '<div class="suggest" role="group" aria-label="How long ago">'+[[10,'10 minutes ago'],[30,'30 minutes ago'],[60,'An hour ago']].map(function(x){return'<button class="fchip" data-then="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+
+   '<div class="rowx"><input class="search" id="thenat" type="datetime-local" aria-label="Or pick the day and time" value="'+esc(T.t)+'"><button class="btn sm" data-then="at"'+(T.busy?' disabled':'')+'>Look</button></div>'+
+   (T.err?'<p class="cus cuw" role="status"><b>'+esc(T.err)+'</b></p>':'')+
+   (w?'<div role="status"><h3>'+esc(clock(r.at)+', '+day(r.at))+'</h3><p class="cus"><b>'+esc(w.head)+'</b></p>'+w.lines.map(function(l){return'<p class="cus">'+esc(l)+'</p>'}).join('')+
+    '<p class="small muted" style="margin:10px 0 0">'+esc('It looks at '+clock(r.from)+' to '+clock(r.to)+'. '+(r.sample?'These answers are made up.':'From what '+nm('pc')+' had already written down; nothing new was asked of the network.'))+'</p></div>':'')+
+   '</section>'}
+function lookThen(k){
+  var T=S.then,at=k==='at'?new Date(T.t).getTime():S.snap.ts-Number(k)*60000;
+  if(!isFinite(at)){T.err='Pick a day and a time first.';render();return}
+  if(at>Date.now()){T.err='That time has not happened yet.';render();return}
+  T.err='';T.busy=true;render();
+  backend.lookBack(Math.round(at)).then(function(r){T.res=r},function(){T.err='That could not be looked up just now. Try again in a moment.'}).then(function(){T.busy=false;render()})}
+function sourcesCard(){
+  var L=S.snap.sources.filter(function(x){return!((x.id==='router'&&rtGone())||(x.id==='gateway'&&part('gateway')==='none'))}),c=function(st){return L.filter(function(x){return x.status===st}).length};
+  var g=c('error')?glance('alert',c('error')+' with a problem'):c('waiting')?glance('notice','Waiting on '+c('waiting')):c('ok')?glance('good',c('ok')===L.length?'All live':c('ok')+' of '+L.length+' live'):'';
+  return '<section class="card"><h2><span>Where the data comes from</span>'+g+'</h2><div class="list">'+L.map(function(x){
+    return '<div class="li"><span class="tx"><b>'+esc(own(SRCNM,x.id)?lab(SRCNM[x.id]):x.label)+'</b><small style="white-space:normal">'+esc(x.note||'')+'</small></span>'+srcTag(x)+'</div>'}).join('')+'</div><div class="rowx"><a class="btn sm" href="#sees">What it can see</a><a class="btn sm" href="#alerts">What it flags</a></div></section>';
+}
+// A lettered heading with a stripe and one fact. Only the house style writes it.
+function marq(t,s){return !isLit()?'':'<h2 class="marq"><b>'+esc(t)+'</b>'+(s?' <small>'+esc(s)+'</small>':'')+'</h2>'}
+function crumb(title){return'<div class="crumb"><a href="#now">'+ico('chev')+'Now</a><b>'+esc(title)+'</b></div>'}
+function seesGroup(r){return r.state==='later'||r.state==='never'?'no':(r.state==='on'||r.gate==='run'||r.gate==='file')?(r.state==='waiting'?'need':'on'):'need'}
+function vSees(){
+  var rows=S.snap.coverage||[],live=S.snap.mode!=='demo',f=S.sees;
+  if(!rows.length)return crumb('What it can see')+'<section class="card">'+empty('search','Not in this copy of the page','This list comes with the monitor.')+'</section>';
+  var n={on:0,need:0,no:0};rows.forEach(function(r){n[seesGroup(r)]++});
+  var fs=[['all','All',rows.length],['on',live?'Working':'Works once running',n.on],['need','Needs something from you',n.need],['no','Not possible or not yet',n.no]];
+  var areas=[],by={};rows.forEach(function(r){if(f!=='all'&&seesGroup(r)!==f)return;if(!by[r.area]){by[r.area]=[];areas.push(r.area)}by[r.area].push(r)});
+  var sub={'PC':'Read on '+nm('pc')+' itself'+place('down'),'Gateway':'Read from the '+nm('gateway')+'\'s status page, no sign-in','Wi-Fi router':'Read from the router'+place('up')+', in stages','Everywhere':'Across the whole house','AI helper':'The Ask tab and your Claude apps'};
+  var tag=function(r){return r.state==='on'?'On now':r.state==='waiting'&&(r.gate==='run'||r.gate==='file')?'Waiting for data':r.label};
+  return crumb('What it can see')+'<section class="card">'+
+    '<p>'+rows.length+' things, each with what it takes. '+(live?n.on+' are working now':n.on+' work as soon as it runs on '+esc(nm('pc')))+', '+n.need+' need one thing from you, and '+n.no+' are not possible or not built yet.</p>'+
+    (live?'':'<p class="muted small">You are looking at sample data. The sample house only shows what the real monitor can measure.</p>')+
+    '<div class="keyrow"><span><i class="sdot on"></i>'+(live?'Working':'Works once running')+'</span><span><i class="sdot need"></i>Needs something</span><span><i class="sdot no"></i>Not possible or not yet</span></div></section>'+
+    '<div class="toolbar"><div class="fchips" role="group" aria-label="Filter the list">'+fs.map(function(x){return'<button class="fchip'+(f===x[0]?' on':'')+'" data-seesf="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+esc(x[1])+' <span class="c">'+x[2]+'</span></button>'}).join('')+'</div></div>'+
+    areas.map(function(a){return'<section class="card sees"><h2>'+esc(a==='PC'?lab('pc'):a==='Gateway'?lab('gateway'):a==='Wi-Fi router'?nm('router'):a)+'</h2>'+(sub[a]?'<p class="sub">'+esc(sub[a])+'</p>':'')+'<div class="list">'+by[a].map(function(r){
+      return'<div class="li"><i class="sdot '+seesGroup(r)+'" aria-hidden="true"></i><span class="tx"><b>'+esc(r.what)+'</b><small>'+esc(r.how)+'</small><span class="tag">'+esc(tag(r))+'</span></span></div>'}).join('')+'</div></section>'}).join('')+
+    (areas.length?'':'<section class="card">'+empty('check','Nothing in this group','','<button class="btn sm" data-seesf="all">Show all</button>')+'</section>');
+}
+function vDevices(){
+  var s=S.snap,f=S.dev.f,all=s.devices;
+  var fs=[['all','All',all.length],['up',prefs.floors.up,all.filter(function(d){return d.floor==='up'}).length],['down',prefs.floors.down,all.filter(function(d){return d.floor==='down'}).length],['new','New',all.filter(function(d){return d.isNew}).length],['off','Offline',all.filter(function(d){return!d.online&&!d.stale}).length]],un=all.filter(needsName).length;
+  if(gwGone()||rtGone())fs=fs.filter(function(x){return x[0]!=='up'&&x[0]!=='down'});
+  if(un||f==='need')fs.splice(1,0,['need','Unnamed',un]); // second, so it is on the screen on a phone, where the chips are one row that slides
+  return marq('Devices',all.filter(function(d){return d.online}).length+' of '+all.filter(function(d){return!d.stale}).length+' online'+(all.some(function(d){return d.stale})?', '+all.filter(function(d){return d.stale}).length+' not read now':''))+'<div class="toolbar devbar"><div class="fchips" role="group" aria-label="Filter devices">'+fs.map(function(x){return'<button class="fchip'+(f===x[0]?' on':'')+'" data-devf="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+esc(x[1])+' <span class="c">'+x[2]+'</span></button>'}).join('')+'</div>'+
+    '<div class="tools"><input class="search" id="devq" type="search" autocomplete="off" placeholder="Find a device" aria-label="Find a device by name" value="'+esc(S.dev.q)+'">'+
+    '<select class="sel" id="devsort" aria-label="Sort devices"><option value="busy">Busiest first</option><option value="name">By name</option><option value="signal">Weakest signal first</option><option value="today">Most used today</option></select></div></div>'+
+    '<section class="card"><div class="list" id="devlist">'+devListHtml()+'</div></section>'+(rtUnread()?'<p class="note">'+esc(oneNote()+' Other devices show here once it can.')+'</p>':'');
+}
+// Devices the owner has not named that cannot be told apart by the name they have: twins, a maker's name, or no name. The monitor marks them (needsName).
+function nameHints(d){
+  var h=[d.stale?staleWhen(d):d.online?'online now':'offline, last seen '+ago(d.lastSeen),(ownFloors(d.floor)?floorLabel(d.floor)+', on the ':'On the ')+(d.via==='router'?nm('router'):'gateway')];
+  if(d.conn!=null)h.push((d.conn==='Wired'?'cable':d.conn==='Wi-Fi'?'Wi-Fi':d.conn+' Wi-Fi')+(d.signal?', '+d.signal+' signal':''));
+  if(d.firstSeen)h.push('first seen '+ago(d.firstSeen));
+  if(d.privateMac)h.push('private address that changes');
+  if(d.maker&&String(d.maker).toLowerCase()!==String(d.name).toLowerCase())h.push('made by '+d.maker);
+  return h.join(' · ')}
+// The devices with no name of their own, as their own filter ("Unnamed") beside the others: there when wanted, never the first thing on the screen.
+function needsName(d){return d.needsName===true&&!d.self&&d.id!=='d-pc'}
+function needRows(){
+  var list=S.snap.devices.filter(needsName).sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true})||(a.id<b.id?-1:1)});
+  if(!list.length)return empty('check','Every device has a name','Nothing is waiting to be named.','<button class="btn sm" data-devf="all">Show all devices</button>');
+  return'<div class="need"><p class="sub">Press one to name it. The line under each helps tell which it is.</p>'+list.map(function(d){
+    return'<button class="li" data-nameit="'+esc(d.id)+'"><span class="ic dw l'+lvOf(d)+(d.online?'':' offl')+'">'+ico(d.kind)+'</span><span class="tx"><b>'+esc(d.name)+'</b><small>'+esc(nameHints(d))+'</small></span>'+ico('chev').replace('class="i"','class="i chv"')+'</button>'}).join('')+'</div>'}
+function devListHtml(){
+  if(S.dev.f==='need')return needRows();
+  var f=S.dev.f,q=S.dev.q.trim().toLowerCase(),kn={};KIND_NAMES.forEach(function(k){kn[k[0]]=k[1]});
+  var list=S.snap.devices.filter(function(d){return f==='all'||(f==='up'&&d.floor==='up')||(f==='down'&&d.floor==='down')||(f==='new'&&d.isNew)||(f==='off'&&!d.online&&!d.stale)});
+  if(q)list=list.filter(function(d){return[d.name,kn[d.kind]||'',d.conn||'',floorLabel(d.floor),d.ip||'',d.mac||''].join(' ').toLowerCase().indexOf(q)>=0});
+  var sorts={busy:function(a,b){return(b.online-a.online)||((b.down+b.up)-(a.down+a.up))},name:function(a,b){return a.name.localeCompare(b.name)},signal:function(a,b){return(a.rssi==null?1:a.rssi)-(b.rssi==null?1:b.rssi)},today:function(a,b){return(b.todayDown||0)-(a.todayDown||0)}};
+  list.sort(sorts[S.dev.sort]||sorts.busy);
+  // Five to start with, and the rest on request. A search shows every match: someone looking for a device should not have to press again.
+  var few=5,cut=!q&&!S.tbl.alldev&&list.length>few;
+  if(list.length)return(cut?list.slice(0,few):list).map(devRow).join('')+(!q&&list.length>few?'<div class="rowx"><button class="btn sm" data-tbl="alldev" aria-expanded="'+!cut+'">'+(cut?'Show all '+list.length:'Show fewer')+'</button></div>':'');
+  return q?empty('search','No device matches that','Try part of its name, or its address.','<button class="btn sm" data-devclear="1">Clear the search</button>'):
+    f==='new'?empty('check','No new devices','Everything on the network has been seen before.','<button class="btn sm" data-devf="all">Show all devices</button>'):
+    f==='off'?empty('check','Nothing is offline','Every device it knows is connected right now.','<button class="btn sm" data-devf="all">Show all devices</button>'):
+    empty('devices','No devices here yet','They appear as soon as the monitor sees them.',f==='all'?'':'<button class="btn sm" data-devf="all">Show all devices</button>');
+}
+function devRow(d){
+  var sub=d.heardOnly?'Not checked · '+where(d)+(d.heard?' · '+heardNote(d):''):d.stale?'Last seen at the last full look, '+lookWhen(d.lastLook)+' · '+where(d)+(d.heard?' · '+heardNote(d):''):d.online?where(d):'Offline, last seen '+ago(d.lastSeen)+(d.heard?' · '+heardNote(d):'');
+  return '<button class="li" data-dev="'+esc(d.id)+'"><span class="ic dw l'+lvOf(d)+(d.online?'':' offl')+'">'+ico(d.kind)+'</span><span class="tx"><b>'+esc(d.name)+(d.isNew?' <span class="tag new">New</span>':'')+(d.guest?' <span class="tag">Guest</span>':'')+'</b><small>'+sigIcon(d)+nb(esc(sub))+'</small></span>'+(d.online?(d.hasRate===false?'':spark(d.spark))+drate(d):'')+'</button>';
+}
+function selfCard(m){
+  var a=S.auto,row='';
+  if(a&&a.supported){
+    var can=a.here&&!a.busy,note=a.err?a.err:!a.here?'Change this on '+nm('pc')+' itself.':a.on?'On. A shortcut in your Windows Startup folder starts it in the background after you sign in.':'Off. It runs only when you start it.';
+    if(a.sample)note+=' This sample page only remembers the switch.';
+    row='<div class="set tg"><label for="autostart">Start when you sign in to '+esc(nm('pc'))+'<small>'+esc(note)+'</small></label><input class="toggle" type="checkbox" id="autostart" data-autostart="1"'+(a.on?' checked':'')+(can?'':' disabled')+'></div>';
+  }else if(a)row='<div class="set"><span class="lab">Start when you sign in to '+esc(nm('pc'))+'<small>Only offered when the real monitor runs on Windows.</small></span></div>';
+  if(!m&&!row)return'';
+  m=m||{};
+  var c=num(m.cpuPct),cpu=m.cpuPct==null?'–':(c<0.1?'under 0.1':c.toFixed(c<10?1:0))+'%';
+  return '<section class="card"><h2>The monitor itself</h2><div class="facts">'+
+    '<div><small>Memory</small>'+bytes(m.memBytes)+'</div><div><small>Processor</small>'+cpu+(num(m.cores)?' of '+num(m.cores)+' cores':'')+'</div>'+
+    '<div><small>History on disk</small>'+bytes(m.diskBytes)+(num(m.keepDays)?', keeps '+num(m.keepDays)+' days':'')+'</div><div><small>Running since</small>'+(m.since?esc(new Date(m.since).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'–')+'</div></div>'+row+'</section>';
+}
+// One switch for each part of the monitor. The real page draws it only where the monitor offers it (the pageSwitches setting), and
+// takes changes only on the computer the monitor runs on. On the sample page the first three change the sample and the readers are locked.
+var PART_ROWS=[['ask','The Ask tab','Questions in plain words about what the page shows.'],['savedLog','Translating a saved router log','The card on Activity that reads a log file you pick.'],['claudeUsage','Claude usage card','This month\'s spending, on the Now screen.'],
+  ['pc','Reading this computer'],['gateway','Reading the gateway'],['router','Reading the router'],['names','Looking up device names']];
+// The list lives on the settings screen (place 'look'). The first time the page opens, the same list is also asked once at the top
+// of the Now screen (place 'now'), until Done is pressed there.
+function partsCard(place){
+  var first=place==='now',P=S.parts;
+  if(!P||!P.offered||(first&&(prefs.partsSeen==='yes'||!P.here)))return'';
+  var few=3,all=!!S.tbl.allparts,rows=P.parts||[];
+  var sub=!P.here?'These are changed on the computer the monitor runs on.':'Switch off what you do not want.'+(first?' You can change these later on the settings screen.':'')+(P.sample?' On this sample page the first three change the sample, in this browser only.':' Something that reads the network stops at the next start of the monitor, and is switched back on in setup on this computer.');
+  return'<section class="card"><h2>'+(first?'Welcome. Choose what this monitor does':'Parts of the monitor')+'</h2><p class="sub">'+sub+'</p>'+(P.err?'<p class="sub" role="alert">'+esc(P.err)+'</p>':'')+
+    (all?rows:rows.slice(0,few)).map(function(r){
+      var say=r.locked?'Locked on this sample. The idea: off is one tap, and back on is done in setup on the computer itself.':r.on!==r.running?'Saved. It changes when the monitor is next started.':!r.on&&!r.canOn?'Off. '+(r.how||''):r.note||'';
+      return'<div class="set tg"><label for="pt-'+esc(r.id)+'">'+esc(r.title)+(say?'<small>'+esc(say)+'</small>':'')+'</label><input class="toggle" type="checkbox" id="pt-'+esc(r.id)+'" data-partsw="'+esc(r.id)+'"'+(r.on?' checked':'')+(r.locked||!P.here||P.busy||(!r.on&&!r.canOn)?' disabled':'')+'></div>'}).join('')+
+    '<div class="rowx">'+(rows.length>few?'<button class="btn sm" data-tbl="allparts" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+rows.length)+'</button>':'')+(first?' <button class="btn sm" data-pref="partsSeen" data-val="yes">Done</button>':'')+'</div></section>';
+}
+function loadParts(){backend.parts().then(function(r){S.parts=r;render()},function(){S.parts=null})}
+function loadAuto(){backend.autostart().then(function(r){S.auto=r;if(S.view==='network'&&S.net==='pc')render()},function(){S.auto=null})}
+// ---- Network section: Gateway, Router and the PC, each the same shape -----------------
+// Every page is: where the numbers come from, four tiles, then lists on one side and a chart with more lists on the other.
+function netNav(){
+  return '<nav class="seg netnav" aria-label="Parts of the network">'+NETPAGES.filter(netHas).map(function(x){var on=netNow()===x[0];
+    return'<a href="#network/'+x[0]+'" class="'+(on?'on':'')+'"'+(on?' aria-current="page"':'')+'>'+ico(x[2])+esc(x[1]||lab('pc'))+'</a>'}).join('')+'</nav>';
+}
+var SRC_LABEL={sample:'Sample',ok:'Live',waiting:'Waiting',off:'Not set up',error:'Problem'};
+// A source that is off but is listening to the live log shows "Live log", quietly like "Waiting". Its status stays off: those lines are not checked.
+function srcTag(x){if(x.status==='off'&&x.chosen===true)return'<span class="tag st">Switched off</span>';var live=x.status==='off'&&x.mode==='live-log',k=live?'waiting':own(SRC_LABEL,x.status)?x.status:'';return'<span class="tag st '+k+'">'+esc(live?'Live log':own(SRC_LABEL,x.status)?SRC_LABEL[x.status]:x.status)+'</span>'}
+function srcOf(id){return(S.snap.sources||[]).filter(function(x){return x.id===id})[0]||null}
+// Every section of a Network page can be folded shut from its heading, and the page remembers which ones are (on this device).
+var folds=load('netmon.folds',{});
+function foldCard(html,key){
+  var a=html.indexOf('<h2'),b=html.indexOf('</h2>');if(html.indexOf('<section class="card')!==0||a<0||b<a)return html;
+  var shut=own(folds,key)&&folds[key]===true,btn='<button class="btn sm fold" data-fold="'+esc(key)+'" aria-expanded="'+!shut+'">'+(shut?'Show':'Hide')+'</button>';
+  return html.slice(0,b)+btn+(shut?'</h2></section>':html.slice(b))}
+function netPage(p){
+  var src=srcOf(p.src),all=S.snap.sources||[],live=all.filter(function(x){return x.status==='ok'}).length;
+  var fact=!all.length||all.every(function(x){return x.status==='sample'})?'':live+' of '+all.length+(all.length===1?' source live':' sources live');
+  return marq('Network',fact)+netNav()+'<div class="netsub"><span>'+esc(p.sub)+'</span>'+(src?srcTag(src):'')+'</div>'+
+   '<div class="tw"><div class="tiles">'+p.tiles.join('')+'</div></div>'+
+   '<div class="grid cols"><div class="grid">'+p.left.map(function(h,i){return foldCard(h,S.net+':l'+i)}).join('')+'</div><div class="grid">'+p.right.map(function(h,i){return foldCard(h,S.net+':r'+i)}).join('')+'</div></div>'+
+   (p.note?'<p class="note">'+esc(p.note)+'</p>':'');
+}
+// An empty list says so the way every other screen does: the first sentence is the heading, the rest explains.
+function none(icon,msg){msg=String(msg);var i=msg.indexOf('. ');return i<0?empty(icon,msg.replace(/\.$/,'')):empty(icon,msg.slice(0,i),msg.slice(i+2))}
+function listCard(title,rows,blank,more,icon){return'<section class="card"><h2>'+esc(title)+(more||'')+'</h2><div class="list">'+(rows.length?rows.join(''):none(icon||'search',blank))+'</div></section>'}
+function eventsCard(title,source,blank){
+  var ev=(S.snap.events||[]).filter(function(e){return e.source===source}).sort(function(a,b){return b.ts-a.ts}).slice(0,5);
+  return'<section class="card"><h2>'+esc(title)+' <a class="linkish small" href="#activity">All activity</a></h2>'+(ev.length?ev.map(evRow).join(''):none('activity',blank))+'</section>';
+}
+function rateTiles(l){if(l.known===false)return[tile('Coming in','–','',nmw(l)),tile('Going out','–','',nmw(l))];var a=rateParts(l.down),b=rateParts(l.up);return[tile('Coming in',a[0],a[1]),tile('Going out',b[0],b[1])]}
+// The gateway page's figures: the internet when it is measured, else the sum of the ports; the inside-the-house figure is a tile of its own.
+function internetTiles(l){
+  var a=rateParts(l.down),b=rateParts(l.up),m=!!inet(),nm=l.known===false,t=nm?[tile(m?'Coming in from the internet':'Coming in, all ports','–','',nmw(l)),tile(m?'Going out':'Going out, all ports','–','',nmw(l))]:[tile(m?'Coming in from the internet':'Coming in, all ports',a[0],a[1],m?'':'Some can be traffic between devices in the house'),tile(m?'Going out':'Going out, all ports',b[0],b[1],m?(inet().upApprox?(inet().inside&&inet().inside.pending===true?'Up to this. Going out may include traffic between devices in the house. The next reading will tell.':'Up to this; may include a little traffic inside the house'):inet().upWorkedOut?'Worked out, not read directly':''):'')];
+  if(insideRate()){var c=rateParts(insideRate());t.push(tile('Inside the house',c[0],c[1],'Not internet traffic'))}
+  return t}
+function plural(n,w){return n+' '+w+(n===1?'':'s')}
+function busiest(a,b){return(b.online-a.online)||((num(b.down)+num(b.up))-(num(a.down)+num(a.up)))}
+
+function pGateway(){
+  var s=S.snap,N=link('internet'),ports=s.gatewayPorts||[],live=ports.filter(function(p){return p.up}).length;
+  var wifi=s.devices.filter(function(d){return d.via==='gateway'&&d.conn!=='Wired'}),on=wifi.filter(function(d){return d.online}).length;
+  var portRows=ports.map(function(p){
+    var L=p.role?link(p.role):null,what=p.role==='pc'?lab('pc'):p.role==='router'?'The cable to the '+nm('router'):p.up?'Something is plugged in':'Nothing plugged in';
+    return'<div class="li"><span class="ic'+(p.up?'':' offl')+'">'+ico(p.role==='pc'?'pc':p.role==='router'?'router':'gateway')+'</span><span class="tx"><b>'+esc(p.name)+'</b><small>'+esc(what+(p.up&&p.linkMbps?' · linked at '+linkTxt(num(p.linkMbps)*1e6):''))+'</small></span>'+(L?lrate(L):'')+'</div>'});
+  return netPage({src:'gateway',sub:'The '+nm('gateway')+place('down')+'. Read from its status page, with no sign-in.',
+    tiles:internetTiles(N).concat([tile('Cabled ports in use',ports.length?live+'':'–','',ports.length?'of '+ports.length:'Not read yet'),tile('On its Wi-Fi',on+'','',(wifi.length-on)+' offline')]),
+    left:[listCard('Its cabled ports',portRows,'No port list yet. It shows once the monitor reads the gateway.','','gateway'),
+          listCard('On the gateway\'s Wi-Fi',wifi.slice().sort(busiest).map(devRow),'Nothing is on the gateway\'s own Wi-Fi.','','wifi')],
+    right:[chartCard(inet()?'Internet':'Through the gateway',[['internet',inet()?'Internet':'Everything'],['router','Router run'],['pc',lab('pc')],['gwwifi','Gateway Wi-Fi']].filter(function(o){return o[0]!=='router'||!rtGone()})),
+           eventsCard('From the gateway lately','gateway','Nothing from the gateway yet.')],
+    note:'The gateway counts traffic for each cabled port and for each device on its own Wi-Fi. It does not report what those devices connect to.'});
+}
+function groupRows(r,ups){
+  var gs=(r.groups||[]).filter(function(g){return g&&g.id!=='bridge'}),per={},nth={};
+  gs.forEach(function(g){if(g.band)per[g.band]=(own(per,g.band)?per[g.band]:0)+1});
+  return gs.map(function(g){
+    var name,sub,ic='wifi',c;
+    if(g.id==='wired'){ic='router';name='Cabled ports, all together';c=ups.filter(function(d){return d.online&&d.conn==='Wired'}).length;sub=plural(c,'device')+' · not split by device'}
+    else if(g.id==='internet'){ic='globe';name='Its internet port';sub='The cable down to the gateway, as the router counts it'}
+    else if(g.band&&own(per,g.band)){nth[g.band]=(own(nth,g.band)?nth[g.band]:0)+1;name=g.band+' radio'+(per[g.band]>1?' '+nth[g.band]:'');
+      if(per[g.band]>1)sub='One of '+per[g.band]+' radios on this band';else{c=ups.filter(function(d){return d.online&&d.conn===g.band}).length;sub=plural(c,'device')+' on it'}}
+    else{name='Radio '+(num(String(g.id).slice(2))+1);sub='Band not read yet'}
+    return'<div class="li"><span class="ic">'+ico(ic)+'</span><span class="tx"><b>'+esc(name)+'</b><small>'+esc(sub)+'</small></span>'+rate(g.down,g.up)+'</div>'});
+}
+// The ways the monitor reads the router, in the order the monitor lists them. Only these five are drawn, once each.
+var WAYS=[['log','Saved log','activity'],['web','Router sign-in','globe'],['syslog','Live log','activity'],['push','Router sends its numbers','network'],['ssh','SSH','pc']];
+var WAYST={off:['Off','<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'],'needs-owner':['Needs you',SEV.warn.svg],waiting:['Waiting',SEV.notice.svg],ok:['Working',SEV.good.svg],error:['Problem',SEV.alert.svg]};
+function wayOf(id){var l=S.snap.router&&S.snap.router.ways;if(!Array.isArray(l))return null;for(var i=0;i<l.length;i++)if(l[i]&&typeof l[i]==='object'&&l[i].id===id)return l[i];return null}
+function wayRow(w,x){
+  var st=w&&typeof w.state==='string'&&own(WAYST,w.state)?WAYST[w.state]:['Unknown',SEV.notice.svg],t=w?w.lastAt:null;
+  var heard=typeof t==='number'&&isFinite(t)&&t>0&&t<=num(S.snap.ts)+60000?'Last heard from: '+ago(t):'Not heard from yet';
+  return'<div class="li" data-way="'+x[0]+'"><span class="ic">'+ico(x[2])+'</span><span class="tx"><b>'+esc(w&&typeof w.by==='string'&&w.by?w.by.charAt(0).toUpperCase()+w.by.slice(1)+' reads the router':x[1])+'</b>'+(w&&w.note?'<small style="white-space:normal">'+esc(w.note)+'</small>':'')+'<small>'+esc(heard)+'</small></span><span class="sev">'+st[1]+esc(st[0])+'</span></div>'}
+function waysCard(){
+  var web=wayOf('web'),paused=!!web&&typeof web.pausedUntil==='number'&&isFinite(web.pausedUntil)&&web.pausedUntil>Date.now(),
+    canPause=!!S.session&&S.session.here===true&&!!web&&(paused||web.state==='ok'||web.state==='waiting');
+  var rows=WAYS.map(function(x){return wayRow(wayOf(x[0]),x)}).join('');
+  var btn=canPause?'<div class="rowx"><button class="btn sm" data-pause="'+(paused?'resume':'start')+'"'+(S.pauseBusy?' disabled':'')+'>'+(paused?'Resume now':'Free the router sign-in for 15 minutes')+'</button></div><p class="muted small">This lets you sign in to the router\'s own page yourself without the monitor getting in the way.</p>':'';
+  var c=function(st){return WAYS.filter(function(x){var w=wayOf(x[0]);return!!w&&w.state===st}).length};
+  var g=c('error')?glance('alert',c('error')+' with a problem'):c('needs-owner')?glance('warn','Needs you'):c('ok')?glance('good',c('ok')+' working'):c('waiting')?glance('notice','Waiting'):glance('off','All off');
+  return'<section class="card"><h2><span>Ways the monitor reads the router</span>'+g+'</h2><div class="list">'+rows+'</div>'+btn+(S.pauseErr?'<p class="small" style="margin-top:10px" role="alert">'+sev('warn')+' '+esc(S.pauseErr)+'</p>':'')+'</section>';
+}
+// The router's Wi-Fi numbers, how many devices reported each, and which devices. Shown only while some number has no band, so the owner can set router.web.wlBands.
+// The hint counts devices seen joining a band in the log. It is unverified and changes nothing.
+function wifiHint(w,r){
+  var seen=Array.isArray(w.seen)?w.seen:[];if(!seen.length)return'';
+  var b6=r.bands||{},six=Object.keys(b6).filter(function(k){return/^wl\d$/.test(k)&&b6[k]==='6 GHz'}).length;
+  var parts=seen.map(function(x){return esc(x.band)+' ('+plural(num(x.devices),'device')+')'});
+  var t='Number '+esc(num(w.number))+' (from the router\'s log, not checked against the router itself): '+(seen.length===1?(num(seen[0].devices)===1?'1 of its devices was':num(seen[0].devices)+' of its devices were')+' seen joining '+esc(seen[0].band):'its devices were seen joining '+parts.join(' and ')+', so this number cannot be told from the log yet')+'.';
+  if(seen.some(function(x){return x.band==='6 GHz'})&&six>1)t+=' The router has more than one 6 GHz radio; the log cannot say which one.';
+  return'<p class="small">'+t+'</p>'}
+function wifiNumbersCard(r){
+  var wn=Array.isArray(r.wifiNumbers)?r.wifiNumbers:[];
+  if(!wn.some(function(w){return !w.band}))return'';
+  var devs=S.snap.devices.filter(function(d){return d.via==='router'&&d.online&&d.wifiNumber&&d.conn!=='Wired'});
+  var rows=wn.map(function(w){
+    var names=devs.filter(function(d){return d.wifiNumber===w.number}).map(function(d){return esc(d.name)}),more=names.length-12;
+    return'<div class="wnum"><p class="small"><b>Wi-Fi number '+esc(num(w.number))+'</b>: '+plural(names.length,'device')+(names.length?'<br>'+names.slice(0,12).join(', ')+(more>0?' and '+more+' more':''):'')+'</p>'+wifiHint(w,r)+'</div>'}).join('');
+  return'<section class="card"><h2>Which band is each Wi-Fi number?</h2>'+rows+
+    '<p class="muted small">The router lists each device by a Wi-Fi number, and nothing it tells this monitor says which band a number is, so these devices show as just "Wi-Fi". Pick one device whose band you know, find its number above, and set <b>router.web.wlBands</b> in <b>config.json</b>, for example <b>{"1": "2.4 GHz", "2": "5 GHz"}</b>. Keys are whole numbers from 1 to 9; values are 2.4 GHz, 5 GHz or 6 GHz. Restart the monitor after. A hint from the log is only a hint: the log is not checked against the router itself, and a live log line could be forged, so a hint is never used by itself.</p></section>'}
+function pRouter(){
+  var s=S.snap,r=s.router||{},A=link('router'),src=srcOf('router'),read=!!src&&src.status!=='off';
+  var ups=s.devices.filter(function(d){return d.via==='router'}),on=ups.filter(function(d){return d.online}).length;
+  var bands=r.bands||{},bl=Object.keys(bands).map(function(k){return bands[k]}).filter(function(b,i,a){return a.indexOf(b)===i}).sort();
+  var lf=lastFactsOf(r),unread=r.listing===false,seen=unread&&r.lastLook!=null,remk=function(t){return'<span class="rem">'+esc(t)+'</span>'};
+  // While the router is not being read, what stays (firmware, bands) says when the look was; the moment-in-time figures are there only from a look under a day old, and are left out otherwise.
+  var marked=function(t){return seen?remk(t+' '+lookAt(r.lastLook)):esc(t)},model=r.model||r.reportedModel,fw=r.firmware||(lf&&lf.firmware);
+  var rowsOf=[['Model',model?esc(model):'–'],['Firmware',fw?marked(fw):'Not read yet']];
+  var young=seen&&num(S.snap.ts)-r.lastLook<86400000; // the picture carries these only from a look under a day old
+  if(unread){
+    if(lf&&lf.uptimeDays!=null)rowsOf.push(['Running for',remk(factDays(num(lf.uptimeDays))+' '+lookAt(r.lastLook))]);else if(young)rowsOf.push(['Running for','Not read yet']);
+    if(lf&&(lf.wan==='up'||lf.wan==='down'))rowsOf.push(['Its internet link',remk((lf.wan==='up'?'Up':'Down')+' '+lookAt(r.lastLook))]);else if(young)rowsOf.push(['Its internet link','Not read yet']);
+    if(lf&&lf.memPct!=null)rowsOf.push(['Memory in use',remk(num(lf.memPct)+'% '+lookAt(r.lastLook))]);else if(young)rowsOf.push(['Memory in use','Not read yet']);
+  }else rowsOf.push(['Running for',esc(r.uptimeDays==null?'Not read yet':factDays(num(r.uptimeDays)))],['Its internet link',esc(r.wan==='up'?'Up':r.wan==='down'?'Down':'Not read yet')],['Memory in use',esc(r.memPct!=null?num(r.memPct)+'%':'Not read yet')]);
+  rowsOf.push(['Radio bands',bl.length?marked(bl.join(', ')):'Not read yet']);
+  var about='<section class="card"><h2>About the router</h2><div class="facts">'+rowsOf.map(function(x){return'<div><small>'+x[0]+'</small>'+x[1]+'</div>'}).join('')+'</div></section>';
+  return netPage({src:'router',sub:'The '+nm('router')+place('up')+'. '+routerSub(r,read,src),
+    tiles:rateTiles(A).concat((unread?(lf&&lf.cpuPct!=null?[tile('Processor',num(lf.cpuPct)+'','%',lookAt(r.lastLook)).replace('card tile','card tile rem')]:young?[tile('Processor','–','','Not read yet')]:[]):[tile('Processor',r.cpuPct!=null?num(r.cpuPct)+'':'–',r.cpuPct!=null?'%':'',r.cpuPct!=null?'busy':'Not read yet')]).concat([r.listing===false?tile('Devices on it','–','',r.lastLook!=null?'Last full look '+lookWhen(r.lastLook)+': '+lookCount(r):'Never read'):tile('Devices on it',on+'','',(ups.length-on)+' offline')])),
+    left:[waysCard(),listCard('Radios and cabled ports',r.listing===false?(r.lastLook!=null?lastLookRows(r,ups):[]).concat(heardRows(ups)):groupRows(r,ups),read?'The router has not given speeds for each radio yet.':'Speeds for each radio show once the monitor reads the router.',' <a class="linkish small" href="#sees">What that takes</a>','wifi'),
+          listCard('Devices on the router',ups.slice().sort(busiest).map(devRow),read?'The router lists no devices right now.':'The device list shows once the monitor reads the router.','','devices')],
+    right:[chartCard('The cable to the router',[['router','Router run']]),about,wifiNumbersCard(r),
+           eventsCard('From the router lately','router','Nothing from the router yet. A saved router log can be read on the Activity screen.')],
+    note:'In and out at the top are for the cable between the gateway and the router. The router does not count traffic one by one for devices cabled into it.'});
+}
+// The Router page in a one-box house whose router the monitor has no reader for: what works here, and which makes it can read.
+function pRouterOne(){
+  var r=S.snap.router||{},A=link('router'),row=function(ic,t,sm,tag,k){return'<div class="li"><span class="ic">'+ico(ic)+'</span><span class="tx"><b>'+esc(t)+'</b><small style="white-space:normal">'+esc(sm)+'</small></span><span class="tag st '+k+'">'+esc(tag)+'</span></div>'};
+  return netPage({src:'router',sub:'The '+nm('router')+'. A make the monitor cannot read yet.',
+    tiles:rateTiles(A).concat([tile('Devices on it','–','','Not read')]),
+    left:[listCard('What works in this house',[
+            row('pc',Nm('pc'),'Its speed, its cable and which programs are talking','Working','ok'),
+            row('router','The router\'s device list','Needs a reader for this make','Not yet','off'),
+            row('globe','The whole house\'s internet use','Comes from the router or a gateway','Not yet','off')],'','','check'),
+          listCard('Boxes the monitor can read today',[
+            row('gateway','AT&T fiber gateways','Read from the status page, with no sign-in','Read','ok'),
+            row('router','ASUS routers','Read from the admin page, after you type the sign-in','Read','ok'),
+            row('router','Other makes','Each make needs a reader of its own','Not yet','off')],'','','router')],
+    right:['<section class="card"><h2>About the router</h2><div class="facts"><div><small>Model</small>'+esc(r.model||'Not known')+'</div><div><small>Being read</small>No</div></div></section>',
+           eventsCard('From the router lately','router','Nothing from the router. This make is not read yet.')],
+    note:'In a house with one box, this computer is plugged into the router, and the router is the way out to the internet.'});
+}
+function pPc(){
+  var s=S.snap,st=s.pc||{},nic=st.nic||{},ps=s.programs||[],errs=num(nic.errors);
+  var fewP=5,cutP=!S.tbl.allprog&&ps.length>fewP,nP=ps.length;if(cutP)ps=ps.slice(0,fewP); // five to start with, like the device list
+  var listen=[];(s.programs||[]).forEach(function(p){(p.listening||[]).forEach(function(l){listen.push({p:p,l:l})})});
+  var progRows=ps.map(function(p){
+    var o=own(S.open,p.name)&&!!S.open[p.name],places=(p.remotes||[]).length;
+    return'<div class="prog"><button class="li" data-prog="'+esc(p.name)+'" aria-expanded="'+o+'"><span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(p.label||p.name)+'</b>'+(p.desc&&p.desc!==(p.label||p.name)?'<small>'+esc(p.desc)+'</small>':'')+'</span><span class="rate num"><span>'+num(p.conns)+'<small>'+(num(p.conns)===1?'connection':'connections')+'</small></span><span class="muted" style="font-size:var(--fx);font-family:var(--sans)">'+pl(places,'place')+'</span></span>'+ico('chev').replace('class="i"','class="i chv"')+'</button>'+
+      (o?'<div class="remotes">'+(p.remotes||[]).map(function(r){return'<div><b>'+esc(r.host)+'</b><span>'+esc(r.what)+(r.inside?' · inside the house':'')+' · '+num(r.conns)+' open</span></div>'}).join('')+'</div>':'')+'</div>'});
+  var listenRows=listen.map(function(x){return'<div class="li"><span class="tx"><b>'+esc(x.p.label||x.p.name)+'</b><small>'+esc(x.l.what||'')+'</small></span><span class="num muted">port '+esc(x.l.port)+'</span></div>'});
+  return netPage({src:'pc',sub:Nm('pc')+(gwGone()?'':place('down'))+'. Read on '+nm('pc')+' itself.',
+    tiles:rateTiles(link('pc').known===false?link('pc'):{down:st.down,up:st.up}).concat([tile('Cable speed',nic.linkBps?linkTxt(nic.linkBps).split(' ')[0]:'–',nic.linkBps?linkTxt(nic.linkBps).split(' ')[1]:'',nic.name||''),tile('Errors on the cable',errs+'','',errs?'Worth checking the cable':'Clean')]),
+    left:[listCard('Programs talking right now',progRows.concat(nP>fewP?['<div class="rowx"><button class="btn sm" data-tbl="allprog" aria-expanded="'+!cutP+'">'+(cutP?'Show all '+nP:'Show fewer')+'</button></div>']:[]),'No program list yet. It fills in once the monitor on '+nm('pc')+' reports.',nP?'<span class="n">'+nP+'</span>':'','pc'),selfCard(s.self)],
+    right:[chartCard(Nm('pc')+'\'s cable',[['pc',lab('pc')]]),listCard('Listening for incoming connections',listenRows,'Nothing is listening. No program on '+nm('pc')+' is waiting for incoming connections.',listenRows.length?'<span class="n">'+listenRows.length+'</span>':'','check')],
+    note:'This shows which programs have connections open and where they go. How much data each program moves is not measured yet. That needs deeper access to Windows and comes in a later stage.'});
+}
+function netHas(x){return!((x[0]==='gateway'&&gwGone())||(x[0]==='router'&&rtGone()))}
+function netNow(){return netHas([S.net])?S.net:'pc'}
+function vNetwork(){return({gateway:pGateway,router:rtUnread()?pRouterOne:pRouter,pc:pPc}[netNow()]||pGateway)()}
+function evRow(e){
+  var d=e.device&&S.snap.devices.filter(function(x){return x.id===e.device})[0];
+  var src={router:'Router',gateway:'Gateway',pc:lab('pc'),log:'Saved log',syslog:'Router live log'}[e.source]||e.source;
+  var sv=own({alert:1,warn:1,notice:1},e.severity)?e.severity:'info';
+  return '<div class="ev sv-'+sv+fresh(e.id)+'"><time title="'+esc(new Date(e.ts).toLocaleString())+'">'+esc(clock(e.ts))+'<br>'+esc(ago(e.ts))+'</time><span class="rail" aria-hidden="true"><i></i></span><div><b>'+nb(esc(e.title))+'</b>'+(e.detail?'<p>'+esc(e.detail)+'</p>':'')+
+    '<div class="meta">'+sev(e.severity)+'<span>'+esc(src)+'</span>'+(num(e.count)>1?'<span class="cnt">×'+num(e.count)+'</span>':'')+(e.unverified===true?'<span class="cnt" title="From the router\'s live log, which has no way to prove who sent a line.">unverified</span>':'')+(d?'<button class="linkish" data-dev="'+esc(d.id)+'">'+esc(d.name)+'</button>':'')+'</div></div></div>';
+}
+function vActivity(){
+  var ev=(S.snap.events||[]).slice();if(S.imported)ev=ev.concat(S.imported.events);
+  ev.sort(function(a,b){return b.ts-a.ts});
+  var f=S.act,fs=[['all','Everything'],['look','Needs a look'],['router','Router'],['gateway','Gateway'],['pc',lab('pc')]];
+  fs=fs.filter(function(x){return!((x[0]==='gateway'&&gwGone())||(x[0]==='router'&&rtGone()))});
+  if(S.imported)fs.push(['log','Saved log']);
+  var list=ev.filter(function(e){return f==='all'||(f==='look'&&(e.severity==='warn'||e.severity==='alert'||e.severity==='notice'))||e.source===f}).slice(0,200);
+  var I=S.imported,left=[];
+  if(I){if(num(I.cutLines))left.push('only the newest lines were read, '+num(I.cutLines)+' older ones were left out');if(num(I.skipped))left.push(plural(num(I.skipped),'over-long line')+' skipped');if(num(I.cutEvents))left.push(num(I.cutEvents)+' of the oldest events dropped')}
+  var imp=I?'<p class="small muted" style="margin-top:10px">Read '+num(I.lines)+' lines, understood '+num(I.recognised)+', and folded them into '+I.events.length+' events below.'+(left.length?' The file was large: '+left.join(', ')+'.':'')+(I&&num(I.future)?' '+plural(num(I.future),'line')+' dated later than now '+(num(I.future)===1?'was':'were')+' left out, because the router cannot have written '+(num(I.future)===1?'it':'them')+' yet. If there are many, check the clock and time zone set on the router.':'')+' <button class="linkish" data-clearimp="1">Remove them</button></p>':'';
+  var tk=dayKey(S.snap.ts),nl=ev.filter(function(e){return(e.severity==='warn'||e.severity==='alert'||e.severity==='notice')&&dayKey(e.ts)===tk}).length;
+  return marq('Activity',nl?nl+(nl===1?' needs a look today':' need a look today'):'Nothing needs a look today')+(prefs.cards.then?thenCard():'')+(prefs.cards.drops&&S.snap.wifiDrops?dropsCard(S.snap.wifiDrops):'')+(prefs.cards.line&&S.snap.lineReport?lineCard(S.snap.lineReport):'')+(feat('savedLog')?'<section class="card"><h2>Translate a saved router log</h2><div class="drop"><span class="small muted">Pick the log file you saved from the router. '+(backend.mode==='demo'?'It is read in this browser only and goes nowhere.':'It is read by the monitor on '+esc(nm('pc'))+'.')+'</span><label class="btn sm">Choose file<input type="file" id="logfile" accept=".txt,.log,text/plain" hidden></label></div>'+(S.impErr?'<p class="small" style="margin-top:10px" role="alert">'+sev('warn')+' '+esc(S.impErr)+'</p>':'')+imp+'</section>':'')+
+   '<div class="toolbar"><div class="fchips" role="group" aria-label="Filter events">'+fs.map(function(x){return'<button class="fchip'+(f===x[0]?' on':'')+'" data-actf="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+esc(x[1])+'</button>'}).join('')+'</div><a class="btn sm" href="#alerts">What it flags</a></div>'+
+   '<section class="card">'+(list.length?evDays(list):empty('activity',f==='look'?'Nothing needs a look':(f==='all'?'No activity yet':'Nothing matches this filter'),f==='look'?'Nothing recent is marked Alert, Worth a look or Note.':'',f==='all'?'':'<button class="btn sm" data-actf="all">Show everything</button>'))+'</section>';
+}
+function dayKey(ts){var d=new Date(ts);return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()}
+function evDays(list){
+  var out='',cur='',today=dayKey(S.snap.ts),yest=dayKey(S.snap.ts-86400000);
+  list.forEach(function(e){var k=dayKey(e.ts);if(k!==cur){cur=k;out+='<h3 class="day">'+esc(k===today?'Today':k===yest?'Yesterday':new Date(e.ts).toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'}))+'</h3>'}out+=evRow(e)});
+  return out}
+function rules(){var pc=nm('pc');return[
+ ['new-device','A new device joins','A device it has not seen before shows up anywhere in the house.'],
+ ['heavy-upload','A device sends a lot out for a long time','More than {heavyUploadMbps} Mbps going out for {heavyUploadMinutes} minutes or longer.'],
+ ['slow-link',pc+'\'s cable connects slower than it should','Expected speed {expectedLinkMbps} Mbps. Flagged below nine tenths of that. Enter 0 to accept any speed.'],
+ ['nic-errors',pc+'\'s cable reports errors','The count of errors or lost data is going up.'],
+ ['source','A data source stops reporting',pc+', the gateway or the router sends nothing new for {staleSec} seconds.'],
+ ['login-fail','Someone fails to sign in to the router','Read from the router\'s log.',1],
+ ['wan-down','The router loses its internet connection','Read from the router.',1]
+]}
+var NUMLAB={heavyUploadMbps:'Megabits per second going out',heavyUploadMinutes:'Minutes',expectedLinkMbps:'Expected cable speed in megabits per second',staleSec:'Seconds'};
+var NUMLIM={heavyUploadMbps:[1,10000],heavyUploadMinutes:[1,240],expectedLinkMbps:[0,100000],staleSec:[30,3600]};
+function vAlerts(){
+  var s=S.snap,st=s.settings,all=s.alerts||[],open=all.filter(function(a){return!a.acked}),gone=all.filter(function(a){return a.acked});
+  var router=(s.sources||[]).filter(function(x){return x.id==='router'})[0],noRouter=router&&router.status==='off';
+  var out=crumb('What it flags')+'<section class="card"><h2><span>Things to look at'+(open.length?'<span class="n">'+open.length+'</span>':'')+'</span></h2>'+(open.length?open.map(alertRow).join(''):empty('check','Nothing needs a look right now','New things show up here and on the Now screen.'))+'</section>';
+  if(gone.length)out+='<section class="card"><h2>Hidden, still going on</h2><div class="list">'+gone.map(function(a){
+    return'<div class="li"><span class="tx"><b>'+esc(a.title)+'</b><small style="white-space:normal">'+esc(a.detail||'')+'</small></span><button class="btn sm" data-unack="'+esc(a.id)+'">Show again</button></div>'}).join('')+'</div></section>';
+  if(!st)return out+'<section class="card"><p class="muted" style="margin:0">Alert settings come with the monitor. This copy of the page does not have them.</p></section>';
+  out+='<section class="card"><h2>What it flags</h2><p class="sub">Switch one off and it no longer shows under Things to look at. It still shows under Activity.</p>'+rules().map(function(r){
+    var desc=esc(r[2]).replace(/\{(\w+)\}/g,function(_,k){return'<input class="numin" type="number" inputmode="numeric" id="n-'+k+'" data-setnum="'+k+'" min="'+NUMLIM[k][0]+'" max="'+NUMLIM[k][1]+'" value="'+esc(st[k])+'" aria-label="'+esc(NUMLAB[k])+'">'});
+    if(r[3]&&noRouter)desc+=' The router is not set up yet, so this one cannot flag anything yet.';
+    return'<div class="set rule"><span class="lab">'+esc(r[1])+'<small>'+desc+'</small></span><input class="toggle" type="checkbox" id="r-'+r[0]+'" data-rule="'+r[0]+'"'+(st.rules[r[0]]!==false?' checked':'')+' aria-label="'+esc(r[1])+'"></div>'}).join('')+
+    '<div class="set"><span class="lab">Put these back to how they started'+(backend.mode==='demo'?'<small>On this sample page your changes stay in this browser.</small>':'<small>These are saved on '+esc(nm('pc'))+', so every screen that opens the page gets the same ones.</small>')+'</span><button class="btn" data-resetalerts="1">Reset alerts</button></div></section>';
+  return out;
+}
+function suggest(){return['What is using the most right now?','Anything unusual?','What is the new device?','What are '+nm('pc')+'\'s programs doing?','How much have we used today?']}
+function vAsk(){
+  if(!S.chat.length)S.chat.push({who:'it',text:S.snap.brief.headline+' '+S.snap.brief.lines.join(' '),refs:[]});
+  var shown=S.chatShown;S.chatShown=S.chat.length;
+  return marq('Ask',S.snap.claude?'Claude answers':'Built-in helper answers')+'<section class="card"'+(!isLit()?'><h2>Ask about the network</h2>':' aria-label="Ask about the network">')+'<div class="chat" id="chat" aria-live="polite">'+S.chat.map(function(m,mi){
+     return '<div class="msg '+m.who+(mi>=shown&&shown?' fresh':'')+'">'+esc(m.text)+(m.refs&&m.refs.length?'<div class="refs">'+m.refs.map(function(id){var d=dev(id);return d?'<button class="dchip" data-dev="'+esc(id)+'">'+ico(d.kind)+esc(d.name)+'</button>':''}).join('')+'</div>':'')+'</div>'}).join('')+(S.asking?'<div class="msg it wait" role="status"><span class="vh">Working on an answer</span><i></i><i></i><i></i></div>':'')+'</div>'+
+   '<form class="composer" id="askform"><input id="askq" autocomplete="off" enterkeyhint="send" placeholder="Ask in plain words" aria-label="Your question"><button class="btn pri" type="submit">Ask</button></form>'+
+   '<div class="suggest" role="group" aria-label="Questions to try">'+suggest().map(function(q){return'<button class="fchip" data-ask="'+esc(q)+'">'+esc(q)+'</button>'}).join('')+'</div></section>'+
+   '<p class="note">'+(S.snap.claude?'Answers come from Claude, which looks things up in the same data as the rest of the page. If it cannot be reached, the built-in helper answers instead.':'These answers come from the built-in helper, which reads the same data as the rest of the page and needs no account. A Claude-powered helper can be switched on later for open-ended questions, such as comparing days or explaining a pattern.')+' <a class="linkish" href="#sees">What it can see</a></p>';
+}
+function vLook(){
+  function seg(key,opts,label){return'<div class="seg" role="group" aria-label="'+esc(label||key)+'">'+opts.map(function(o){return'<button data-pref="'+key+'" data-val="'+o[0]+'" class="'+(prefs[key]===o[0]?'on':'')+'" aria-pressed="'+(prefs[key]===o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'}
+  var d=isDark();
+  return marq('Look',(prefs.style==='acid'?'Acid house':'Lit house')+(d?' by night':' by day'))+'<section class="card"'+(!isLit()?'><h2>Look</h2>':' aria-label="Look">')+
+    '<div class="set"><span class="lab">Style<small>The drawn house with day and night colours, the same house turned up loud with colours that drift and drip, the plain version, or dusk: calm evening colours and soft rounded panels.</small></span>'+seg('style',STYLES,'Style')+'</div>'+
+    '<div class="set"><span class="lab">Theme</span>'+seg('theme',[['auto','Match device'],['light','Light'],['dark','Dark']],'Theme')+'</div>'+
+    '<div class="set"><span class="lab">Accent<small>Buttons and the active section</small></span><div class="sw">'+Object.keys(ACCENTS).map(function(k){return'<button data-pref="accent" data-val="'+k+'" class="'+(prefs.accent===k?'on':'')+'" style="background:'+accentOf(k)[d?1:0]+'" aria-label="'+(k==='ink'&&isLit()?(d?'gold':'purple'):k)+' accent" aria-pressed="'+(prefs.accent===k)+'">'+ico('check')+'</button>'}).join('')+'</div></div>'+
+    '<div class="set"><span class="lab">Text size</span>'+seg('text',[['normal','Normal'],['large','Large']],'Text size')+'</div>'+
+    '<div class="set"><span class="lab">Spacing</span>'+seg('density',[['cozy','Roomy'],['compact','Compact']],'Spacing')+'</div>'+
+    '<div class="set"><span class="lab">Movement<small>The moving dashes on the wires, the windows lighting up and bumping, '+(!isLit()?'':'the ship over the house, ')+'and new items sliding in.</small></span>'+seg('motion',[['auto','Match device'],['off','Off']],'Movement')+'</div>'+
+    '<div class="set"><span class="lab">Speeds shown in<small>Mbps is what internet plans use. MB/s is what downloads show.</small></span>'+seg('units',[['bits','Mbps'],['bytes','MB/s']],'Speed units')+'</div>'+
+    (backend.mode==='demo'?'<div class="set"><span class="lab">Sample house<small>A gateway with a router behind it, or one router of a make the monitor cannot read yet.</small></span>'+seg('sampleHouse',[['two','Gateway and router'],['one','One box']],'Sample house')+'</div>':'')+'</section>'+
+   (gwGone()||rtGone()?'':'<section class="card"><h2>Names for the two sides of the house</h2>'+
+    '<div class="set tg"><label for="fl-up">Devices on the '+esc(nm('router'))+'<small>For example Upstairs</small></label><input type="text" id="fl-up" data-floor="up" maxlength="20" value="'+esc(prefs.floors.up)+'"></div>'+
+    '<div class="set tg"><label for="fl-down">Devices on the gateway<small>For example Downstairs</small></label><input type="text" id="fl-down" data-floor="down" maxlength="20" value="'+esc(prefs.floors.down)+'"></div></section>')+
+   partsCard('look')+'<section class="card"><h2>Cards to show</h2>'+Object.keys(CARD_NAMES).map(function(k){return'<div class="set tg"><label for="c-'+k+'">'+esc(CARD_NAMES[k])+'</label><input class="toggle" type="checkbox" id="c-'+k+'" data-card="'+k+'"'+(prefs.cards[k]?' checked':'')+'></div>'}).join('')+'</section>'+
+   (S.session&&!S.session.here&&S.session.signedIn?'<section class="card"><h2>This device</h2><div class="set"><span class="lab">Signed in with the passcode<small>Signing out here does not affect other devices.</small></span><button class="btn" data-signout="1">Sign out</button></div></section>':'')+
+   '<section class="card"><h2>Start over</h2><div class="set"><span class="lab">Put the look back to how it started<small>Device names you gave are kept.</small></span><button class="btn" data-reset="1">Reset the look</button></div></section>';
+}
+
+// ---- chart ---------------------------------------------------------------
+function niceMax(v){var m=v*8/1e6;if(prefs.units==='bytes')m=v/1e6;var steps=[.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];for(var i=0;i<steps.length;i++)if(m<=steps[i]*4)return steps[i]*4;return Math.ceil(m/1000)*1000}
+function loadHist(id){
+  var rg=rangeOf(S.range),key=id+'|'+rg[0];if(!rg[2]||S.histBusy===key)return;S.histBusy=key;
+  backend.history(id,rg[2]).then(function(d){S.hist={key:key,data:d,at:Date.now()}},function(){S.hist={key:key,data:null,at:Date.now(),err:true}}).then(function(){S.histBusy=null;drawCharts()});
+}
+function chartData(id){
+  if(id.indexOf('dev:')===0){
+    var did=id.slice(4),drg=drangeOf(S.dhRange),dkey=did+'|'+drg[0],DH=S.dh&&S.dh.key===dkey?S.dh:null;
+    if(!DH||Date.now()-DH.at>60000)loadDev(did);
+    return fromPoints(DH,drg);
+  }
+  var h=S.snap.history,rg=rangeOf(S.range),ser=h.series[id];if(!ser)return null;
+  if(!rg[2]){var n=ser.down.length,t=[];for(var i=0;i<n;i++)t.push(h.end-(n-1-i)*h.stepSec*1000);var ins=id==='internet'&&inet()&&h.series.inside&&Math.max.apply(null,h.series.inside.down)>0?h.series.inside.down:null;return{t:t,down:ser.down,up:ser.up,ins:ins,from:t[0],to:h.end,gap:Infinity,rg:rg}}
+  var key=id+'|'+rg[0],H=S.hist&&S.hist.key===key?S.hist:null;
+  if(!H||Date.now()-H.at>60000)loadHist(id);
+  return fromPoints(H,rg);
+}
+var DRANGES=[['24h','24 hr',24,'last 24 hours'],['7d','7 days',168,'last 7 days']];
+function drangeOf(k){return k==='7d'?DRANGES[1]:DRANGES[0]}
+function loadDev(id){
+  var rg=drangeOf(S.dhRange),key=id+'|'+rg[0];if(S.dhBusy===key)return;S.dhBusy=key;
+  backend.device(id,rg[2]).then(function(d){S.dh={key:key,data:d,at:Date.now()}},function(){S.dh={key:key,data:null,at:Date.now()}}).then(function(){S.dhBusy=null;if(S.sheet===id)fillDevHist()});
+}
+function fromPoints(H,rg){
+  if(!H)return{wait:true,rg:rg};if(!H.data)return{err:true,rg:rg};
+  var pts=H.data.points||[],o={t:[],down:[],up:[],pk:[],from:H.at-rg[2]*3600000,to:H.at,gap:(H.data.bucketSec||10)*2500,rg:rg};
+  pts.forEach(function(p){var ts=Date.parse(p.at);if(ts<o.from-o.gap)return;o.t.push(Math.max(ts,o.from));o.down.push(p.in_avg);o.up.push(p.out_avg);o.pk.push([p.in_peak,p.out_peak])});
+  return o;
+}
+function tlabel(ts,rg){return rg[2]>=48?new Date(ts).toLocaleDateString([],{weekday:'short'})+' '+new Date(ts).toLocaleTimeString([],{hour:'numeric'}):clock(ts)}
+function rtxtN(v){return v==null?'– not measured':rtxt(v)}
+function chartTable(D,n){
+  var m=Math.min(n,10),rows='',pk=!!D.pk;
+  for(var j=0;j<m;j++){var i=m===1?n-1:Math.round((n-1)*(1-j/(m-1)));
+    rows+='<tr><td>'+esc(j===0&&!D.rg[2]?'Now':tlabel(D.t[i],D.rg))+'</td><td class="num">'+(j===0&&!D.rg[2]?rtxtN(D.down[i]):rtxt(D.down[i]))+'</td><td class="num">'+(j===0&&!D.rg[2]?rtxtN(D.up[i]):rtxt(D.up[i]))+'</td>'+(pk?'<td class="num">'+rtxt(D.pk[i][0])+'</td>':'')+'</tr>'}
+  return '<table class="nums"><thead><tr><th scope="col">Time</th><th scope="col">In</th><th scope="col">Out</th>'+(pk?'<th scope="col">Peak in</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table>'}
+function drawCharts(){
+  var els=document.querySelectorAll('[data-chart]');
+  for(var k=0;k<els.length;k++){
+    var el=els[k],id=el.getAttribute('data-chart'),D=chartData(id);if(!D)continue;
+    var n=D.t?D.t.length:0,msg=D.wait?'Reading the history…':D.err?'Could not read the history just now':!n||(D.down.every(function(v){return v==null})&&D.up.every(function(v){return v==null}))?'No history for this stretch yet':'';
+    if(S.tbl[id]){el.innerHTML=msg?'<p class="muted small" style="padding:12px 0">'+esc(msg)+'</p>':chartTable(D,n);continue}
+    var W=el.clientWidth,H=el.clientHeight||210;if(W<80)continue;var L=38,R=10,T=10,B=22,pw=W-L-R,ph=H-T-B,base=T+ph;
+    var unitDiv=prefs.units==='bytes'?1e6:125000,unit=prefs.units==='bytes'?'MB/s':'Mbps';
+    var mx=niceMax(Math.max.apply(null,(D.down||[]).concat(D.up||[]).concat(D.ins||[]).concat([1])));
+    var x=function(ts){return L+(D.to>D.from?(ts-D.from)/(D.to-D.from):1)*pw},y=function(v){return T+ph-(v/unitDiv)/mx*ph};
+    var g='';for(var t=0;t<=4;t++){var yy=T+ph-t/4*ph;g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="'+(t?'var(--line)':'var(--axis)')+'" stroke-width="1"/><text x="'+(L-7)+'" y="'+(yy+3.5)+'" text-anchor="end">'+(mx*t/4)+'</text>'}
+    g+='<text x="'+(L+5)+'" y="'+(T+11)+'" text-anchor="start">'+unit+'</text>';
+    if(msg){el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" aria-hidden="true">'+g+'<text class="msg" x="'+(L+pw/2)+'" y="'+(T+ph/2)+'" text-anchor="middle">'+esc(msg)+'</text></svg>';continue}
+    [0,1/3,2/3,1].forEach(function(f,mi){var ts=D.from+f*(D.to-D.from);g+='<text x="'+(L+f*pw)+'" y="'+(H-6)+'" text-anchor="'+(mi===0?'start':mi===3?'end':'middle')+'">'+(mi===3?'now':esc(tlabel(ts,D.rg)))+'</text>'});
+    // one path per series, broken where readings are missing; "coming in" also gets a light wash down to the baseline
+    var path=function(a,wash){var p='',dots='',ar='',s0=-1;
+      for(var i=0;i<n;i++){if(a[i]==null)continue; // an unknown step is a gap
+        var brk=!i||a[i-1]==null||D.t[i]-D.t[i-1]>D.gap,last=i===n-1||a[i+1]==null||D.t[i+1]-D.t[i]>D.gap,px=x(D.t[i]).toFixed(1),py=y(a[i]).toFixed(1);
+        p+=(brk?'M':'L')+px+' '+py;
+        if(brk&&last)dots+='<circle cx="'+px+'" cy="'+py+'" r="2"/>';
+        if(wash){if(brk){s0=i;ar+='M'+px+' '+base+'L'+px+' '+py}else ar+='L'+px+' '+py;if(last&&i>s0)ar+='L'+px+' '+base+'Z'}}
+      return[p,dots,ar]};
+    var pu=path(D.up),pd=path(D.down,true),hov=S.hover&&S.hover.el===id;
+    // traffic inside the house: a quiet dashed line under the other two, only while the internet figure is measured
+    if(D.ins)g+='<path d="'+path(D.ins)[0]+'" fill="none" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="4 3" opacity=".8"/>';
+    g+='<path d="'+pd[2]+'" fill="var(--down)" opacity=".1"/>'+
+       '<path d="'+pu[0]+'" fill="none" stroke="var(--up)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><g fill="var(--up)">'+pu[1]+'</g>'+
+       '<path d="'+pd[0]+'" fill="none" stroke="var(--down)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><g fill="var(--down)">'+pd[1]+'</g>';
+    if(D.rg[2]&&D.t[n-1]-D.t[0]<(D.to-D.from)*.25)g+='<text class="msg" x="'+(L+pw/2)+'" y="'+(T+ph/2)+'" text-anchor="middle">History fills in as the monitor runs</text>';
+    var tip='',dot=function(i,a,c){if(a[i]==null)return'';return'<circle cx="'+x(D.t[i]).toFixed(1)+'" cy="'+y(a[i]).toFixed(1)+'" r="4.5" fill="var(--'+c+')" stroke="var(--surface)" stroke-width="2"/>'};
+    if(hov){
+      var i=0;
+      if(S.hover.i!=null)i=Math.max(0,Math.min(n-1,S.hover.i));
+      else{var want=D.from+Math.max(0,Math.min(1,(S.hover.x-L)/pw))*(D.to-D.from);for(var q=1;q<n;q++)if(Math.abs(D.t[q]-want)<Math.abs(D.t[i]-want))i=q}
+      var hx=x(D.t[i]);
+      g+='<line x1="'+hx+'" x2="'+hx+'" y1="'+T+'" y2="'+base+'" stroke="var(--ink2)" stroke-width="1"/>'+dot(i,D.up,'up')+dot(i,D.down,'down');
+      var left=hx>W/2;
+      tip='<div class="tip" style="'+(left?'right:'+(W-hx+12)+'px':'left:'+(hx+12)+'px')+'"><div class="muted">'+esc(tlabel(D.t[i],D.rg))+'</div><div><i style="background:var(--down)"></i>In <b class="num">'+rtxtN(D.down[i])+'</b></div><div><i style="background:var(--up)"></i>Out <b class="num">'+rtxtN(D.up[i])+'</b></div>'+(D.pk?'<div class="muted">Peak in <b class="num">'+rtxt(D.pk[i][0])+'</b></div>':'')+'</div>';
+    }else{var li=n-1;while(li>0&&D.down[li]==null&&D.up[li]==null)li--;g+=dot(li,D.up,'up')+dot(li,D.down,'down')} // the latest reading, so "now" is easy to find
+    el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" aria-hidden="true">'+g+'</svg>'+tip;
+  }
+}
+function chartPointer(e){
+  var el=e.target.closest&&e.target.closest('[data-chart]');
+  if(!el||S.tbl[el.getAttribute('data-chart')]){if(S.hover){S.hover=null;drawCharts()}return}
+  var r=el.getBoundingClientRect();S.hover={el:el.getAttribute('data-chart'),x:e.clientX-r.left};drawCharts();
+}
+document.addEventListener('pointermove',chartPointer);document.addEventListener('pointerdown',chartPointer);
+document.addEventListener('pointerleave',function(){if(S.hover){S.hover=null;drawCharts()}});
+// keyboard: arrow keys step through the readings of the chart that has focus
+document.addEventListener('keydown',function(e){
+  var el=e.target&&e.target.getAttribute&&e.target.getAttribute('data-chart')!=null?e.target:null;if(!el)return;
+  var id=el.getAttribute('data-chart');if(S.tbl[id])return;
+  if(e.key==='Escape'){if(S.hover){S.hover=null;drawCharts()}return}
+  var step={ArrowLeft:-1,ArrowRight:1,Home:-1e9,End:1e9}[e.key];if(step==null)return;
+  var D=chartData(id),n=D&&D.t?D.t.length:0;if(!n)return;e.preventDefault();
+  var cur=S.hover&&S.hover.el===id&&S.hover.i!=null?S.hover.i:n,i=Math.max(0,Math.min(n-1,cur+step));
+  S.hover={el:id,i:i};drawCharts();$('say').textContent=tlabel(D.t[i],D.rg)+': '+rtxtN(D.down[i])+' in, '+rtxtN(D.up[i])+' out';
+});
+// a press that is still down when new numbers arrive must not lose its target
+document.addEventListener('pointerdown',function(){S.down=Date.now()},true);
+['pointerup','pointercancel'].forEach(function(n){document.addEventListener(n,function(){S.down=0},true)});
+var rz;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(drawCharts,120)});
+
+// ---- device sheet --------------------------------------------------------
+var KIND_NAMES=[['phone','Phone'],['tablet','Tablet'],['laptop','Laptop'],['pc','Desktop computer'],['tv','TV'],['console','Game console'],['speaker','Speaker'],['camera','Camera'],['printer','Printer'],['iot','Smart home device'],['unknown','Something else']];
+function dayName(day,last){if(last)return'Today';var p=String(day).split('-');return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString([],{weekday:'short'})}
+function unvMark(e){return e.unverified===true?' <span class="cnt" title="From the router\'s live log, which has no way to prove who sent a line.">unverified</span>':''}
+function devHistHtml(d){
+  if(d.hasRate===false&&d.id!=='d-pc')return''; // this computer's own history shows whatever its speed says: it is not measured yet, not unmeasurable
+  var rg=drangeOf(S.dhRange),H=S.dh&&S.dh.key===d.id+'|'+rg[0]?S.dh:null,days=H&&H.data&&H.data.days||[],evs=H&&H.data&&H.data.events||[];
+  var mx=Math.max.apply(null,days.map(function(x){return Math.max(x.down||0,x.up||0)}).concat([1]));
+  return '<div class="charttop"><h3>Traffic, '+rg[3]+'</h3><div class="seg" role="group" aria-label="How far back">'+DRANGES.map(function(r){return'<button data-drange="'+r[0]+'" class="'+(r[0]===rg[0]?'on':'')+'" aria-pressed="'+(r[0]===rg[0])+'">'+r[1]+'</button>'}).join('')+'</div></div>'+
+   '<div class="legend"><span><i class="in"></i>Coming in</span><span><i style="background:var(--up)"></i>Going out</span>'+tblBtn('dev:'+d.id)+'</div>'+
+   chartBox('dev:'+d.id,'This device\'s traffic coming in and going out over the '+rg[3]+'.')+
+   (days.length?'<h3>Day by day</h3>'+days.map(function(x,i){
+     return'<div class="dayrow"><span class="muted">'+esc(dayName(x.day,i===days.length-1))+'</span>'+(x.down==null?'<span class="muted" style="grid-column:2/4">The monitor was not running yet</span>':
+       '<span class="bar2" aria-hidden="true"><i style="background:var(--down);width:'+Math.max(1,x.down/mx*100).toFixed(0)+'%"></i><i style="background:var(--up);width:'+Math.max(1,x.up/mx*100).toFixed(0)+'%"></i></span><span class="v num">'+bytes(x.down)+' in, '+bytes(x.up)+' out</span>')+'</div>'}).join(''):'')+
+   (evs.length?'<h3>What happened with it</h3>'+evs.slice(0,8).map(function(e){return'<div class="minirow"><span class="muted">'+esc(ago(e.ts))+'</span> · '+esc(e.title)+unvMark(e)+'</div>'}).join(''):'');
+}
+function fillDevHist(){var d=S.sheet&&dev(S.sheet),el=$('devhist');if(!d||!el)return;var fk=fkey(document.activeElement,el);el.innerHTML=devHistHtml(d);refocus(fk,el);drawCharts()}
+function nowRow(d){return rate(d.down,d.up,'inline')+spark(d.spark)}
+function sheetHtml(d){
+  var mine=(S.snap.events||[]).filter(function(e){return e.device===d.id}),evs=d.hasRate===false?mine.filter(function(e){return e.unverified!==true}).slice(0,4).concat(mine.filter(function(e){return e.unverified===true}).slice(0,1)).sort(function(a,b){return b.ts-a.ts}):[];
+  return '<div class="sheet"><div class="hd"><span class="ic">'+ico(d.kind)+'</span><input id="devname" value="'+esc(d.name)+'" maxlength="40" aria-label="Device name. Type to rename it." enterkeyhint="done" autocomplete="off"><button class="iconbtn" data-close="1" aria-label="Close" autofocus>'+ico('x')+'</button></div>'+
+   '<div class="chips"><span class="tag st '+(d.stale?'':d.online?'ok':'off')+'">'+(d.heardOnly?'Heard in the live log':d.stale?'As of '+lookWhen(d.lastLook):d.online?'Online':'Offline')+'</span>'+(d.isNew?'<span class="tag new">New</span>':'')+(d.self?'<span class="tag">This computer\'s Wi-Fi</span>':'')+(d.privateMac?'<span class="tag">Private Wi-Fi address</span>':'')+(d.guest?'<span class="tag">Guest network</span>':'')+(d.multiLink?'<span class="tag">On more than one band at once</span>':'')+'</div>'+
+   (d.needsName?'<p class="note" style="margin-bottom:0">This one has no name of its own yet. Type one over the name above, such as whose it is, and save.</p>':'')+
+   (d.heardOnly?'<p class="note" style="margin-bottom:0">The router is not being read right now, and no full look at it lists this device. '+(d.heard?'The live log heard it, '+esc(heardNote(d).replace(/^heard /,'').replace(/ \(live log, not checked\)$/,''))+'. ':'')+'That is not checked, so it may or may not be on the router now.</p>':d.stale?'<p class="note" style="margin-bottom:0">The router is not being read right now. This is what it listed at the last full look, '+esc(lookAt(d.lastLook))+'. It may or may not be on the router now.'+(d.heard?' Since then: '+esc(heardNote(d))+'.':'')+'</p>':'')+
+   (d.stale?'<p class="note" style="margin-bottom:0">Speed for this device is not known while the router is not being read.</p>':'')+
+   (!d.stale&&d.heard?'<p class="note" style="margin-bottom:0">Since it was last seen: '+esc(heardNote(d))+'.</p>':'')+
+   (d.online?(d.hasRate===false?(d.id==='d-pc'?'<p class="note" style="margin-bottom:0">'+(d.quiet===true?'There is no reading for this device right now.':'Speed is not measured yet for this device.')+'</p>':'<p class="note" style="margin-bottom:0">Speed is not measured for this device. The router keeps no count for devices cabled into it. Its traffic is still part of the total on the cable to the router.</p>'):'<div class="now" id="devnow">'+nowRow(d)+'</div>'):'')+
+   '<div id="devhist">'+devHistHtml(d)+'</div>'+
+   '<h3>About it</h3><div class="facts"><div><small>Where</small>'+(ownFloors(d.floor)?esc(floorLabel(d.floor))+', through the ':'Through the ')+(d.via==='router'?esc(nm('router')):'gateway')+'</div><div><small>Connection</small>'+esc(d.conn==null?'Not known':d.conn==='Wired'?'Cable'+(d.linkBps?' at '+linkTxt(d.linkBps):''):d.conn==='Wi-Fi'?'Wi-Fi':d.conn+' Wi-Fi')+(d.wifiNumber&&d.conn==='Wi-Fi'?'<br><span class="muted small">Wi-Fi number '+esc(num(d.wifiNumber))+'. Which band that is has not been set.</span>':'')+'</div>'+
+   '<div><small>Signal</small>'+(d.signal?esc(d.signal)+' <span class="muted num">('+num(d.rssi)+' dBm)</span>':d.heardOnly?'Not known':'Not on Wi-Fi')+'</div><div><small>First seen</small>'+esc(ago(d.firstSeen))+'</div>'+
+   '<div><small>In today</small><span class="num">'+bytes(d.todayDown)+'</span></div><div><small>Out today</small><span class="num">'+bytes(d.todayUp)+'</span></div>'+
+   '<div><small>Address in the house</small><span class="num">'+esc(d.ip||'–')+'</span></div><div><small>Hardware address</small><span class="num">'+esc(d.mac||'–')+'</span></div>'+
+   (d.linkDownMbps!=null?'<div><small>Wi-Fi link speed</small><span class="num">'+Math.round(num(d.linkDownMbps))+' Mbps down'+(d.linkUpMbps!=null?' · '+Math.round(num(d.linkUpMbps))+' up':'')+'</span></div>':'')+(d.maker?'<div><small>Maker</small>'+esc(d.maker)+'</div>':'')+'</div>'+
+   (d.talking&&d.talking.length?'<h3>Talking to lately</h3><div class="list">'+d.talking.map(function(t){return'<div class="li" style="padding:7px 0"><span class="tx"><b style="font-weight:500">'+esc(t.host)+'</b></span><span class="muted small">'+esc(t.what||'')+'</span></div>'}).join('')+'</div>':'')+
+   ((!d.talking||!d.talking.length)&&d.via==='gateway'&&d.id!=='d-pc'?'<p class="muted small" style="margin-top:14px">The gateway does not report what its Wi-Fi devices connect to.</p>':'')+
+   '<h3>Icon</h3><div class="kinds" role="group" aria-label="Pick an icon for this device">'+KIND_NAMES.map(function(k){return'<button data-kind="'+k[0]+'" class="'+(d.kind===k[0]?'on':'')+'" aria-pressed="'+(d.kind===k[0])+'" aria-label="'+esc(k[1])+'" title="'+esc(k[1])+'">'+ico(k[0])+'</button>'}).join('')+'</div>'+
+   (evs.length?'<h3>What happened with it</h3>'+evs.map(function(e){return'<div class="minirow"><span class="muted">'+esc(ago(e.ts))+'</span> · '+esc(e.title)+unvMark(e)+'</div>'}).join(''):'')+
+   '<div class="ft"><button class="btn pri" data-savename="'+esc(d.id)+'">Save name</button><button class="btn" data-ask="What is '+esc(d.name)+' doing?">Ask about it</button></div></div>';
+}
+// toName: opened to give the device a name, so the name box has the focus with its words picked, ready to type over.
+function openSheet(id,toName){var d=dev(id);if(!d)return;var el=$('sheet');if(!el.open)S.sheetFrom=fkey(document.activeElement,$('view'));S.sheet=id;el.innerHTML=sheetHtml(d);if(!el.open)el.showModal();el.scrollTop=0;drawCharts();
+  if(toName){var ni=$('devname');if(ni)try{ni.focus();ni.select()}catch(e){}}}
+function closeSheet(){S.sheet=null;var el=$('sheet');if(el.open)el.close()}
+// the page behind is redrawn while the sheet is open, so put the focus back on whatever opened it
+$('sheet').addEventListener('close',function(){S.sheet=null;var k=S.sheetFrom;S.sheetFrom=null;setTimeout(function(){refocus(k,$('view'))},0)});
+$('sheet').addEventListener('click',function(e){if(e.target===$('sheet'))closeSheet()});
+
+// ---- render --------------------------------------------------------------
+var lastTabs='';
+function chrome(){
+  var n=S.snap?openAlerts().length:0,cur=S.view==='sees'||S.view==='alerts'?'now':S.view;
+  var tabs=VIEWS.filter(function(v){return v[0]!=='ask'||feat('ask')}).map(function(v){return'<a href="#'+v[0]+'" class="'+(cur===v[0]?'on ':'')+(v[0]==='look'?'look':'')+'"'+(cur===v[0]?' aria-current="page"':'')+'>'+ico(v[0])+'<span>'+esc(v[1])+'</span>'+(v[0]==='now'&&n?'<span class="badge" aria-label="'+n+' things to look at">'+n+'</span>':'')+'</a>'}).join('');
+  if(tabs!==lastTabs){lastTabs=tabs;var tb=$('tabs'),fk=fkey(document.activeElement,tb);tb.innerHTML=tabs;refocus(fk,tb);$('lookbtn').innerHTML=ico('look')} // only when something changed, so focus and hover stay put
+  $('lookbtn').className='iconbtn'+(S.view==='look'?' on':'');
+  if(S.snap){$('clock').textContent=clock(S.snap.ts);$('mode').textContent=S.err?'Not updating':S.snap.mode==='demo'?'Sample':'Live';$('mode').className='tag'+(S.err?' stale':'');$('title').textContent=S.snap.title||'Home network'}
+  $('pulse').className='pulse'+(S.err?' off':'');
+}
+// remember which control has the focus, so redrawing the screen does not drop it
+function fkey(el,root){
+  if(!el||!root||el===root||!root.contains(el))return null;if(el.id)return{id:el.id};
+  var tag=el.tagName.toLowerCase(),sel=tag,a=el.attributes;
+  for(var i=0;i<a.length;i++){var nm=a[i].name;if(nm.indexOf('data-')===0||nm==='href')sel+='['+nm+'="'+a[i].value.replace(/["\\]/g,'\\$&')+'"]'}
+  if(sel===tag)return null;
+  try{var all=root.querySelectorAll(sel),ix=0;while(ix<all.length&&all[ix]!==el)ix++;return{sel:sel,ix:ix}}catch(e){return null}}
+// A refresh redraws the whole screen, and a card that grew or shrank above would push what is being read up or down.
+// So the card at the middle of the screen is put back where it was.
+// After a press, the card that was pressed is the one held still, so what it opens grows downward and its top stays in view.
+function anchorOf(root){
+  try{var cs=root.querySelectorAll('section.card'),mid=(window.innerHeight||0)/2,ix=-1,i;
+    for(i=0;i<cs.length;i++)if(cs[i].getBoundingClientRect().top<=mid)ix=i;
+    if(S.press&&Date.now()-S.press.at<5000&&S.press.view===S.view&&cs[S.press.ix])ix=S.press.ix;
+    return ix<0?null:{ix:ix,top:cs[ix].getBoundingClientRect().top}}catch(e){return null}}
+function reanchor(k,root){
+  if(!k||!window.scrollBy)return;try{var el=root.querySelectorAll('section.card')[k.ix];if(!el)return;
+    var d=el.getBoundingClientRect().top-k.top;if(d&&Math.abs(d)<3000)window.scrollBy(0,d)}catch(e){}}
+function refocus(k,root){
+  if(!k||!root)return;var el=null;try{el=k.id?$(k.id):root.querySelectorAll(k.sel)[k.ix]}catch(e){}
+  if(el&&el!==document.activeElement)try{el.focus({preventScroll:true})}catch(e){}}
+function skeleton(){
+  return '<section class="card" aria-busy="true"><span class="vh">Reading the network</span><span class="sk h"></span><span class="sk w8"></span><span class="sk w6"></span></section>'+
+    '<section class="card" aria-hidden="true"><span class="sk w4"></span><span class="sk box"></span></section>'+
+    '<section class="card" aria-hidden="true"><span class="sk w4"></span><span class="sk w8"></span><span class="sk w8"></span><span class="sk w6"></span></section>'}
+function signInHtml(){
+  var L=S.lock;
+  if(!L.canSign)return'<section class="card"><h2>Open this on '+esc(nm('pc'))+'</h2><p class="muted" style="margin:0">This page has no passcode yet, so it only opens on the computer the monitor runs on.</p></section>';
+  return'<section class="card signin"><h2>Sign in</h2><p class="muted" style="margin:0">Type the passcode that was chosen on '+esc(nm('pc'))+'.</p><form id="signform"><input type="password" id="passcode" autocomplete="current-password" maxlength="200" aria-label="Passcode"><button class="btn pri" type="submit"'+(L.busy?' disabled':'')+'>Sign in</button></form>'+(L.err?'<p class="small" role="alert" style="margin:10px 0 0">'+esc(L.err)+'</p>':'')+'</section>';
+}
+function render(){
+  chrome();var v=$('view');
+  S.drawn=!!S.snap&&!S.lock;
+  if(S.lock){v.className='grid';v.innerHTML=signInHtml();var pc=$('passcode');if(pc)try{pc.focus()}catch(e){}return}
+  if(!S.snap){v.className='grid';v.innerHTML=S.err?'<section class="card">'+empty('offline','Can\'t reach the monitor',S.err,'<button class="btn" data-retry="1">Try again</button>')+'</section>':skeleton();return}
+  if(S.view==='ask'&&!feat('ask'))S.view='now';if(feat('ask'))document.documentElement.removeAttribute('data-noask');else document.documentElement.setAttribute('data-noask','1');
+  // the acid house runs hotter the more is moving: four steps, by what the main link carries in bits a second
+  if(prefs.style==='acid'){var bz=mainLink(),bb=(num(bz.down)+num(bz.up))*8;document.documentElement.setAttribute('data-busy',bb<1e6?0:bb<2e7?1:bb<1e8?2:3)}
+  var f={now:vNow,devices:vDevices,network:vNetwork,activity:vActivity,ask:vAsk,look:vLook,sees:vSees,alerts:vAlerts}[S.view];
+  var fk=fkey(document.activeElement,v),keep=S.enter?null:anchorOf(v),SL='.fchips,.suggest,.charttop .seg',sl=S.enter?[]:[].map.call(v.querySelectorAll(SL),function(e){return e.scrollLeft}); // a row slid sideways stays where the finger left it
+  v.className='grid'+(S.enter?' enter':'');if(S.enter)S.enterUntil=Date.now()+1300;S.enter=false; // the entrance plays when you change section, not on every refresh
+  v.innerHTML=(S.err?'<div class="banner" role="status"><span>'+SEV.warn.svg+'<span><b>Not updating.</b> These are the last readings, from '+esc(clock(S.snap.ts))+'. '+esc(S.err)+'</span></span><button class="btn sm" data-retry="1">Try again</button></div>':'')+f();
+  var hz=v.querySelector&&v.querySelector('.hz');if(hz&&hz.getBoundingClientRect){var y0=hz.getBoundingClientRect().top,ls=hz.querySelectorAll('.ln'),li;for(li=0;li<ls.length;li++)ls[li].style.setProperty('--oy',((ls[li].getBoundingClientRect().top-y0)%14).toFixed(2)+'px')} // lines the dashes up from row to row
+  if(S.view==='devices'){var sel=$('devsort');if(sel)sel.value=S.dev.sort}
+  if(S.view==='ask'){var c=$('chat');if(c&&c.lastElementChild)c.lastElementChild.scrollIntoView({block:'nearest'})}
+  if(sl.length)[].forEach.call(v.querySelectorAll(SL),function(e,i){if(sl[i])e.scrollLeft=sl[i]});
+  refocus(fk,v);reanchor(keep,v);
+  drawCharts();
+}
+function tick(){
+  if(S.lock&&S.lock.canSign)return Promise.resolve(); // waiting for the passcode: nothing to read, and the box being typed in is left alone
+  var pn=S.pauseErrN; // the "That did not work" line under the pause button goes once a refresh that began after it showed has worked
+  return backend.snapshot().then(function(s){S.snap=s;S.err=null;S.lock=null;if(S.pauseErrN===pn)S.pauseErr=null;noteFresh(s)},function(e){var m=e&&e.message||'';S.err=S.lock?null:/^The monitor answered/.test(m)?m+'.':'The monitor may be stopped, or '+nm('pc')+' may be off or asleep.'}).then(function(){
+    if(S.lock){render();return}
+    var a=document.activeElement,typing=a&&((a.tagName==='INPUT'&&a.type!=='checkbox')||a.tagName==='SELECT'||a.tagName==='TEXTAREA')&&!$('sheet').contains(a);
+    if(S.snap&&S.sheet){var sd=dev(S.sheet),sn=$('devnow');if(sd&&sn)sn.innerHTML=nowRow(sd)}
+    if(S.snap&&typing&&a.id==='devq'){var dl=$('devlist');if(dl)dl.innerHTML=devListHtml()}
+    var pressing=S.down&&Date.now()-S.down<1200;
+    // Screens with boxes and switches are not redrawn under the reader's hands, once they have been drawn with real numbers.
+    if((pressing||Date.now()<(S.enterUntil||0)||S.view==='ask'||S.view==='look'||S.view==='sees'||typing)&&S.drawn){chrome()}else render();
+  });
+}
+function ask(q){
+  q=(q||'').trim();if(!q)return;closeSheet();S.chat.push({who:'me',text:q});S.asking++;
+  if(S.view!=='ask'){location.hash='#ask'}else render();
+  backend.ask(q).then(function(a){S.chat.push({who:'it',text:a.text,refs:a.refs||[]})},function(){S.chat.push({who:'it',text:'I couldn\'t get an answer just now. Try asking again.',refs:[]})}).then(function(){S.asking=Math.max(0,S.asking-1);if(S.view==='ask')render()});
+}
+
+// ---- events --------------------------------------------------------------
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-dev],[data-nameit],[data-ack],[data-unack],[data-ask],[data-series],[data-devf],[data-actf],[data-prog],[data-pref],[data-reset],[data-resetalerts],[data-close],[data-savename],[data-clearimp],[data-seesf],[data-range],[data-drange],[data-kind],[data-tbl],[data-retry],[data-devclear],[data-signout],[data-pause],[data-then],[data-fold],[data-copy]');if(!t)return;
+  var d=t.dataset;
+  try{var pc=t.closest('#view section.card');S.press=pc?{ix:[].indexOf.call($('view').querySelectorAll('section.card'),pc),at:Date.now(),view:S.view}:null}catch(e){S.press=null}
+  if(d.close){closeSheet()}
+  else if(d.retry){tick()}
+  else if(d.pause){if(S.pauseBusy)return;var pm=d.pause==='resume'?0:15,tok=S.pauseTok=(S.pauseTok||0)+1;S.pauseBusy=true;S.pauseErr=null;render();
+    backend.pauseRouter(pm).then(function(){
+      // The button stays greyed out until the refresh after this press has finished, worked or not, so it never shows the old words.
+      // The timer is the way out if that refresh never answers, and a token keeps an old timer from freeing a later press.
+      var free=function(){if(S.pauseTok===tok&&S.pauseBusy){S.pauseBusy=false;render()}};
+      render();setTimeout(free,15000);tick().then(free,free)},function(){S.pauseBusy=false;S.pauseErr='That did not work. Try again in a moment.';S.pauseErrN=(S.pauseErrN||0)+1;render()})}
+  else if(d.copy==='trouble'&&S.snap&&S.snap.lineReport){var said=function(w){S.copied=w;render();setTimeout(function(){if(S.copied===w){S.copied=null;render()}},3000)};
+    copyText(troubleText(S.snap.lineReport)).then(function(){said('trouble')},function(){said('trouble-no')})}
+  else if(d.tbl){S.tbl[d.tbl]=!S.tbl[d.tbl];S.hover=null;if(d.tbl.indexOf('dev:')===0)fillDevHist();else render()}
+  else if(d.devclear){S.dev.q='';render();var dq=$('devq');if(dq)dq.focus()}
+  else if(d.signout&&backend.logout){backend.logout().then(function(){S.session=null;S.snap=null;S.lock={canSign:true,err:''};closeSheet();render()},function(){})}
+  else if(d.savename){var nm=$('devname').value,was=dev(d.savename);
+    if(was&&nm.trim()===was.name){closeSheet();return} // nothing typed: a number the page added ("iPad 2") is not saved as a name
+    backend.rename(d.savename,nm).then(function(){closeSheet();tick()})}
+  else if(d.fold){if(folds[d.fold]===true)delete folds[d.fold];else folds[d.fold]=true;save('netmon.folds',folds);render()}
+  else if(d.then){lookThen(d.then)}
+  else if(d.ask){ask(d.ask)}
+  else if(d.nameit){openSheet(d.nameit,true)}
+  else if(d.dev){openSheet(d.dev)}
+  else if(d.ack){backend.ack(d.ack).then(tick)}
+  else if(d.unack){backend.unack(d.unack).then(tick)}
+  else if(d.resetalerts){backend.settings({reset:true}).then(function(){t.blur();tick()})}
+  else if(d.drange){S.dhRange=d.drange;S.hover=null;fillDevHist()}
+  else if(d.kind&&S.sheet){var kb=t.parentNode.querySelectorAll('button');for(var q=0;q<kb.length;q++){var on=kb[q]===t;kb[q].className=on?'on':'';kb[q].setAttribute('aria-pressed',on)}
+    var hi=$('sheet').querySelector('.hd .ic');if(hi)hi.innerHTML=ico(d.kind);backend.kind(S.sheet,d.kind).then(tick)}
+  else if(d.series){S.series=d.series;render()}
+  else if(d.range){S.range=d.range;S.hover=null;render()}
+  else if(d.seesf){S.sees=d.seesf;render()}
+  else if(d.devf){S.dev.f=d.devf;render()}
+  else if(d.actf){S.act=d.actf;render()}
+  else if(d.prog){S.open[d.prog]=!(own(S.open,d.prog)&&S.open[d.prog]);render()}
+  else if(d.clearimp){S.imported=null;if(S.act==='log')S.act='all';render()}
+  else if(d.pref){prefs[d.pref]=d.val;save('netmon.prefs',prefs);applyPrefs();render()}
+  else if(d.reset){prefs=JSON.parse(JSON.stringify(DEF));save('netmon.prefs',prefs);applyPrefs();render()}
+});
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t.id==='devsort'){S.dev.sort=t.value;render()}
+  else if(t.dataset.rule){var rp={rules:{}};rp.rules[t.dataset.rule]=t.checked;backend.settings(rp).then(tick)}
+  else if(t.dataset.setnum){var nk=t.dataset.setnum,np={};np[nk]=t.value;backend.settings(np).then(function(r){if(r&&r[nk]!=null)t.value=r[nk];if(document.activeElement===t)t.blur();tick()})}
+  else if(t.dataset.autostart&&S.auto){var want=t.checked;S.auto.on=want;S.auto.busy=true;S.auto.err=null;t.disabled=true;
+    backend.setAutostart(want).then(function(r){S.auto=r;render()},function(){S.auto.on=!want;S.auto.busy=false;S.auto.err='That did not work. Nothing was changed.';render()})}
+  else if(t.dataset.partsw&&S.parts){S.parts.busy=true;S.parts.err=null;t.disabled=true;
+    backend.setPart(t.dataset.partsw,t.checked).then(function(r){S.parts=r;tick()},function(){S.parts.busy=false;S.parts.err='That did not work. Nothing was changed.';render()})}
+  else if(t.dataset.card){prefs.cards[t.dataset.card]=t.checked;save('netmon.prefs',prefs)}
+  else if(t.dataset.floor){prefs.floors[t.dataset.floor]=t.value.trim()||DEF.floors[t.dataset.floor];save('netmon.prefs',prefs)}
+  else if(t.id==='logfile'&&t.files&&t.files[0]){
+    var fr=new FileReader();fr.onload=function(){backend.importLog(String(fr.result)).then(function(r){
+      r.events.forEach(function(ev,i){ev.id='imp'+i;ev.source='log'});S.imported=r;S.impErr=null;S.act='log';render()},function(){S.impErr='That file could not be read as a router log. Pick the .txt or .log file you saved from the router.';render()})};
+    fr.readAsText(t.files[0]);
+  }
+});
+document.addEventListener('input',function(e){if(e.target.id==='thenat'){S.then.t=e.target.value;return}if(e.target.id==='devq'){S.dev.q=e.target.value;var dl=$('devlist');if(dl&&S.snap)dl.innerHTML=devListHtml()}});
+document.addEventListener('submit',function(e){
+  if(e.target.id==='askform'){e.preventDefault();var q=$('askq').value;$('askq').value='';ask(q)}
+  else if(e.target.id==='signform'){e.preventDefault();var code=$('passcode').value;if(!code||!S.lock||S.lock.busy)return;S.lock.busy=true;
+    backend.login(code).then(function(r){
+      if(r.ok){S.lock=null;loadSession();loadAuto();loadParts();tick();return}
+      S.lock={canSign:true,busy:false,err:r.status===429?'Too many wrong tries. Try again in '+plural(Math.max(1,Math.ceil(r.wait/60)),'minute')+'.':r.status===401?'That passcode is not right.':'That did not work. Try again.'};render()},
+      function(){S.lock={canSign:true,busy:false,err:'Can\'t reach the monitor right now.'};render()})}
+});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='devname'){e.preventDefault();var b=document.querySelector('[data-savename]');if(b)b.click()}});
+
+function loadSession(){if(backend.session)backend.session().then(function(r){S.session=r;if(S.view==='look'||S.view==='network')render()},function(){})}
+route();tick();loadAuto();loadParts();loadSession();setInterval(tick,2000);
+})();
+</script>
+</body>
+</html>

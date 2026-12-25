@@ -1,0 +1,169 @@
+// Where setup stands: each step of going live, whether it is done, and the one thing to do next.
+// It reads only what is already saved on this computer (the settings and which secrets exist). It asks nothing of the
+// gateway or the router, and it changes nothing.
+import { houseNames, nameLabel } from './util.js';
+
+/** The house as setup asked it: two boxes, or one box of a kind ('att', 'asus' or 'other'). Anything else saved is read as two boxes. */
+export function layoutOf(cfg) {
+  const l = (cfg && cfg.layout) || {};
+  if (l.boxes !== 1) return { boxes: 2, box: null };
+  return { boxes: 1, box: ['att', 'asus'].includes(l.box) ? l.box : 'other' };
+}
+const HOUSE_LINE = {
+  two: 'Two boxes: a gateway, and your own router behind it.',
+  att: 'One box: an AT&T fiber gateway. The monitor reads its status page.',
+  asus: 'One box: an ASUS router. Its device list can be read once the router steps are done.',
+  other: 'One box, of a make the monitor cannot read yet. Only this computer is measured.',
+};
+
+const onlyHere = (bind) => !bind || bind === '127.0.0.1' || bind === 'localhost' || bind === '::1';
+
+/**
+ * @param {object} cfg    the settings, as loadConfig gives them
+ * @param {{passcode?: boolean, autostart?: {supported: boolean, on: boolean}, routerLogin?: boolean, pushKey?: boolean}} facts
+ * @returns {Array<{id: string, title: string, state: 'done'|'off'|'part', line: string, next: string|null, yes: boolean}>}
+ *   state: done = working as far as this computer can tell, part = started and one thing is missing, off = not switched on.
+ *   yes: the step changes something outside this app (the router or the firewall), so it is the owner's own choice.
+ */
+export function setupSteps(cfg, facts = {}) {
+  const n = houseNames(cfg.house); const a = cfg.router || {}; const web = a.web || {};
+  const house = !onlyHere(cfg.bind); const auto = facts.autostart || { supported: false, on: false };
+  const steps = [];
+  const add = (id, title, state, line, next = null, yes = false) => steps.push({ id, title, state, line, next, yes });
+
+  const lay = layoutOf(cfg); const noGateway = lay.boxes === 1 && lay.box !== 'att'; const noRouter = lay.box === 'att' || lay.box === 'other';
+  add('house', 'This house', 'done', HOUSE_LINE[lay.box || 'two'], null);
+  const called = [`This computer is "${nameLabel(cfg.house, 'pc')}"`];
+  if (!noGateway) called.push(`the gateway is "${nameLabel(cfg.house, 'gateway')}"`);
+  if (lay.box !== 'att') called.push(`the router is "${nameLabel(cfg.house, 'router')}"`);
+  add('names', 'Names', 'done', `${called.length === 3 ? `${called[0]}, ${called[1]} and ${called[2]}` : called.join(' and ')}.`, null);
+
+  if (!house) add('page', 'Who can open the page', 'done', 'This computer only.', null);
+  else if (facts.passcode) add('page', 'Who can open the page', 'done', 'Devices in the house, with the passcode.', null);
+  else add('page', 'Who can open the page', 'part', 'Set to the house, but no passcode is chosen, so the page still answers on this computer only.', 'netmon passcode');
+
+  if (!auto.supported) add('autostart', 'Start at sign-in', 'off', 'Only offered on Windows.', null);
+  else add('autostart', 'Start at sign-in', auto.on ? 'done' : 'off', auto.on ? 'On.' : 'Off. The monitor runs when you start it.', auto.on ? null : 'netmon autostart on');
+
+  const gw = cfg.gateway || {};
+  if (noGateway && gw.enabled !== false) add('gateway', 'Reading a gateway', 'part', 'Still switched on, and this house has no gateway of a kind the monitor reads, so it finds nothing.', 'set gateway.enabled to false in config.json (monitor stopped)');
+  else if (noGateway) add('gateway', 'Reading a gateway', 'off', 'Off. This house has no gateway of a kind the monitor reads.', null);
+  else add('gateway', `Reading the ${n.gateway}`, gw.enabled === false ? 'off' : 'done',
+    gw.enabled === false ? 'Switched off in the settings.' : 'On. Its status page is read once a minute, with no sign-in.', null);
+
+  // The router's device list: an address, the switch, a saved login and a trusted certificate, in that order.
+  const title = `Reading the ${n.router}'s device list`;
+  if (noRouter) add('router', lay.box === 'att' ? 'Reading a router' : title, 'off', lay.box === 'att' ? 'Not in this house: its one box is the gateway.' : 'Not possible yet: this make of router has no reader.', null);
+  else if (!web.enabled && !a.host) add('router', title, 'off', 'Not set up. It changes nothing on the router; it saves a login and a certificate fingerprint on this computer.', 'netmon setup router (a walk through the steps; it asks before each one)', true);
+  else if (!a.host) add('router', title, 'part', "Switched on, but the router's inside address is not set.", 'set router.host in config.json (monitor stopped)', true);
+  else if (!web.enabled) add('router', title, 'part', "The router's address is set, and the reading is switched off.", 'set router.web.enabled to true in config.json (monitor stopped)', true);
+  else if (!facts.routerLogin) add('router', title, 'part', 'Switched on. The router login has not been typed on this computer.', 'netmon router-login', true);
+  else if (!web.pin) add('router', title, 'part', "Switched on, login saved. The router's certificate has not been trusted yet.", 'netmon router-pin --trust', true);
+  else add('router', title, 'done', 'Switched on, login saved, certificate trusted. It reads about once a minute.', null, true);
+
+  const log = a.syslog || {};
+  if (!noRouter) add('live-log', 'Live router events', log.enabled ? 'done' : 'off',
+    log.enabled ? `Listening on port ${log.port}. The router has to be pointed at this computer, and the firewall has to let it in.` : 'Off. Needs one router setting and one Windows Firewall rule.',
+    log.enabled ? null : 'netmon firewall-rule syslog (prints the rule; it runs nothing)', true);
+
+  const push = a.push || {};
+  if (!noRouter) add('push', 'Speed for each device on the router', push.enabled ? (facts.pushKey ? 'done' : 'part') : 'off',
+    push.enabled ? (facts.pushKey ? `Listening on port ${push.port} for the router's numbers.` : 'Switched on, but the push key has not been made.') : 'Off. Not offered yet: the script on the router does not keep running by itself.',
+    push.enabled && !facts.pushKey ? 'netmon push-key' : null, true);
+
+  const claude = cfg.claude || {};
+  add('claude', 'Claude in the Ask tab', claude.enabled ? 'done' : 'off', claude.enabled ? 'On. Each question costs a little.' : 'Off. The built-in helper answers without it.', null);
+  const cu = claude.usage || {};
+  if (!cu.enabled) add('claude-usage', 'Claude usage on the page', 'off', 'Off. Nothing is asked of Anthropic.', null);
+  else if (facts.claudeKey) add('claude-usage', 'Claude usage on the page', 'done', 'On. Read from Anthropic about once an hour.', null);
+  else add('claude-usage', 'Claude usage on the page', 'part', 'Switched on, but no admin key is saved, so there is no card.', 'netmon claude-usage-key');
+  return steps;
+}
+
+/**
+ * The parts of the app that can be switched on and off: netmon parts. Each is one setting. `on` is only there for a part that
+ * needs more than its setting to work: the words say what to do, and netmon parts on does not switch it on.
+ */
+export const PARTS = [
+  { id: 'pc', title: 'Reading this computer', path: ['pc', 'enabled'] },
+  { id: 'gateway', title: 'Reading the gateway', path: ['gateway', 'enabled'] },
+  { id: 'broadband', title: "Reading the gateway's broadband page", path: ['gateway', 'broadband', 'enabled'], note: 'One more page read a minute on the gateway.' },
+  { id: 'names', title: 'Looking up who runs an outside address', path: ['names', 'reverseLookup'] },
+  { id: 'router-list', title: "Reading the router's device list", path: ['router', 'web', 'enabled'], on: 'It needs a login and a trusted certificate: netmon setup router' },
+  { id: 'live-log', title: 'Live router events', path: ['router', 'syslog', 'enabled'], on: 'It needs a router setting and a firewall rule: see step 7 in the README' },
+  { id: 'push', title: 'Speed for each device on the router', path: ['router', 'push', 'enabled'], on: 'It needs a key and a script on the router: see step 6 in the README' },
+  { id: 'ask', title: 'The Ask tab', path: ['features', 'ask'], live: true },
+  { id: 'saved-log', title: 'Translating a saved router log', path: ['features', 'savedLog'], live: true },
+  { id: 'ping-log', title: 'Reading the ping log', path: ['pingLog', 'enabled'], note: 'It reads only once a file is set: pingLog.file in config.json.' },
+  { id: 'connector', title: 'The connector for Claude apps on this computer', path: ['features', 'connector'], live: true },
+  { id: 'claude', title: 'Claude in the Ask tab', path: ['claude', 'enabled'], on: 'It needs an Anthropic key and one install: see step 8 in the README' },
+  { id: 'claude-usage', title: 'Claude usage on the page', path: ['claude', 'usage', 'enabled'], on: 'It needs an admin key: see step 8 in the README' },
+  { id: 'page-switches', title: 'Switches for these parts on the page itself', path: ['pageSwitches'] },
+];
+const at = (o, path) => path.reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
+export const partIsOn = (cfg, part) => at(cfg, part.path) === true;
+/** The settings change that switches a part on or off: the one setting, nested as config.json has it. */
+export const partPatch = (part, on) => part.path.reduceRight((v, k) => ({ [k]: v }), Boolean(on));
+/**
+ * The same switches for the page (the Parts of the monitor card), offered only where the pageSwitches setting is on.
+ * From the page a part can always be switched off. Only a part marked live, which reads nothing from the network, can be switched
+ * back on there, and it changes at once. A reader's off takes effect at the next start; until then it can be undone on the page,
+ * and after that it goes back on at the computer.
+ * @param {object} o.config  the settings the monitor is running with; a live part is changed in it too
+ * @param {() => object} o.load  the settings as saved now   @param {(patch: object) => void} o.save
+ * @returns {null | {list: () => object[], set: (id: string, on: boolean) => {error: string} | object[]}}
+ */
+export function pageSwitches({ config, load, save }) {
+  if (!config || config.pageSwitches !== true) return null;
+  const shown = PARTS.filter((p) => p.id !== 'page-switches');
+  const list = () => { const saved = load(); return shown.map((p) => ({ id: p.id, title: p.title, on: partIsOn(saved, p), running: partIsOn(config, p), canOn: Boolean(p.live) || partIsOn(config, p), how: p.on || `On the computer the monitor runs on: netmon parts on ${p.id}` })); };
+  return {
+    list,
+    set(id, on) {
+      const part = shown.find((p) => p.id === id);
+      if (!part) return { error: 'There is no part by that name.' };
+      if (on && !part.live && !partIsOn(config, part)) return { error: `This one is not switched on from the page. ${part.on || `Use netmon parts on ${part.id} on the computer the monitor runs on.`}` };
+      save(partPatch(part, on));
+      // A fresh object at each level: the running settings may share theirs with the defaults.
+      if (part.live) { let o = config; part.path.forEach((k, i) => { if (i === part.path.length - 1) o[k] = on; else { o[k] = { ...o[k] }; o = o[k]; } }); }
+      return list();
+    },
+  };
+}
+/** The list netmon parts prints. */
+export function renderParts(cfg) {
+  const w = Math.max(...PARTS.map((p) => p.id.length));
+  return ['What is switched on', ...PARTS.map((p) => `  ${partIsOn(cfg, p) ? '[ on]' : '[off]'} ${p.id.padEnd(w)}  ${p.title}`), '', 'Switch one: netmon parts off <name>, netmon parts on <name>. A change takes effect when the monitor is next started.'];
+}
+
+const MARK = { done: '[done]', part: '[next]', off: '[ off]' };
+/** The list as lines for a terminal. The first step that is started and not finished is the one to do next. */
+export function renderSteps(steps) {
+  const out = ['Where setup stands'];
+  for (const s of steps) {
+    out.push(`  ${MARK[s.state]} ${s.title}`);
+    out.push(`         ${s.line}`);
+    if (s.next) out.push(`         ${s.state === 'part' ? 'Next' : 'To switch it on'}: ${s.next}${s.yes ? '  (your own choice: see the README step)' : ''}`);
+  }
+  const part = steps.find((s) => s.state === 'part');
+  out.push('');
+  out.push(part ? `One thing is half done: ${part.title.charAt(0).toLowerCase()}${part.title.slice(1)}. Next: ${part.next}` : 'Nothing is half done.');
+  return out;
+}
+
+/**
+ * The router hookup as a walk: the steps that are still missing, in the order they have to happen, ending with a look
+ * that signs in to nothing. Worked out from what is saved on this computer; it asks nothing of the router.
+ * @returns {Array<{id: 'address'|'switch'|'login'|'trust'|'check', title: string, why: string, command: string|null, live: boolean}>}
+ *   command: the netmon command the step runs, or null for a step that only saves a setting.
+ *   live: the step makes a connection to the router when it runs.
+ */
+export function routerWalk(cfg, facts = {}) {
+  const n = houseNames(cfg.house); const a = cfg.router || {}; const web = a.web || {}; const steps = [];
+  if (!a.host) steps.push({ id: 'address', title: `The ${n.router}'s inside address`, why: 'The address you open the router\'s own page by from inside the house. It is saved in the settings on this computer.', command: null, live: false });
+  if (!web.enabled) steps.push({ id: 'switch', title: 'Switch the reading on', why: 'One setting on this computer. Nothing is sent to the router until the login and the certificate are also in place.', command: null, live: false });
+  if (!facts.routerLogin) steps.push({ id: 'login', title: 'Type the router login', why: 'You type the admin password at a hidden prompt. It is kept on this computer for your Windows user only, and is not sent anywhere by this step.', command: 'router-login', live: false });
+  if (!web.pin) steps.push({ id: 'trust', title: "Trust the router's certificate", why: 'It connects to the router once to read its certificate, and saves the fingerprint only after you type the match. It does not sign in.', command: 'router-pin --trust', live: true });
+  steps.push({ id: 'check', title: 'Look at each step', why: 'It checks the settings, the connection and the certificate, and stops where it should. It does not sign in.', command: 'router-check', live: true });
+  return steps;
+}

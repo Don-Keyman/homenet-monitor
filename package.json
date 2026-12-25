@@ -1,0 +1,16 @@
+{
+  "name": "homenet-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Personal home network monitor: The PC, the Wi-Fi router and the gateway on one readable page.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "bin": { "netmon": "bin/netmon.js" },
+  "scripts": {
+    "start": "node bin/netmon.js start",
+    "demo": "node bin/netmon.js demo",
+    "test": "node --test test/*.test.js",
+    "build:preview": "node scripts/build-preview.js"
+  }
+}

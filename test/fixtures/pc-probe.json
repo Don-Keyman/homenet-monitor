@@ -1,0 +1,13 @@
+{"ts":1765396800000,"host":"DESKTOP-PC",
+ "adapters":[{"Name":"Ethernet","InterfaceDescription":"Realtek Gaming 2.5GbE Family Controller","Status":"Up","LinkSpeed":"2.5 Gbps"},{"Name":"vEthernet (WSL)","InterfaceDescription":"Hyper-V Virtual Ethernet Adapter","Status":"Up","LinkSpeed":"10 Gbps"},{"Name":"Wi-Fi","InterfaceDescription":"Intel Wi-Fi 6E","Status":"Disconnected","LinkSpeed":"0 bps"}],
+ "stats":[{"Name":"Ethernet","ReceivedBytes":5000000000,"SentBytes":900000000,"ReceivedPacketErrors":0,"OutboundPacketErrors":0,"ReceivedDiscardedPackets":3,"OutboundDiscardedPackets":0},{"Name":"vEthernet (WSL)","ReceivedBytes":9000000000,"SentBytes":1,"ReceivedPacketErrors":0,"OutboundPacketErrors":0,"ReceivedDiscardedPackets":0,"OutboundDiscardedPackets":0}],
+ "addrs":[{"InterfaceAlias":"Ethernet","IPAddress":"192.168.1.70"}],
+ "tcp":[{"LocalAddress":"192.168.1.70","LocalPort":50111,"RemoteAddress":"203.0.113.10","RemotePort":443,"OwningProcess":4321,"CreationTime":"/Date(1765396000000)/"},
+        {"LocalAddress":"192.168.1.70","LocalPort":50112,"RemoteAddress":"203.0.113.10","RemotePort":443,"OwningProcess":4321,"CreationTime":"/Date(1765396100000)/"},
+        {"LocalAddress":"192.168.1.70","LocalPort":50113,"RemoteAddress":"198.51.100.7","RemotePort":443,"OwningProcess":777,"CreationTime":"/Date(1765396200000)/"},
+        {"LocalAddress":"192.168.1.70","LocalPort":50114,"RemoteAddress":"192.168.1.254","RemotePort":80,"OwningProcess":4321,"CreationTime":"/Date(1765396300000)/"},
+        {"LocalAddress":"127.0.0.1","LocalPort":50115,"RemoteAddress":"127.0.0.1","RemotePort":9229,"OwningProcess":777,"CreationTime":"/Date(1765396300000)/"}],
+ "listen":[{"LocalAddress":"0.0.0.0","LocalPort":8787,"OwningProcess":777},{"LocalAddress":"127.0.0.1","LocalPort":9229,"OwningProcess":777}],
+ "udp":[],
+ "procs":[{"Id":4321,"ProcessName":"chrome","Description":"Google Chrome"},{"Id":777,"ProcessName":"node","Description":"Node.js JavaScript Runtime"}],
+ "dns":[{"Entry":"video.example.com","Data":"203.0.113.10"}]}

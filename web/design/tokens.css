@@ -1,0 +1,93 @@
+/* ---- tokens: change these to restyle the whole page ---------------------- */
+/* Three styles share every rule below, and a style mostly changes tokens.
+   "Lit house" is the default, drawn as a 1970s funk poster by day and a stage at night.
+   "Acid house" is the lit house turned up loud; its colours and rules are in acid.css.
+   "Plain" (Look > Style) is the neutral one. "Dusk" is calm evening colours; its few rules of its own are in dusk.css. */
+:root{
+  /* surfaces and ink: day, a mustard poster with cream paper and deep purple ink */
+  --page:#f9cf58;--surface:#fff7e3;--sunk:#f6e6c0;--ink:#2b0f4d;--ink2:#553572;--line:#e6cf9b;--edge:#7b5a9b;--axis:#c9ae7a;
+  /* data: coming in, going out. Nothing decorative uses blue or orange. */
+  --down:#1463d9;--up:#c43c05;
+  /* status: always paired with an icon and a word, never colour alone */
+  --good:#0a8a1e;--warn:#fbb315;--serious:#f18a59;--crit:#c92a2b;--on-crit:#ffffff;--on-good:#ffffff;--knob:#ffffff;
+  /* windows of the house: unlit is --sunk, then three levels of lamp light */
+  --lamp1:#ffeaa0;--lamp2:#ffd040;--lamp3:#ffb000;--on-lamp1:#2b0f4d;--on-lamp:#2b0f4d;--glow:rgba(216,31,127,.78);
+  --accent:#6a1fc2;--on-accent:#ffffff;--accent-soft:rgba(106,31,194,.1);
+  /* decoration only: the roof, the arch behind it, the trim, the node badges, the lettering shadow */
+  --funk:#d81f7f;--trim:#ffb000;--node:#2cc7b5;--on-node:#2b0f4d;--arc1:#fff7e3;--arc2:#d81f7f;--arc3:#6a1fc2;--sh1:#d81f7f;--sh2:#ffb000;--spark:#fff7e3;--stars:none;
+  --hover:rgba(43,15,77,.06);--shadow:0 10px 30px rgba(43,15,77,.24);
+  /* shape and space */
+  --r:18px;--r-sm:12px;--r-pill:999px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+  --gap:14px;--pad:16px;--row:12px;--gut:16px;
+  --tap:38px; /* smallest thing you press; 44px on touch screens, below */
+  /* type: one multiplier scales everything (Look > Text size) */
+  --ts:1;
+  --fx:calc(12px*var(--ts));--fs:calc(13px*var(--ts));--fm:calc(15px*var(--ts));--fl:calc(17px*var(--ts));
+  --fh:calc(clamp(21px,1.1vw + 17px,27px)*var(--ts));--fn:calc(24px*var(--ts));--fhero:calc(clamp(26px,2vw + 19px,34px)*var(--ts));
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --serif:ui-serif,"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  /* lettering: the heaviest round face the device already has. No font is loaded. */
+  --disp:"Cooper Black","Cooper Std Black",ui-rounded,"Arial Rounded MT Bold","Segoe UI Black","Arial Black",Roboto,system-ui,sans-serif;
+  --head:var(--disp);
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,monospace;
+  /* readings: the signage face that ships on his devices (DIN on Apple, Bahnschrift on Windows) */
+  --numf:"DIN Alternate","Bahnschrift","Roboto Condensed",sans-serif-condensed,"Arial Narrow",system-ui,sans-serif;
+  /* motion */
+  --ease:cubic-bezier(.2,.7,.2,1);--fast:.14s;--slow:.26s;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#170a33;--surface:#2a1457;--sunk:#1d0d40;--ink:#fff1d0;--ink2:#c9b6ea;--line:#45288a;--edge:#9478d6;--axis:#5a3aa6;
+  --down:#2f9dea;--up:#ee6c2c;--good:#3ee07a;--crit:#ff7a7a;--on-crit:#2a0710;--on-good:#062b12;--knob:#1f0d3f;
+  --lamp1:#4d2f96;--lamp2:#e0a030;--lamp3:#ffd84a;--on-lamp1:#fff1d0;--on-lamp:#1f0d3f;--glow:rgba(255,216,74,.45);
+  --accent:#ffcf3a;--on-accent:#1f0d3f;--accent-soft:rgba(255,207,58,.12);
+  --funk:#ff4da6;--trim:#ffcf3a;--node:#19c2b0;--on-node:#1f0d3f;--arc1:#ffcf3a;--arc2:#ff4da6;--arc3:#8a4dff;--sh1:#d6247f;--sh2:#8a4dff;--spark:#ffcf3a;
+  --stars:radial-gradient(circle at 38px 52px,rgba(255,241,208,.45) 1.1px,transparent 1.8px),radial-gradient(circle at 142px 210px,rgba(255,241,208,.45) 0.8px,transparent 1.5px),radial-gradient(circle at 231px 96px,rgba(255,159,208,.5) 1.2px,transparent 1.9px),radial-gradient(circle at 318px 300px,rgba(255,241,208,.45) 0.9px,transparent 1.6px),radial-gradient(circle at 402px 58px,rgba(255,241,208,.45) 1.4px,transparent 2.1px),radial-gradient(circle at 466px 236px,rgba(255,207,58,.5) 1.0px,transparent 1.7px),radial-gradient(circle at 96px 402px,rgba(255,241,208,.45) 1.3px,transparent 2.0px),radial-gradient(circle at 270px 452px,rgba(255,159,208,.5) 0.8px,transparent 1.5px),radial-gradient(circle at 498px 420px,rgba(255,241,208,.45) 1.0px,transparent 1.7px);
+  --hover:rgba(255,241,208,.08);--shadow:0 10px 30px rgba(0,0,0,.55);}}
+:root[data-theme="dark"]{
+  --page:#170a33;--surface:#2a1457;--sunk:#1d0d40;--ink:#fff1d0;--ink2:#c9b6ea;--line:#45288a;--edge:#9478d6;--axis:#5a3aa6;
+  --down:#2f9dea;--up:#ee6c2c;--good:#3ee07a;--crit:#ff7a7a;--on-crit:#2a0710;--on-good:#062b12;--knob:#1f0d3f;
+  --lamp1:#4d2f96;--lamp2:#e0a030;--lamp3:#ffd84a;--on-lamp1:#fff1d0;--on-lamp:#1f0d3f;--glow:rgba(255,216,74,.45);
+  --accent:#ffcf3a;--on-accent:#1f0d3f;--accent-soft:rgba(255,207,58,.12);
+  --funk:#ff4da6;--trim:#ffcf3a;--node:#19c2b0;--on-node:#1f0d3f;--arc1:#ffcf3a;--arc2:#ff4da6;--arc3:#8a4dff;--sh1:#d6247f;--sh2:#8a4dff;--spark:#ffcf3a;
+  --stars:radial-gradient(circle at 38px 52px,rgba(255,241,208,.45) 1.1px,transparent 1.8px),radial-gradient(circle at 142px 210px,rgba(255,241,208,.45) 0.8px,transparent 1.5px),radial-gradient(circle at 231px 96px,rgba(255,159,208,.5) 1.2px,transparent 1.9px),radial-gradient(circle at 318px 300px,rgba(255,241,208,.45) 0.9px,transparent 1.6px),radial-gradient(circle at 402px 58px,rgba(255,241,208,.45) 1.4px,transparent 2.1px),radial-gradient(circle at 466px 236px,rgba(255,207,58,.5) 1.0px,transparent 1.7px),radial-gradient(circle at 96px 402px,rgba(255,241,208,.45) 1.3px,transparent 2.0px),radial-gradient(circle at 270px 452px,rgba(255,159,208,.5) 0.8px,transparent 1.5px),radial-gradient(circle at 498px 420px,rgba(255,241,208,.45) 1.0px,transparent 1.7px);
+  --hover:rgba(255,241,208,.08);--shadow:0 10px 30px rgba(0,0,0,.55);}
+/* the plain style: true black and white, high contrast, one sans face for everything. Colour is kept for data and status only. */
+:root[data-style="plain"]{
+  --page:#ffffff;--surface:#ffffff;--sunk:#f2f2f2;--ink:#000000;--ink2:#4a4a4a;--line:#d0d0d0;--edge:#6e6e6e;--axis:#b0b0b0;
+  --down:#0f62d6;--up:#cf4a0c;--good:#0a8a1e;--crit:#c8201f;
+  --accent:#000000;--on-accent:#ffffff;--accent-soft:rgba(0,0,0,.07);
+  --hover:rgba(0,0,0,.05);--shadow:0 10px 30px rgba(0,0,0,.18);--numf:var(--sans);--on-crit:#ffffff;--on-good:#ffffff;--knob:#ffffff;--stars:none;--head:var(--sans);--r:14px;--r-sm:10px;}
+@media (prefers-color-scheme:dark){:root[data-style="plain"]:not([data-theme="light"]){
+  --page:#000000;--surface:#000000;--sunk:#141414;--ink:#e6e6e6;--hi:#ffffff;--ink2:#b8b8b8;--line:#333333;--edge:#8c8c8c;--axis:#4d4d4d;
+  --down:#3d9bff;--up:#ff7a33;--good:#30d158;--crit:#ff5a5f;
+  --accent:#ffffff;--on-accent:#000000;--accent-soft:rgba(255,255,255,.12);--hover:rgba(255,255,255,.08);--shadow:0 10px 30px rgba(0,0,0,.7);--on-crit:#000000;--on-good:#000000;--knob:#ffffff;--stars:none;}}
+:root[data-style="plain"][data-theme="dark"]{
+  --page:#000000;--surface:#000000;--sunk:#141414;--ink:#e6e6e6;--hi:#ffffff;--ink2:#b8b8b8;--line:#333333;--edge:#8c8c8c;--axis:#4d4d4d;
+  --down:#3d9bff;--up:#ff7a33;--good:#30d158;--crit:#ff5a5f;
+  --accent:#ffffff;--on-accent:#000000;--accent-soft:rgba(255,255,255,.12);--hover:rgba(255,255,255,.08);--shadow:0 10px 30px rgba(0,0,0,.7);--on-crit:#000000;--on-good:#000000;--knob:#ffffff;--stars:none;}
+/* the dusk style: calm evening colours. Soft lilac by day, a soft lavender glow on deep dusk at night.
+   Soft rounded panels that rest on a shadow instead of an outline, one sans face, nothing loud.
+   Colour is kept for data and status only, as in Plain; the lavender is greyed so it never reads as the blue of coming in. */
+:root[data-style="dusk"]{
+  --page:#e2d5ec;--surface:#f1e9f6;--sunk:#e3d6ed;--ink:#2b2438;--ink2:#5d5273;--line:#d7c8e3;--edge:#8b7aa1;--axis:#bfaecf;
+  --down:#1f63c9;--up:#c0510f;--good:#3a8a46;--warn:#d9a21b;--serious:#e08a5a;--crit:#bf3a30;--on-crit:#ffffff;--on-good:#ffffff;--knob:#f1e9f6;
+  --accent:#6a5796;--on-accent:#ffffff;--accent-soft:rgba(106,87,150,.1);
+  --hover:rgba(42,39,53,.05);--shadow:0 12px 32px rgba(70,44,100,.16);--lift:0 1px 2px rgba(70,44,100,.06),0 6px 20px rgba(70,44,100,.09);--stars:none;
+  --head:var(--sans);--r:22px;--r-sm:14px;}
+@media (prefers-color-scheme:dark){:root[data-style="dusk"]:not([data-theme="light"]){
+  --page:#1a1924;--surface:#23212f;--sunk:#2b2939;--ink:#e8e5f0;--ink2:#a7a2bb;--line:#34314a;--edge:#7a7494;--axis:#45415c;
+  --down:#5aa2f0;--up:#ef8a4c;--good:#6cc77a;--crit:#f07a6e;--on-crit:#1a1924;--on-good:#1a1924;--knob:#e8e5f0;
+  --accent:#b9b0dc;--on-accent:#1a1924;--accent-soft:rgba(185,176,220,.12);
+  --hover:rgba(232,229,240,.06);--shadow:0 12px 32px rgba(0,0,0,.55);--lift:0 0 0 1px rgba(185,176,220,.07),0 8px 28px rgba(0,0,0,.35);}}
+:root[data-style="dusk"][data-theme="dark"]{
+  --page:#1a1924;--surface:#23212f;--sunk:#2b2939;--ink:#e8e5f0;--ink2:#a7a2bb;--line:#34314a;--edge:#7a7494;--axis:#45415c;
+  --down:#5aa2f0;--up:#ef8a4c;--good:#6cc77a;--crit:#f07a6e;--on-crit:#1a1924;--on-good:#1a1924;--knob:#e8e5f0;
+  --accent:#b9b0dc;--on-accent:#1a1924;--accent-soft:rgba(185,176,220,.12);
+  --hover:rgba(232,229,240,.06);--shadow:0 12px 32px rgba(0,0,0,.55);--lift:0 0 0 1px rgba(185,176,220,.07),0 8px 28px rgba(0,0,0,.35);}
+:root[data-density="compact"]{--gap:10px;--pad:12px;--row:7px;--r:10px}
+:root[data-density="compact"][data-style="house"]{--r:14px}
+:root[data-density="compact"][data-style="dusk"]{--r:16px}
+:root[data-text="large"]{--ts:1.14}
+@media (pointer:coarse){:root{--tap:44px}}
+@media (prefers-contrast:more){:root{--line:var(--edge);--ink2:var(--ink);--stars:none!important}}

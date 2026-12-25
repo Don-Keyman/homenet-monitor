@@ -1,0 +1,20 @@
+Dec  9 21:14:33 wlceventd: wlceventd_proc_event(685): eth6: Auth 3A:11:22:33:44:55, status: Successful (0), rssi:0
+Dec  9 21:14:33 wlceventd: wlceventd_proc_event(722): eth6: Assoc 3A:11:22:33:44:55, status: Successful (0), rssi:-52
+Dec  9 21:14:34 dnsmasq-dhcp[2817]: DHCPDISCOVER(br0) 3a:11:22:33:44:55
+Dec  9 21:14:34 dnsmasq-dhcp[2817]: DHCPOFFER(br0) 192.168.50.112 3a:11:22:33:44:55
+Dec  9 21:14:34 dnsmasq-dhcp[2817]: DHCPREQUEST(br0) 192.168.50.112 3a:11:22:33:44:55
+Dec  9 21:14:34 dnsmasq-dhcp[2817]: DHCPACK(br0) 192.168.50.112 3a:11:22:33:44:55 Living-room-iPad
+Dec  9 21:20:02 wlceventd: wlceventd_proc_event(645): eth7: Deauth_ind 02:00:00:AA:BB:CC, status: 0, reason: Disassociated due to inactivity (4), rssi:-71
+Dec  9 21:31:40 kernel: eth0 (Ext switch port: 1) (Logical Port: 9) (phyId: 12) Link DOWN.
+Dec  9 21:31:44 kernel: eth0 (Ext switch port: 1) (Logical Port: 9) (phyId: 12) Link Up at 1000 mbps full duplex
+Dec  9 21:31:45 WAN Connection: WAN was restored.
+Dec  9 22:02:10 HTTP login: Detect abnormal logins at 5 times. The newest one was from 203.0.113.77.
+Dec  9 22:12:10 HTTP login: Detect abnormal logins at 5 times. The newest one was from 203.0.113.77.
+Dec  9 22:22:01 HTTP login: Detect abnormal logins at 5 times. The newest one was from 203.0.113.77.
+Dec  9 22:30:00 kernel: DROP IN=eth0 OUT= MAC=02:00:00:dd:ee:ff:02:00:00:33:44:55:08:00 SRC=198.51.100.9 DST=192.0.2.10 LEN=40 TOS=0x00 PREC=0x00 TTL=242 ID=54321 PROTO=TCP SPT=51234 DPT=3389 WINDOW=1024 RES=0x00 SYN URGP=0
+Dec  9 22:31:00 rc_service: httpd 1802:notify_rc restart_wireless
+Dec  9 22:40:00 dropbear[9911]: Bad password attempt for 'admin' from 192.168.50.20:50122
+Dec  9 22:41:00 kernel: wl0: random key value: 1A2B3C
+Dec  9 22:45:00 roamast: eth6: disconnect weak signal strength station [3a:11:22:33:44:55]
+Dec  9 22:50:00 GT-BE98_Pro-1A2B hostapd: eth6: STA 3a:11:22:33:44:55 IEEE 802.11: associated
+this line is not a log line

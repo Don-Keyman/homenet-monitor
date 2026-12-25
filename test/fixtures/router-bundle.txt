@@ -1,0 +1,52 @@
+##time
+1765396800
+##stat
+cpu  1000 0 500 8000 100 0 50 0 0 0
+##mem
+MemTotal:        2000000 kB
+MemFree:          400000 kB
+MemAvailable:     900000 kB
+Buffers:           10000 kB
+Cached:           200000 kB
+##uptime
+1036800.55 4000000.10
+##wan
+2
+eth0
+##netdev
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+  eth0: 90000000000 70000000 0 0 0 0 0 0 12000000000 30000000 0 0 0 0 0 0
+   br0: 11000000000 29000000 0 0 0 0 0 0 88000000000 69000000 0 0 0 0 0 0
+##leases
+1765400000 02:5e:10:00:00:a1 192.168.50.21 Living-Room-TV 01:02:5e:10:00:00:a1
+1765400000 06:3a:c4:00:00:b2 192.168.50.34 * *
+1765400000 02:5e:10:00:00:c3 192.168.50.40 office-printer *
+##arp
+IP address       HW type     Flags       HW address            Mask     Device
+192.168.50.21    0x1         0x2         02:5e:10:00:00:a1     *        br0
+192.168.50.34    0x1         0x2         06:3a:c4:00:00:b2     *        br0
+192.168.50.40    0x1         0x2         02:5e:10:00:00:c3     *        br0
+192.168.50.99    0x1         0x0         00:00:00:00:00:00     *        br0
+192.168.1.254    0x1         0x2         02:5e:10:00:00:fe     *        eth0
+##names
+<Den TV>02:5E:10:00:00:A1>0>0>>>
+##wl
+#if eth6
+#sta 02:5E:10:00:00:A1
+	 in network 5400 seconds
+	 tx total bytes: 7000000000
+	 rx data bytes: 150000000
+	 smoothed rssi: -52
+#if eth7
+#sta 06:3A:C4:00:00:B2
+	 in network 120 seconds
+	 tx total bytes: 4000000
+	 rx data bytes: 900000
+	 smoothed rssi: -71
+##conntrack
+ipv4     2 tcp      6 1100 ESTABLISHED src=192.168.50.21 dst=203.0.113.50 sport=41000 dport=443 packets=900 bytes=80000 src=203.0.113.50 dst=192.168.1.80 sport=443 dport=41000 packets=4000 bytes=5500000 [ASSURED] mark=0 use=2
+ipv4     2 tcp      6 1100 ESTABLISHED src=192.168.50.21 dst=203.0.113.50 sport=41001 dport=443 packets=10 bytes=900 src=203.0.113.50 dst=192.168.1.80 sport=443 dport=41001 packets=12 bytes=4000 [ASSURED] mark=0 use=2
+ipv4     2 udp      17 20 src=192.168.50.34 dst=198.51.100.53 sport=5353 dport=53 packets=1 bytes=70 src=198.51.100.53 dst=192.168.1.80 sport=53 dport=5353 packets=1 bytes=120 mark=0 use=2
+ipv4     2 tcp      6 300 ESTABLISHED src=192.168.50.40 dst=192.168.50.21 sport=40000 dport=631 packets=5 bytes=500 src=192.168.50.21 dst=192.168.50.40 sport=631 dport=40000 packets=5 bytes=500 mark=0 use=2
+##end

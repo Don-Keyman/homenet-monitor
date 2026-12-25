@@ -1,0 +1,61 @@
+# A first run on a Windows PC that has never seen the monitor: the README's steps, in order, on GitHub's own Windows machine.
+# By hand only (Actions tab, "Run workflow"): it answers "does a new install work from nothing?", which the tests on made-up data cannot.
+#
+# Every part that would ask a box on a network is switched off before the monitor starts: no gateway, no router, no name look-ups.
+# What is left is the reader for the computer itself, which only asks Windows. It needs no secrets and publishes nothing.
+name: First run on a fresh Windows PC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-run:
+    name: Setup, start, page, stop
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: What will work here (sends nothing)
+        run: node bin\netmon.js supported
+
+      - name: First-time setup, for a house with one box of an unknown make
+        run: |
+          node bin\netmon.js setup --boxes one --box other
+          node bin\netmon.js parts off names
+          node bin\netmon.js parts
+
+      - name: Start it hidden, open the page, stop it
+        shell: pwsh
+        run: |
+          $logs = "$env:LOCALAPPDATA\homenet-monitor"
+          function Show-Logs { foreach ($f in 'netmon.out.log', 'netmon.err.log') { if (Test-Path "$logs\$f") { "--- $f"; Get-Content "$logs\$f" } } }
+          node bin\netmon.js start --background
+          $up = $false
+          foreach ($i in 1..30) { try { Invoke-RestMethod http://localhost:8787/api/health | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
+          if (-not $up) { Show-Logs; throw 'The page did not answer within 30 seconds.' }
+          Start-Sleep 20 # the reader for this computer looks every 5 seconds
+          $s = Invoke-RestMethod http://localhost:8787/api/snapshot
+          $s.sources | Format-Table id, status, note -AutoSize | Out-String -Width 200
+          "Headline: $($s.brief.headline)"
+          $s.pc | ConvertTo-Json -Depth 2 -Compress
+          $page = (Invoke-WebRequest http://localhost:8787/ -UseBasicParsing).Content
+          node bin\netmon.js stop
+          Start-Sleep 5
+          Show-Logs
+          $still = $true; try { Invoke-RestMethod http://localhost:8787/api/health -TimeoutSec 3 | Out-Null } catch { $still = $false }
+          if ($page -notmatch '<title>') { throw 'The page has no title.' }
+          if (-not $s.pc.nic) { throw "The reader for this computer found no adapter: $(($s.sources | Where-Object id -eq 'pc').note)" }
+          if ($still) { throw 'The page still answers after netmon stop.' }

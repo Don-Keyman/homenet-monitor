@@ -1,0 +1,83 @@
+{
+  "title": "Home network",
+  "port": 8787,
+  "floors": {
+    "up": "On the router",
+    "down": "On the gateway"
+  },
+  "house": {
+    "pc": "the PC",
+    "gateway": "gateway",
+    "router": "Wi-Fi router"
+  },
+  "layout": {
+    "boxes": 2,
+    "box": null
+  },
+  "features": {
+    "ask": true,
+    "savedLog": true
+  },
+  "pc": {
+    "enabled": true,
+    "adapter": null,
+    "expectedLinkMbps": 2500
+  },
+  "gateway": {
+    "enabled": true,
+    "host": "auto",
+    "intervalSec": 60,
+    "pcPort": null,
+    "routerPort": null,
+    "broadband": {
+      "enabled": false
+    }
+  },
+  "router": {
+    "host": null,
+    "web": {
+      "enabled": false,
+      "https": true,
+      "port": 8443,
+      "user": "admin",
+      "intervalSec": 60
+    },
+    "ssh": {
+      "enabled": false,
+      "port": 22,
+      "user": "admin",
+      "keyFile": null,
+      "intervalSec": 60
+    },
+    "syslog": {
+      "enabled": false,
+      "port": 5514
+    },
+    "push": {
+      "enabled": false,
+      "port": 8788
+    }
+  },
+  "alerts": {
+    "heavyUploadMbps": 20,
+    "heavyUploadMinutes": 5
+  },
+  "claude": {
+    "enabled": false,
+    "usage": {
+      "enabled": false,
+      "creditUsd": 0,
+      "limitUsd": 0
+    }
+  },
+  "history": {
+    "keepDays": 30
+  },
+  "pingLog": {
+    "file": ""
+  },
+  "names": {
+    "reverseLookup": true,
+    "perMinute": 1
+  }
+}

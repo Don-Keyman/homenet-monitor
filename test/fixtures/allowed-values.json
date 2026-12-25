@@ -1,0 +1,498 @@
+[
+  {
+    "value": "0.0.0.0",
+    "why": "the unspecified or zero-network address, used to prove it is refused"
+  },
+  {
+    "value": "0.0.0.1",
+    "why": "the unspecified or zero-network address, used to prove it is refused"
+  },
+  {
+    "value": "0.1.2.3",
+    "why": "the unspecified or zero-network address, used to prove it is refused"
+  },
+  {
+    "value": "0.255.255.255",
+    "why": "a mask"
+  },
+  {
+    "value": "00:00:00:00:00:00",
+    "why": "the all-zero hardware address, no device"
+  },
+  {
+    "value": "02:5e:10:00:00:01",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:00:a1",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:00:c3",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:00:d4",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:00:d5",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:00:d6",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:00:fe",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:12",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:21",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:34",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:35",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:40",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:51",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:52",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:53",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:a1:60",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:b2:67",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:b2:80",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "02:5e:10:00:b2:91",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "06:3a:c4:00:00:99",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "06:3a:c4:00:00:b2",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "06:3a:c4:00:00:97",
+    "why": "sample house hardware address"
+  },
+  {
+    "value": "1.0.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "1.0.0.245",
+    "why": "version number that looks like an address"
+  },
+  {
+    "value": "1.1.1.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "100.64.0.1",
+    "why": "one step outside the private ranges, used to prove it is refused"
+  },
+  {
+    "value": "104.16.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "104.23.255.255",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "127.0.0.0",
+    "why": "loopback, used to prove it is refused or for the page itself"
+  },
+  {
+    "value": "127.0.0.1",
+    "why": "loopback, used to prove it is refused or for the page itself"
+  },
+  {
+    "value": "127.0.0.2",
+    "why": "loopback, used to prove it is refused or for the page itself"
+  },
+  {
+    "value": "127.9.9.9",
+    "why": "loopback, used to prove it is refused or for the page itself"
+  },
+  {
+    "value": "13.64.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "140.82.112.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "140.82.113.4",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "142.250.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "142.250.0.1",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "151.101.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "155.133.224.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "157.240.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "160.79.104.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "162.158.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "162.254.192.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "169.254.0.0",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "169.254.0.1",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "169.254.1.1",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "169.254.3.4",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "17.0.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "172.217.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "172.32.0.1",
+    "why": "one step outside the private ranges, used to prove it is refused"
+  },
+  {
+    "value": "172.64.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "185.199.108.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "199.232.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "1:2:3:4:5:6:7:8",
+    "why": "leak sample the scrubber's self-check must flag"
+  },
+  {
+    "value": "20.0.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "20.160.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "20.184.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "20.192.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "20.40.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "20.48.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "20.64.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2001:4860::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "203.0.114.7",
+    "why": "one step past the documentation range, the scrubber must flag it"
+  },
+  {
+    "value": "224.0.0.0",
+    "why": "multicast or reserved, used to prove it is refused"
+  },
+  {
+    "value": "224.0.0.1",
+    "why": "multicast or reserved, used to prove it is refused"
+  },
+  {
+    "value": "240.0.0.1",
+    "why": "multicast or reserved, used to prove it is refused"
+  },
+  {
+    "value": "2403:300::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2404:6800::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "255.0.0.0",
+    "why": "a mask"
+  },
+  {
+    "value": "255.0.255.0",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.0.0",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.240.0",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.255.0",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.255.00",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.255.1",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.255.128",
+    "why": "a mask"
+  },
+  {
+    "value": "255.255.255.255",
+    "why": "a mask"
+  },
+  {
+    "value": "2600:1400::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2600:1f00::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2600:9000:2006:8800:11:2:3:4",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2600:9000::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2603:1000::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2606:4700::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2606:4700::1",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2606:4700::1111",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2606:4700::2",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2606:4700::6812:286",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2606:50c0::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2607:6bc0::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2607:6bc0::10",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2607:f8b0::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2620:149::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2620:1ec::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2a00:1450::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2a01:111::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2a01:b740::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2a02:26f0::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2a03:2880::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "2a04:4e42:3::820",
+    "why": "company block test value, inside a block named in src/names.js"
+  },
+  {
+    "value": "2a04:4e42::",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "3.0.0.6",
+    "why": "version number that looks like an address"
+  },
+  {
+    "value": "3a1122334455",
+    "why": "leak sample the scrubber's self-check must flag"
+  },
+  {
+    "value": "3a:11:22:33:44:55",
+    "why": "leak sample the scrubber's self-check must flag"
+  },
+  {
+    "value": "40.64.0.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "8.8.4.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "8.8.8.0",
+    "why": "company block, public fact in src/names.js"
+  },
+  {
+    "value": "8.8.8.8",
+    "why": "public DNS example in the scrubber's own test"
+  },
+  {
+    "value": "::1",
+    "why": "loopback, used to prove it is refused or for the page itself"
+  },
+  {
+    "value": "aa-bb-cc-dd-ee-ff",
+    "why": "leak sample the scrubber's self-check must flag"
+  },
+  {
+    "value": "fc00::",
+    "why": "made-up unique-local sample, used to prove how such addresses are judged"
+  },
+  {
+    "value": "fd00:0:0:0:0:0:0:1",
+    "why": "made-up unique-local sample, used to prove how such addresses are judged"
+  },
+  {
+    "value": "fd00:1:2:3:4:5:6::",
+    "why": "made-up unique-local sample, used to prove how such addresses are judged"
+  },
+  {
+    "value": "fd00::1",
+    "why": "made-up unique-local sample, used to prove how such addresses are judged"
+  },
+  {
+    "value": "fd00::71",
+    "why": "made-up unique-local address, the gateway's own address in the gateway fixture"
+  },
+  {
+    "value": "fe80::",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "fe80::1",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "fe80::2:0:0:1",
+    "why": "link-local, used to prove it is refused"
+  },
+  {
+    "value": "ff02::1",
+    "why": "multicast or reserved, used to prove it is refused"
+  },
+  {
+    "value": "ffff:ffff:ffff:ffff::",
+    "why": "a mask"
+  }
+]

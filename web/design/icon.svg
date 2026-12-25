@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <!-- The page's icon: a house with a pulse running through it, white on true black. Full square: a phone rounds the corners itself. -->
+  <rect width="180" height="180" fill="#000000"/>
+  <g fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 82 L90 38 L142 82"/>
+    <path d="M50 74 V140 H130 V74"/>
+    <path d="M28 108 H68 L78 88 L92 128 L104 100 L110 108 H152" stroke-width="7"/>
+  </g>
+</svg>

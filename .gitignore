@@ -1,0 +1,46 @@
+# Node
+node_modules/
+npm-debug.log*
+.npm/
+
+# Local settings and saved logins (the app keeps these in its data folder,
+# outside this repo; ignored here in case a copy lands next to the code)
+config.json
+config.local.json
+passcode.json
+*.secret
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Data and logs the monitor writes
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+logs/
+data/
+.homenet-monitor/
+
+# Saved router logs and captures (these hold real device names and addresses)
+*.pcap
+*.pcapng
+syslog*.txt
+router-log*.txt
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Test and tool output
+coverage/
+*.tmp

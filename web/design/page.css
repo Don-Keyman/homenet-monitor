@@ -1,0 +1,650 @@
+
+/* ---- base ---------------------------------------------------------------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:64px}
+body{margin:0;background-color:var(--page);background-image:var(--stars);background-size:520px 520px;color:var(--ink);font:var(--fm)/1.45 var(--sans);min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+main:focus{outline:0}
+.num{font-family:var(--numf);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.muted{color:var(--ink2)}.nb{white-space:nowrap}
+.rem{color:var(--ink2)}.card.tile.rem .v{opacity:.65}.li.rem{opacity:.65}
+.small{font-size:var(--fs)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tri{width:0;height:0;border-left:4.5px solid transparent;border-right:4.5px solid transparent;display:inline-block;flex:none;align-self:center}
+.tri.dn{border-top:7px solid var(--down)}.tri.up{border-bottom:7px solid var(--up)}
+
+/* ---- frame: header, navigation ------------------------------------------- */
+.app{max-width:1180px;margin:0 auto;padding:0 calc(var(--gut) + env(safe-area-inset-right)) calc(78px + env(safe-area-inset-bottom)) calc(var(--gut) + env(safe-area-inset-left))}
+.top{position:sticky;top:0;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:0 calc(-1*var(--gut)) var(--s1);padding:calc(10px + env(safe-area-inset-top)) var(--gut) 10px;
+  background:var(--page);background:color-mix(in srgb,var(--page) 86%,transparent);-webkit-backdrop-filter:saturate(1.5) blur(12px);backdrop-filter:saturate(1.5) blur(12px)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand h1{font-size:var(--fl);font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pulse{width:9px;height:9px;border-radius:50%;background:var(--good);flex:none;animation:pulse 2.4s infinite}
+.pulse.off{background:var(--axis);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 45%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.tag{font-size:var(--fx);border:1px solid var(--line);border-radius:var(--r-pill);padding:2px 9px;color:var(--ink2);white-space:nowrap;background:var(--surface);display:inline-flex;align-items:center;gap:6px}
+.tag.st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--axis);flex:none}
+.tag.st.ok::before{background:var(--good)}.tag.st.waiting::before{background:var(--warn)}.tag.st.error::before{background:var(--crit)}
+.tag.st.off::before{background:none;box-shadow:inset 0 0 0 1.5px var(--edge)}
+.tag.st.error,.tag.stale{color:var(--ink);border-color:color-mix(in srgb,var(--crit) 45%,var(--line))}
+.tag.stale{border-color:color-mix(in srgb,var(--warn) 70%,var(--line));background:color-mix(in srgb,var(--warn) 16%,var(--surface))}
+.tag.new{color:var(--ink);border-color:var(--ink);border-style:dashed}
+.top-r{display:flex;align-items:center;gap:10px;color:var(--ink2);font-size:var(--fs);flex:none}
+/* On a narrow phone the title needs the room: the Live tag beside it already says whether the page is fresh. */
+@media(max-width:400px){#clock{display:none}}
+@media(max-width:340px){.top{gap:var(--s2)}.brand{gap:6px}.brand .tag{padding:2px 7px}}
+.iconbtn{display:inline-grid;place-items:center;width:var(--tap);height:var(--tap);min-width:38px;min-height:38px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface);text-decoration:none;padding:0}
+.iconbtn.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;gap:2px;background:var(--surface);background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);
+  padding:6px calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:50px;padding:6px 2px;border-radius:12px;text-decoration:none;font-size:var(--fx);color:var(--ink2);position:relative;transition:background var(--fast),color var(--fast)}
+.tabs a:hover{color:var(--ink)}
+.tabs a:active{background:var(--hover)}
+.tabs a.on{color:var(--accent);background:var(--accent-soft);font-weight:600}
+.tabs a.look{display:none}
+.badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--crit);color:var(--on-crit,#fff);font-size:11px;line-height:17px;text-align:center;font-weight:700;box-shadow:0 0 0 2px var(--surface)}
+
+/* ---- building blocks ------------------------------------------------------ */
+.grid{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)} /* minmax(0,…): one wide thing inside must never push the whole screen sideways on a phone */
+.cols>.grid{display:contents}
+.ord{min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--pad);min-width:0}
+.card>h2,.h2{font-size:var(--fs);font-weight:600;color:var(--ink2);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:22px}
+.card>h2 .fold{flex:none;margin:-8px 0 -8px auto}.card>h2:last-child{margin-bottom:0}
+.card>h2 .n{font:600 var(--fx) var(--numf);color:var(--ink);background:var(--sunk);border-radius:var(--r-pill);padding:1px 8px;margin-left:8px}
+.sub{color:var(--ink2);font-size:var(--fs);margin:-4px 0 var(--s2)}
+.rowx{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 13px;font-size:calc(14px*var(--ts));text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--tap);white-space:nowrap}
+.btn:hover{background:var(--sunk)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.btn.pri:hover{background:color-mix(in srgb,var(--accent) 88%,var(--surface))}
+.btn.sm{padding:5px 11px;min-height:max(32px,calc(var(--tap) - 6px));font-size:var(--fs)}
+.btn.quiet{border-color:transparent;background:none;color:var(--ink2)}
+.btn.quiet:hover{background:var(--hover);color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.linkish{background:none;border:0;padding:0;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px;color:inherit;font-size:inherit;font-weight:inherit}
+.linkish:hover{text-decoration-color:currentColor}
+.card>h2 .linkish,.crumb a{display:inline-flex;align-items:center;min-height:var(--tap);margin:-10px 0;font-weight:500}
+.crumb{display:flex;align-items:center;gap:var(--s2);margin:-2px 0 calc(-1*var(--s1))}
+.crumb a{gap:2px;text-decoration:none;color:var(--ink2);font-size:var(--fs);margin:0;padding-right:8px}
+.crumb a:hover{color:var(--ink)}
+.crumb a svg{transform:rotate(180deg);width:16px;height:16px}
+.crumb b{font-size:var(--fl);font-weight:650;letter-spacing:-.01em}
+.note{font-size:var(--fs);color:var(--ink2);border:1px dashed var(--line);border-radius:var(--r-sm);padding:10px 12px;margin-top:var(--gap)}
+.banner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,var(--line));background:var(--surface);background:color-mix(in srgb,var(--warn) 13%,var(--surface));border-radius:var(--r);padding:10px var(--pad)}
+.banner>span{display:flex;gap:10px;align-items:flex-start;flex:1;min-width:200px}
+.banner svg{width:18px;height:18px;flex:none;margin-top:2px}
+.empty{display:grid;justify-items:center;text-align:center;gap:4px;padding:22px 12px 18px;color:var(--ink2);font-size:var(--fs)}
+.empty .ic{width:44px;height:44px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;margin-bottom:6px;color:var(--ink2)}
+.empty b{color:var(--ink);font-size:var(--fm);font-weight:600}
+.empty .btn{margin-top:8px}
+.sk{display:block;height:13px;border-radius:7px;background:linear-gradient(90deg,var(--sunk) 20%,var(--line) 50%,var(--sunk) 80%);background-size:200% 100%;animation:sk 1.3s linear infinite}
+.sk+.sk{margin-top:10px}
+.sk.h{height:22px;width:70%}.sk.w6{width:60%}.sk.w8{width:85%}.sk.w4{width:40%}.sk.box{height:150px;border-radius:var(--r-sm)}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* ---- now: summary ---------------------------------------------------------- */
+.brief h2.say{font:500 var(--fh)/1.24 var(--head);color:var(--ink);letter-spacing:-.012em;margin-bottom:var(--s2);display:block;text-wrap:balance;max-width:34ch}
+/* plain at night: everyday text is a soft white; the opening sentence and what needs a look are full white (--hi) */
+:root[data-style="plain"] .brief h2.say{font-weight:650;letter-spacing:-.022em;color:var(--hi,var(--ink))}
+:root[data-style="plain"] .alert .body b{color:var(--hi,var(--ink))}
+.brief p{color:var(--ink2);margin-top:4px;max-width:68ch;text-wrap:pretty}
+.brief .row{margin-top:var(--s3);display:flex;gap:var(--s2);flex-wrap:wrap}
+.live{display:flex;align-items:flex-end;gap:var(--s5);flex-wrap:wrap;margin:var(--s3) 0 var(--s3);padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.live .lv{display:grid;gap:1px;min-width:0}
+.live .lk{font-size:var(--fx);color:var(--ink2);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.live .lvv{font:600 var(--fhero)/1.05 var(--numf);font-variant-numeric:tabular-nums;letter-spacing:-.03em;white-space:nowrap}
+.live .lvv small{font:500 var(--fs) var(--sans);color:var(--ink2);margin-left:5px;letter-spacing:0}
+.live .spark2{flex:1 1 130px;min-width:130px;height:38px}
+.live .lv.inside .lk,.live .lv.through .lk{font-style:normal}
+.live .lv.inside .lvv{font-size:calc(var(--fhero)*.6);font-weight:500;color:var(--ink2)}
+.live .fine{flex:1 1 100%;margin:0;font-size:var(--fx);color:var(--ink2)}
+.legend .insl{color:var(--ink2)}
+.legend .insl i{height:0;border-top:2px dashed var(--ink2);background:none}
+p.fine{margin:2px 0 0;font-size:var(--fx);color:var(--ink2)}
+@media (min-width:1100px){
+  .brief.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s6);align-items:center}
+  .brief.hero>*{grid-column:1}
+  .brief.hero .live{grid-column:2;grid-row:1/span 6;flex-direction:column;align-items:flex-start;gap:var(--s3);border:0;border-left:1px solid var(--line);padding:var(--s1) 0 var(--s1) var(--s6);margin:0;min-width:230px}
+  .brief.hero .live .spark2{width:100%;flex:none}
+}
+.alert{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--row) 0;border-top:1px solid var(--line)}
+.fresh{animation:arrive var(--slow) var(--ease)}
+.alert:first-of-type{border-top:0;padding-top:0}
+.alert:last-child{padding-bottom:0}
+.alert .sv{width:34px;height:34px;border-radius:var(--r-sm);display:grid;place-items:center;flex:none;background:var(--sunk)}
+.alert .sv svg{width:18px;height:18px}
+.alert.sv-alert .sv{background:color-mix(in srgb,var(--crit) 14%,var(--surface))}
+.alert.sv-warn .sv{background:color-mix(in srgb,var(--warn) 22%,var(--surface))}
+.alert .body{flex:1;min-width:0}
+.alert .body b{font-weight:600;display:block;text-wrap:pretty}
+.alert .body .when{white-space:nowrap}
+.alert .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:var(--s2)}
+@keyframes arrive{from{opacity:0;transform:translateY(-6px)}}
+.sev{display:inline-flex;align-items:center;gap:5px;font-size:var(--fx);font-weight:600;white-space:nowrap}
+.sev svg{width:16px;height:16px;flex:none}
+/* a card's one state sits at the right of its heading, before a tag or the Hide button */
+.card>h2 .gl{margin-left:auto;color:var(--ink)}.card>h2 .gl~.fold,.card>h2 .gl~.tag{margin-left:0}.card>h2>span:first-child{min-width:0}
+
+/* ---- now: house map --------------------------------------------------------- */
+.house{padding:0;overflow:hidden}
+.floor{padding:0 var(--pad);position:relative}
+.floor.up{background:linear-gradient(var(--accent-soft),var(--accent-soft))}
+.floor-tag{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2);font-weight:650}
+.rw.tagrow{padding-top:12px;padding-bottom:2px}
+.rw.tagrow.noline::before{display:none}
+.rw.tagrow.noline{padding-left:0}
+.rw{position:relative;padding:var(--row) 0 var(--row) 30px;min-width:0}
+.rw::before{content:"";position:absolute;left:9px;top:0;bottom:0;width:2px;background:var(--axis)}
+.rw.first::before{top:calc(var(--row) + 18px)}.rw.last::before{bottom:calc(100% - var(--row) - 18px)}
+.rw.flow::before{background:repeating-linear-gradient(to bottom,var(--ink2) 0 6px,transparent 6px 12px);background-size:2px 12px;animation:flow var(--spd,1.2s) linear infinite;animation-delay:var(--ph,0s)}
+@keyframes flow{to{background-position:0 12px}}
+.rw.node::after{content:"";position:absolute;left:4px;top:calc(var(--row) + 12px);width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--ink)}
+.rw.kid{padding-left:58px}
+.rw.kid::after{content:"";position:absolute;left:37px;top:0;height:calc(var(--row) + 18px);width:14px;border-left:2px solid var(--axis);border-bottom:2px solid var(--axis);border-bottom-left-radius:8px}
+.rw.kid.more .stem{position:absolute;left:37px;top:0;bottom:0;width:2px;background:var(--axis)}
+.nd{display:flex;align-items:center;gap:10px;min-width:0}
+.nd .ic{width:36px;height:36px;border-radius:var(--r-sm);border:1px solid var(--line);display:grid;place-items:center;background:var(--surface);flex:none}
+.nd .tx{flex:1;min-width:0}
+.nd .tx b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nd .tx small{color:var(--ink2);font-size:var(--fs);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.nd{width:100%;text-align:left;background:none;border:0;padding:4px 6px;margin:-4px -6px;width:calc(100% + 12px);border-radius:var(--r-sm)}
+button.nd:hover{background:var(--hover)}
+.rate{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:calc(13.5px*var(--ts));white-space:nowrap;flex:none}
+.rate.inline{flex-direction:row;gap:var(--s3)}
+.rate>span{display:inline-flex;align-items:baseline;gap:4px}
+.rate small{color:var(--ink2);font-size:var(--fx);font-family:var(--sans)}
+.rate.nm{color:var(--ink2);font-size:var(--fs);font-family:var(--sans)}
+.cable{font-size:var(--fs);color:var(--ink2);display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.dchip{text-decoration:none;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-pill);padding:4px 11px 4px 8px;font-size:var(--fs);display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:max(30px,calc(var(--tap) - 8px))}
+.dchip:hover{border-color:var(--edge)}
+.dchip svg{width:15px;height:15px}
+.dchip>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dchip .num{color:var(--ink2);font-size:var(--fx)}
+.dchip.new{border-color:var(--ink);border-style:dashed}
+.inet{padding:0 var(--pad) 4px;border-top:1px dashed var(--line)}
+
+/* ---- now: the lit house, funk style ------------------------------------------- */
+.scene{display:grid;gap:var(--s4);min-width:0}
+#view.enter>.scene{animation:none}
+.sky{padding:var(--s2) 2px 0;min-width:0}
+.sky h2.say{font:900 var(--fhero)/1.12 var(--disp);font-synthesis:none;letter-spacing:0;text-wrap:balance;max-width:24ch;margin-bottom:var(--s3)}
+.sky p{color:var(--ink2);margin-top:4px;max-width:60ch;text-wrap:pretty}
+.sky .row{margin-top:var(--s4);display:flex;gap:var(--s2);flex-wrap:wrap}
+.hz{position:relative;isolation:isolate;min-width:0;width:100%;max-width:620px;justify-self:center;padding-top:clamp(44px,13vw,76px)}
+/* a striped arch rises behind the roof; the house covers the lower half of it */
+.hz::before{content:"";position:absolute;z-index:-1;left:50%;top:0;width:min(70%,400px);aspect-ratio:2/1;transform:translateX(-50%);box-sizing:border-box;
+  border:3px solid var(--ink);border-bottom:0;border-radius:9999px 9999px 0 0;
+  background:radial-gradient(circle farthest-side at 50% 100%,transparent 0 52%,var(--arc3) 52% 68%,var(--arc2) 68% 84%,var(--arc1) 84% 100%)}
+.spk{position:absolute;z-index:-1;fill:var(--spark);stroke:var(--ink);stroke-width:1.2;stroke-linejoin:round;pointer-events:none}
+.spk.s1{left:5%;top:26px;width:22px;height:22px}.spk.s2{right:8%;top:12px;width:15px;height:15px}.spk.s3{right:12%;top:58px;width:10px;height:10px}
+/* a ship hovers over the arch and holds a striped beam on the roof; the room for it is added above the arch.
+   The beam is a shaft of the panel colour with dashes in the accent colour, so it shows on every band of the arch. */
+.hz{--hzpad:clamp(44px,13vw,76px);--shh:clamp(40px,11vw,52px);padding-top:calc(var(--hzpad) + var(--shh) - 2px)}
+.hz::before{top:calc(var(--shh) - 2px)}
+.ship{position:absolute;z-index:1;left:50%;top:2px;height:var(--shh);width:calc(var(--shh)*120/52);margin-left:calc(var(--shh)*-60/52);overflow:visible;pointer-events:none;
+  animation:shipbob 4s ease-in-out var(--bf,0s) infinite}
+.ship *{vector-effect:non-scaling-stroke;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.ship .an{fill:none}.ship .tp{fill:var(--trim);stroke-width:2}
+.ship .dm{fill:var(--node)}.ship .gl{fill:none;stroke:var(--arc1);stroke-width:2}
+.ship .bs{fill:var(--funk)}.ship .bd{fill:var(--arc3)}
+.ship .bn{fill:none;stroke:var(--trim);stroke-width:2.5}
+.ship .sl{fill:var(--lamp3);stroke-width:1;animation:shiplight 1s steps(1,end) calc(var(--bt,0s) - 1s + var(--i)*.2s) infinite}
+.beam{position:absolute;z-index:0;left:50%;top:calc(var(--shh)*.8);width:calc(var(--shh)*72/52);margin-left:calc(var(--shh)*-36/52);height:calc(var(--hzpad) + var(--shh)*.2 + 15px);
+  clip-path:polygon(30% 0,70% 0,100% 100%,0 100%);pointer-events:none}
+.beam *{vector-effect:non-scaling-stroke;fill:none}
+.beam .bw{fill:var(--surface);fill-opacity:.85}
+.beam .bx{stroke:var(--accent);stroke-width:80px;stroke-dasharray:5 6;animation:shipbeam 1s linear var(--bt,0s) infinite}
+.beam .be{stroke:var(--ink);stroke-width:4}
+@keyframes shipbob{50%{translate:0 -4px}}
+@keyframes shiplight{0%{fill:var(--lamp3)}20%{fill:var(--arc3)}}
+@keyframes shipbeam{to{stroke-dashoffset:-11}}
+/* it comes down when you open the section, then the beam switches on */
+#view.enter .ship{animation:shipland 1s cubic-bezier(.2,.9,.3,1.12) both,shipbob 4s ease-in-out var(--bf,0s) infinite}
+#view.enter .beam{animation:beamon .3s ease-out .95s both}
+@keyframes shipland{from{transform:translateY(-40px) scale(.6);opacity:0}}
+@keyframes beamon{from{opacity:0}}
+.roof{position:relative;z-index:1;display:block;width:100%;height:clamp(38px,11vw,64px);overflow:visible;margin-bottom:-1px}
+.roof .fill{fill:var(--funk)}
+.roof .trim{fill:none;stroke:var(--trim);stroke-width:3;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.roof .edge{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.roof .chim{fill:var(--node);stroke:var(--ink);stroke-width:3;vector-effect:non-scaling-stroke}
+.hbody{position:relative;margin:0 14px;border:3px solid var(--ink);border-top:0;border-bottom:0;background:var(--surface)}
+.hbody::before{content:"";position:absolute;left:-3px;right:-3px;top:-3px;height:4px;border:solid var(--ink);border-width:0 3px;pointer-events:none}
+.flr{padding:0 var(--pad);position:relative}
+.flr.down{border-top:3px solid var(--ink)}
+/* the ground: an ink line with two stripes under it */
+.ground{height:11px;border-radius:0 0 6px 6px;background:linear-gradient(to bottom,var(--ink) 0 3px,var(--funk) 3px 7px,var(--trim) 7px 11px)}
+.strt{padding:0 calc(var(--pad) + 17px) var(--s1)}
+.hr{position:relative;padding:var(--row) 0 var(--row) 34px;min-width:0}
+.hr.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px var(--s3);padding-bottom:2px}
+.hr.head .rate{margin-left:auto}
+.fname{display:inline-block;font:900 calc(24px*var(--ts))/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em;min-width:0;overflow-wrap:anywhere;
+  text-shadow:2px 2px 0 var(--sh1),4px 4px 0 var(--sh2);transform:rotate(-2deg);transform-origin:0 100%;padding:0 6px 4px 0}
+.hz .nd .ic{border-radius:50%;border:2px solid var(--ink);background:var(--node);color:var(--on-node)}
+.hz .nd .tx b{font-weight:700}
+.hz .nd .tx{line-height:1.2}
+.hz .nd .tx small{white-space:normal}
+/* the wire: two lanes. Blue runs in from the internet, orange runs back out, each at its own pace. */
+.ln{position:absolute;left:5px;top:0;bottom:0;width:11px;pointer-events:none}
+.ln::before,.ln::after{content:"";position:absolute;top:0;bottom:0;width:4px;background-size:4px 14px;background-position:0 calc(0px - var(--oy,0px))}
+.ln::before{left:0;background-image:repeating-linear-gradient(to bottom,var(--down) 0 8px,transparent 8px 14px);animation:lane-in var(--si,1.4s) linear infinite;animation-delay:var(--pi,0s)}
+.ln::after{right:0;background-image:repeating-linear-gradient(to bottom,var(--up) 0 8px,transparent 8px 14px);animation:lane-out var(--so,1.4s) linear infinite;animation-delay:var(--po,0s)}
+/* an idle lane is a row of still dots, not a fainter colour */
+.ln.i0::before{animation:none;background-image:repeating-linear-gradient(to bottom,var(--down) 0 3px,transparent 3px 14px)}
+.ln.o0::after{animation:none;background-image:repeating-linear-gradient(to bottom,var(--up) 0 3px,transparent 3px 14px)}
+@keyframes lane-in{from{background-position:0 calc(0px - var(--oy,0px))}to{background-position:0 calc(-14px - var(--oy,0px))}}
+@keyframes lane-out{from{background-position:0 calc(0px - var(--oy,0px))}to{background-position:0 calc(14px - var(--oy,0px))}}
+.hr.first>.ln{top:calc(var(--row) + 18px)}
+.hr.last>.ln{bottom:auto;height:calc(var(--row) + 18px)}
+.hr.node::after{content:"";position:absolute;left:4px;top:calc(var(--row) + 11.5px);width:13px;height:13px;border-radius:50%;background:var(--trim);border:2.5px solid var(--ink);box-sizing:border-box}
+.hr.kid{padding-left:62px}
+.hr.kid::after{content:"";position:absolute;left:41px;top:0;height:calc(var(--row) + 18px);width:14px;border-left:2px solid var(--edge);border-bottom:2px solid var(--edge);border-bottom-left-radius:10px}
+.hr.kid.more .stem{position:absolute;left:41px;top:0;bottom:0;width:2px;background:var(--edge)}
+.hr .vdrop{position:absolute;left:41px;top:calc(var(--row) + 33px);bottom:0;width:2px;background:var(--edge)}
+.hr .wwrap{margin-top:10px}
+/* windows: one for each device. Dark is offline, and the light gets stronger with traffic. */
+.wins{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:10px 6px}
+.win{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:center;text-decoration:none;border-radius:8px;font:inherit}
+/* arch-topped, outlined in ink; an offline window keeps a fainter outline and says "offline" under it */
+.win .pane{width:100%;max-width:74px;align-self:center;height:48px;display:grid;place-items:center;border-radius:24px 24px 5px 5px;border:2.5px solid var(--edge);border-bottom-width:5px;background:var(--sunk);color:var(--ink2);font:700 var(--fm) var(--numf)}
+.win .pane svg{width:20px;height:20px}
+.win.l1 .pane,.win.l2 .pane,.win.l3 .pane{border-color:var(--ink)}
+.win.l1 .pane{background:var(--lamp1);color:var(--on-lamp1)}
+.win.l2 .pane{background:var(--lamp2);color:var(--on-lamp)}
+.win.l3 .pane{background:var(--lamp3);color:var(--on-lamp);box-shadow:0 0 0 3px var(--glow),0 0 18px var(--glow)}
+/* the groove: busy windows bump together on one beat, kept in time across refreshes by --bt */
+.win.l3 .pane{animation:bump 1s cubic-bezier(.3,.6,.3,1) infinite;animation-delay:var(--bt,0s)}
+@keyframes bump{0%,34%,100%{transform:none;box-shadow:0 0 0 3px var(--glow),0 0 18px var(--glow)}12%{transform:translateY(-3px) scale(1.03);box-shadow:0 0 0 3px var(--glow),0 0 26px var(--glow)}}
+.win:hover .pane{border-color:var(--ink);filter:brightness(1.06)}
+.win:focus-visible{outline-offset:3px}.win:focus-visible .pane{animation:none;box-shadow:none}
+.win.new .pane{border-style:dashed;border-color:var(--ink)}
+.win .nw{position:absolute;top:-8px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 calc(11px*var(--ts))/1 var(--sans);background:var(--ink);color:var(--surface);padding:3px 6px;border-radius:var(--r-pill)}
+.win .wn{font-size:var(--fx);line-height:1.2;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.win.l0 .wn{color:var(--ink2)}
+.win .wr{font-size:var(--fx);line-height:1.1;color:var(--ink2);white-space:nowrap}
+.win.stale .pane{border-style:dotted;opacity:.6}
+/* the short live-log line under a window wraps inside the window's own column, so it never runs into the next one. Only the clock time at its end
+   holds together: it moves to the next line in one piece, and would itself wrap before it stuck out. */
+.win .wh{font-size:var(--fx);line-height:1.15;color:var(--ink2);font-style:italic;text-align:center;overflow-wrap:break-word}
+.win .wh .nb{display:inline-block}
+.lg{font-style:normal;font-size:.8em;border:1px solid var(--line);border-radius:var(--r-pill);padding:0 4px;margin-left:3px}
+.dchip.stale{border-style:dotted;color:var(--ink2)}
+.dchip.stale svg{opacity:.6}
+.dchip .hn{color:var(--ink2);font-size:var(--fx);font-style:italic}
+#view.enter .win .pane{animation:lightup .55s var(--ease) both;animation-delay:calc(var(--k,0)*50ms + 120ms)}
+@keyframes lightup{from{background:var(--sunk);color:var(--ink2);box-shadow:none}}
+.strt .live{border:0;margin:0;padding:var(--s1) 0 0 34px}
+.strt .live .lvv{font-family:var(--disp);font-weight:900;font-synthesis:none;letter-spacing:0}
+.strt .live .lvv small{font-weight:600}
+/* around the house: the name in the bar and the buttons pick up the same lettering and outline */
+:root[data-style="house"] .brand h1{font:900 var(--fl)/1.15 var(--disp);font-synthesis:none;letter-spacing:.01em}
+:root[data-style="house"] .btn:not(.quiet){border:1.5px solid var(--ink);border-radius:var(--r-pill);font-weight:600}
+:root[data-style="house"] .btn.pri:focus-visible{outline-offset:5px}
+:root[data-style="house"] .seg a.on{box-shadow:0 0 0 1.5px var(--ink)}
+:root[data-style="house"] .btn.pri{border-color:var(--ink);box-shadow:3px 3px 0 var(--funk)}
+:root[data-style="house"] .btn.pri:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--funk)}
+:root[data-style="house"] .brief h2.say{font-weight:900;font-synthesis:none;letter-spacing:0}
+@media (prefers-contrast:more){.fname{text-shadow:none;transform:none}.hz::before,.spk,.ship,.beam{display:none}.hz{padding-top:0}}
+@media (forced-colors:active){:root{--stars:none!important}.hz::before,.spk,.ship,.beam{display:none}.hz{padding-top:0}.fname{text-shadow:none}
+  .win.l0 .pane{border-style:dotted}.win.l2 .pane{border-style:double;border-width:4px}.win.l3 .pane{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:CanvasText}}
+@media (max-width:480px){.hbody{margin:0 8px}.strt{padding:0 calc(var(--pad) + 11px) var(--s1)}.fname{font-size:calc(21px*var(--ts))}}
+/* On a wide screen the house is cut in half and laid flat: the gateway's side on the left, the router's side on the right, under one long roof.
+   The wire comes up from the internet to the gateway and runs on through the wall to the router (.lx: the same two lanes, drawn sideways). */
+.lx{display:none}
+@keyframes lane-east{to{background-position:14px 0}}
+@keyframes lane-west{to{background-position:-14px 0}}
+@media (min-width:1024px){
+  /* the opening sentence and its notes sit side by side, so the house starts higher up the page */
+  .sky{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--s6)}
+  .sky h2.say{grid-column:1;grid-row:1}
+  .sky .row{grid-column:1;grid-row:2;align-self:start;margin-top:var(--s1)}
+  .sky .notes{grid-column:2;grid-row:1/span 2;padding-top:6px}
+  .hz{max-width:none}
+  .roof{height:76px}
+  .roof .chim{transform-box:fill-box;transform-origin:50% 50%;transform:scaleX(.5)}
+  .hbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .hbody.one{grid-template-columns:minmax(0,1fr)}.hbody.one>.flr.down{border-right:0}.flr[hidden],.floor[hidden]{display:none}
+/* the Ask tab switched off in the settings: its buttons and links go with it */
+[data-noask] [data-ask],[data-noask] a[href="#ask"]{display:none!important}
+  .flr{display:flex;flex-direction:column}
+  .flr.down{order:-1;border-top:0;border-right:3px solid var(--ink)}
+  .flr.down>.hr:last-child{flex:1}
+  .flr.up>.hr{order:1}.flr.up>.hr.head,.flr.up>.hr.node,.flr.up>.hr.cab{order:0}
+  .flr.up .ln,.flr.down>.hr.head>.ln{display:none}
+  .flr.down>.hr.par>.ln{top:calc(var(--row) + 18px)}
+  .flr.up>.hr.node::after{z-index:1}
+  .hr.par>.nd>.tx{flex:0 1 auto}
+  .lx{display:block;position:relative;flex:1 1 24px;min-width:12px;height:11px;margin:0 calc(-2*var(--pad) - 13.5px) 0 var(--s2)}
+  .lx::before,.lx::after{content:"";position:absolute;left:0;right:0;height:4px;background-size:14px 4px}
+  .lx::before{top:0;background-image:repeating-linear-gradient(to right,var(--down) 0 8px,transparent 8px 14px);animation:lane-east var(--si,1.4s) linear infinite;animation-delay:var(--pi,0s)}
+  .lx::after{bottom:0;background-image:repeating-linear-gradient(to right,var(--up) 0 8px,transparent 8px 14px);animation:lane-west var(--so,1.4s) linear infinite;animation-delay:var(--po,0s)}
+  .lx.i0::before{animation:none;background-image:repeating-linear-gradient(to right,var(--down) 0 3px,transparent 3px 14px)}
+  .lx.o0::after{animation:none;background-image:repeating-linear-gradient(to right,var(--up) 0 3px,transparent 3px 14px)}
+  /* the internet row runs the width of the house, so the internet and its live figures share one line */
+  .strt{display:flex;align-items:flex-start;gap:var(--s5)}
+  .strt>.hr{flex:none}
+  .strt>.live{flex:1;min-width:0;padding:var(--row) 0 0}
+}
+:root[data-style="house"] .day{font:900 var(--fm)/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em;text-transform:none;color:var(--ink)}
+
+/* ---- now: Claude usage ------------------------------------------------------- */
+/* the month's API credit: a figure, a meter, one small bar for each day, and who spent it. Accent colour only: blue and orange are traffic. */
+.claude .cuv{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.claude .cuv b{font:600 var(--fn)/1.15 var(--numf);letter-spacing:-.02em}
+.claude .cuv span{color:var(--ink2);font-size:var(--fs)}
+.claude .cum{height:10px;border-radius:var(--r-pill);background:var(--sunk);margin-top:10px;overflow:hidden}
+.claude .cum i{display:block;height:100%;border-radius:var(--r-pill);background:var(--accent)}
+.claude .cus{margin:8px 0 14px;font-size:var(--fs)}
+.claude .cud{display:flex;align-items:flex-end;gap:2px;height:56px}
+.claude .cud i{flex:1;min-width:0;height:var(--h);border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--accent) 55%,var(--sunk))}
+.claude .cud i.today{background:var(--accent)}
+.claude .cud i.tocome{height:2px;background:var(--line);border-radius:1px}
+.claude .cux{display:flex;justify-content:space-between;font-size:var(--fx);color:var(--ink2);margin-top:4px}
+.claude h3{margin-top:14px}
+.claude .li .cub{flex:0 0 30%;height:6px;border-radius:var(--r-pill);background:var(--sunk);overflow:hidden}
+.claude .li .cub i{display:block;height:100%;background:color-mix(in srgb,var(--accent) 55%,var(--sunk))}
+.claude .li .num{min-width:64px;text-align:right}
+/* ---- charts ------------------------------------------------------------------ */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--sunk);flex-wrap:wrap;padding:2px;gap:2px}
+.seg button{border:0;background:none;padding:4px 11px;font-size:var(--fs);color:var(--ink2);min-height:calc(var(--tap) - 6px);border-radius:8px;white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.06)}
+.seg a{padding:4px 11px;font-size:calc(13px*var(--ts));color:var(--ink2);min-height:calc(var(--tap) - 6px);border-radius:8px;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.seg a:hover{color:var(--ink)}
+.seg a.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.06)}
+.netnav{display:flex;width:100%;margin-bottom:10px}.netnav a{flex:1;min-height:max(42px,var(--tap));font-size:calc(14px*var(--ts))}.netnav .i{width:18px;height:18px}
+.netsub{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px var(--gap);color:var(--ink2);font-size:calc(13px*var(--ts))}
+.signin form{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}.signin input{flex:1;min-width:160px;border:1px solid var(--edge);background:var(--surface);border-radius:12px;padding:10px 13px;font-size:16px;min-height:44px}
+/* the two pickers over a chart are each one row; on a narrow screen a long one slides sideways and never stacks */
+.charttop .seg{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}.charttop .seg::-webkit-scrollbar{display:none}.charttop .seg button{flex:none}
+.charttop{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;justify-content:space-between}
+.legend{display:flex;gap:6px var(--s4);flex-wrap:wrap;align-items:center;font-size:var(--fs);margin:10px 0 4px}
+.legend>span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.legend i.in{height:10px;border-radius:1px;border-top:3px solid var(--down);background:rgba(37,125,224,.16);background:color-mix(in srgb,var(--down) 16%,transparent)}
+.legend .tbl{margin-left:auto}
+.chart{position:relative;height:210px;touch-action:pan-y;margin-top:4px;border-radius:8px}
+.chart svg{display:block;width:100%;height:100%}
+.chart text{font:11px var(--sans);fill:var(--ink2)}
+.chart text.msg{font-size:var(--fs)}
+.chart.tblv{height:auto;max-height:260px;overflow:auto}
+.tip{position:absolute;top:6px;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px;font-size:var(--fs);white-space:nowrap;box-shadow:var(--shadow);z-index:2;display:grid;gap:2px}
+.tip div{display:flex;align-items:center;gap:6px}
+.tip div b{margin-left:auto;padding-left:10px;font-weight:600}
+.tip i{width:10px;height:3px;border-radius:2px;display:inline-block}
+table.nums{width:100%;border-collapse:collapse;font-size:var(--fs)}
+table.nums th{font-weight:600;color:var(--ink2);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+table.nums td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.nums th:first-child,table.nums td:first-child{text-align:left;padding-left:0}
+table.nums tr:last-child td{border-bottom:0}
+.spark{width:72px;height:26px;flex:none;color:var(--ink2)}
+.bar2{display:grid;gap:3px;width:90px;flex:none}
+.bar2 i{height:5px;border-radius:0 3px 3px 0;min-width:2px;display:block}
+
+/* ---- lists -------------------------------------------------------------------- */
+.li{display:flex;align-items:center;gap:var(--s3);padding:var(--row) 0;border:0;border-top:1px solid var(--line);min-width:0;width:100%;background:none;text-align:left;position:relative;min-height:var(--tap)}
+button.li::after,a.li::after{content:"";position:absolute;inset:1px calc(var(--pad)*-.5);border-radius:var(--r-sm);background:var(--ink);opacity:0;pointer-events:none}
+button.li:hover::after,a.li:hover::after{opacity:.04}
+button.li:active::after,a.li:active::after{opacity:.08}
+.list>:first-child{border-top:0}
+.prog{border-top:1px solid var(--line)}.prog>.li{border-top:0}
+.li .ic{width:36px;height:36px;border-radius:var(--r-sm);border:1px solid var(--line);display:grid;place-items:center;flex:none;position:relative}
+.li .ic.offl{opacity:.45}
+.li .tx{flex:1;min-width:0}
+.li .tx b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .tx small{color:var(--ink2);font-size:var(--fs);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.need .li{align-items:flex-start}.need .li .tx small{white-space:normal;overflow:visible;line-height:1.45;margin-top:2px}.need .li .chv{margin-top:10px;flex:none}
+.li .chv{color:var(--ink2);width:16px;height:16px;transition:transform var(--fast)}
+.li[aria-expanded="true"] .chv{transform:rotate(90deg)}
+.sig{display:inline-block;width:13px;height:10px;vertical-align:-1px;margin-right:4px}
+.sig rect{fill:var(--axis)}.sig rect.f{fill:var(--ink2)}
+.toolbar{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:0}
+.fchips{display:flex;gap:6px;flex-wrap:wrap}
+/* Devices: the filter chips stay pinned under the top bar while the list scrolls. On a phone they are one row that slides sideways,
+   so the pinned strip stays thin; the search and the sort scroll away with the list. */
+.devbar{position:sticky;top:calc(var(--toph) + env(safe-area-inset-top));z-index:14;background:var(--page);margin:0 calc(-1*var(--gut));padding:6px var(--gut)}
+:root{--toph:58px}:root[data-style="house"]{--toph:67px}
+@media (max-width:719px){.devbar{display:contents}
+  .devbar .fchips{position:sticky;top:calc(var(--toph) + env(safe-area-inset-top));z-index:14;background:var(--page);margin:0 calc(-1*var(--gut));padding:6px var(--gut);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .devbar .fchips::-webkit-scrollbar{display:none}.devbar .fchip{flex:none}}
+.fchip{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-pill);padding:5px 13px;font-size:var(--fs);min-height:calc(var(--tap) - 4px);color:var(--ink2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.fchip:hover{color:var(--ink);border-color:var(--edge)}
+.fchip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.fchip .c{font:500 var(--fx) var(--numf);opacity:.75}
+.tools{display:flex;gap:var(--s2);flex:1;min-width:min(100%,260px);justify-content:flex-end}
+.search{flex:1;max-width:320px;min-width:0;border:1px solid var(--edge);background:var(--surface);border-radius:var(--r-sm);padding:6px 11px;min-height:calc(var(--tap) - 4px);font-size:max(16px,var(--fm))}
+.search::placeholder{color:var(--ink2)}
+select.sel{border:1px solid var(--edge);background:var(--surface);border-radius:var(--r-sm);padding:6px 10px;min-height:calc(var(--tap) - 4px);font-size:var(--fs);max-width:100%}
+/* number tiles: two across, and four across only where each one keeps room for its caption. The wrapper (.tw) measures the room the tiles
+   really have, which on a wide screen is one column of the page and not the whole window. */
+.tw{container-type:inline-size;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+@container (min-width:760px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile .k{font-size:var(--fs);color:var(--ink2)}
+.tile .v{font:600 var(--fn)/1.15 var(--numf);font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:3px;white-space:nowrap}
+.tile .v small{font:500 var(--fx) var(--sans);color:var(--ink2);margin-left:4px;letter-spacing:0}
+.tile .s{font-size:var(--fs);color:var(--ink2);margin-top:2px}
+
+/* ---- activity ------------------------------------------------------------------ */
+.day{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2);font-weight:650;padding:var(--s4) 0 var(--s1)}
+.day:first-child{padding-top:0}
+.ev{display:grid;grid-template-columns:calc(64px*var(--ts)) 14px minmax(0,1fr);column-gap:10px;padding:var(--row) 0}
+.ev time{font-size:var(--fx);color:var(--ink2);padding-top:2px;text-align:right;line-height:1.35}
+.ev .rail{position:relative}
+.ev .rail::before{content:"";position:absolute;left:6px;top:calc(-1*var(--row));bottom:calc(-1*var(--row));width:2px;background:var(--line)}
+.ev .rail i{position:absolute;left:1px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--axis)}
+.ev.sv-notice .rail i{border-color:var(--ink2)}
+.ev.sv-warn .rail i{border-color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,var(--ink));background:var(--warn)}
+.ev.sv-alert .rail i{border-color:var(--crit);background:var(--crit)}
+.ev b{font-weight:600;text-wrap:pretty}
+.ev p{color:var(--ink2);font-size:calc(13.5px*var(--ts));margin-top:2px;max-width:70ch}
+.ev .meta{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;margin-top:5px;font-size:var(--fx);color:var(--ink2)}
+.ev .meta .linkish{padding:6px 0;margin:-6px 0}
+.cnt{font-family:var(--numf);font-size:var(--fx);border:1px solid var(--line);border-radius:6px;padding:0 5px}
+.prog .remotes{margin:2px 0 12px 48px;display:grid;gap:6px;font-size:var(--fs)}
+.prog .remotes div{display:flex;justify-content:space-between;gap:10px;color:var(--ink2)}
+.prog .remotes b{color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop{border:1px dashed var(--axis);border-radius:12px;padding:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.drop:focus-within{border-color:var(--accent)}
+
+/* ---- ask ------------------------------------------------------------------------- */
+.chat{display:flex;flex-direction:column;gap:10px;min-height:160px}
+.msg{max-width:min(640px,92%);padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:5px}
+.msg.it{align-self:flex-start;background:var(--sunk);border:1px solid var(--line);border-bottom-left-radius:5px}
+.msg .refs{display:flex;gap:6px;flex-wrap:wrap;margin-top:var(--s2)}
+.msg.wait{display:inline-flex;gap:5px;align-items:center;padding:14px}
+.msg.wait i{width:6px;height:6px;border-radius:50%;background:var(--ink2);animation:dots 1.1s infinite both}
+.msg.wait i:nth-child(2){animation-delay:.15s}.msg.wait i:nth-child(3){animation-delay:.3s}
+@keyframes dots{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.composer{display:flex;gap:var(--s2);margin-top:var(--s3)}
+.composer input{flex:1;min-width:0;border:1px solid var(--edge);background:var(--surface);border-radius:12px;padding:10px 13px;font-size:max(16px,var(--fm));min-height:44px}
+.composer .btn{min-height:44px;padding:8px 16px}
+.suggest{display:flex;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);scroll-snap-type:x proximity}
+.suggest::-webkit-scrollbar{display:none}
+.suggest .fchip{flex:none;scroll-snap-align:start}
+
+/* ---- settings rows ----------------------------------------------------------------- */
+.set{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--row) 0;border-top:1px solid var(--line);flex-wrap:wrap;min-height:calc(var(--tap) + var(--row))}
+.set:first-of-type{border-top:0}
+.set label,.set .lab{font-weight:500}
+.set small{display:block;color:var(--ink2);font-weight:400;font-size:var(--fs)}
+.sw{display:flex;gap:var(--s2);flex-wrap:wrap}
+.sw button{width:max(32px,calc(var(--tap) - 6px));height:max(32px,calc(var(--tap) - 6px));border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);padding:0;display:grid;place-items:center;color:var(--on-accent)}
+.sw button svg{width:16px;height:16px;stroke-width:2.6;opacity:0}
+.sw button.on{box-shadow:0 0 0 2px var(--ink)}
+.sw button.on svg{opacity:1}
+.set input[type=text]{border:1px solid var(--edge);background:var(--surface);border-radius:var(--r-sm);padding:7px 10px;width:170px;max-width:100%;font-size:max(16px,var(--fm));min-height:var(--tap)}
+.toggle{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:14px;background:var(--edge);position:relative;border:0;transition:background var(--fast);flex:none;cursor:pointer;margin:0}
+.toggle::before{content:"";position:absolute;inset:-8px}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--knob,#fff);transition:transform var(--fast) var(--ease);box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.toggle:checked{background:var(--good)}.toggle:checked::after{transform:translateX(18px)}.toggle:disabled{opacity:.45;cursor:default}
+.numin{width:78px;border:1px solid var(--edge);background:var(--surface);color:inherit;border-radius:8px;padding:4px 6px;font:inherit;font-size:max(16px,var(--fm));margin:2px 2px;min-height:34px}
+/* a row that is words and one switch or one box to type in: that stays at the right on every width, and the words wrap beside it */
+.set.tg{flex-wrap:nowrap}.set.tg>label{flex:1;min-width:0}.set.tg>input{flex:none}
+.set.rule{flex-wrap:nowrap;align-items:flex-start}
+.set.rule .lab{flex:1;min-width:0}
+.set.rule small{line-height:1.9;white-space:normal}
+.set.rule .toggle{margin-top:2px}
+.sees .li{align-items:flex-start}
+.sees .li .tx b,.sees .li .tx small{white-space:normal;overflow:visible}
+.sees .li .tx small{margin-top:2px;line-height:1.45}
+.sees .li .tag{display:inline-flex;margin-top:7px;white-space:normal}
+.sdot{width:11px;height:11px;border-radius:50%;flex:none;margin-top:5px;border:2px solid var(--ink2);box-sizing:border-box}
+.sdot.on{background:var(--ink2)}
+.sdot.need{background:linear-gradient(90deg,var(--ink2) 50%,transparent 50%)}
+.sdot.no{border-style:dotted}
+.keyrow{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:var(--fs);color:var(--ink2);margin-top:10px}
+.keyrow span{display:inline-flex;align-items:center;gap:6px}.keyrow .sdot{margin-top:0}
+
+/* ---- device sheet ------------------------------------------------------------------- */
+dialog{border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);padding:0;width:min(580px,calc(100vw - 24px));max-height:min(88vh,780px);max-height:min(88dvh,780px);box-shadow:var(--shadow);overscroll-behavior:contain}
+dialog[open]{animation:sheet-pop var(--slow) var(--ease)}
+dialog::backdrop{background:rgba(0,0,0,.45);animation:fade var(--slow) ease}
+@keyframes sheet-pop{from{opacity:0;transform:translateY(10px) scale(.985)}}
+@keyframes sheet-up{from{transform:translateY(100%)}}
+@keyframes fade{from{opacity:0}}
+.sheet{padding:0 18px}
+.sheet .hd{display:flex;align-items:center;gap:var(--s3);position:sticky;top:0;z-index:3;background:var(--surface);padding:16px 0 12px;margin-bottom:2px}
+.sheet .hd .ic{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.sheet .hd input{flex:1;min-width:0;font-weight:650;font-size:max(16px,calc(18px*var(--ts)));border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px;background:var(--sunk);min-height:44px}
+.sheet .hd input:hover{border-color:var(--edge)}
+.sheet .hd input:focus{background:var(--surface);border-color:var(--edge)}
+.sheet .hd .iconbtn{width:44px;height:44px;border-radius:50%;flex:none}
+.sheet .now{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin-top:14px}
+.sheet .ft{position:sticky;bottom:0;z-index:3;background:var(--surface);display:flex;gap:var(--s2);flex-wrap:wrap;padding:12px 0 calc(16px + env(safe-area-inset-bottom));margin-top:var(--s4);border-top:1px solid var(--line)}
+.sheet .ft .btn{flex:1}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:12px 0}
+.facts div{min-width:0;overflow-wrap:anywhere}
+.facts div small{display:block;color:var(--ink2);font-size:var(--fx)}
+.sheet h3{font-size:var(--fs);color:var(--ink2);font-weight:600;margin:18px 0 6px}
+.kinds{display:flex;gap:6px;flex-wrap:wrap}
+.kinds button{width:max(40px,var(--tap));height:max(40px,var(--tap));border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);display:grid;place-items:center;color:var(--ink2)}
+.kinds button:hover{color:var(--ink);border-color:var(--edge)}
+.kinds button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.sheet .chart{height:170px}
+.sheet .charttop{margin-top:var(--s4)}.sheet .charttop h3{margin:0}
+.dayrow{display:grid;grid-template-columns:44px minmax(60px,1fr) auto;gap:10px;align-items:center;padding:5px 0;font-size:var(--fs)}
+.dayrow .bar2{width:auto}
+.dayrow .v{text-align:right;white-space:nowrap}
+.minirow{font-size:var(--fs);padding:4px 0}
+@media (max-width:719px){
+  dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;border-width:1px 0 0;max-height:92vh;max-height:92dvh}
+  dialog[open]{animation:sheet-up var(--slow) var(--ease)}
+  .sheet .hd{padding-top:22px}
+  .sheet .hd::before{content:"";position:absolute;top:8px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:var(--axis)}
+}
+
+/* ---- the funk, carried through the other pages -------------------------------------------
+   House style only: every rule starts from :root[data-style="house"], so Plain and Dusk never see it.
+   Three ideas: panels are outlined like a poster, every device in a list is a small window lit the
+   same way as on the house, and Devices and Activity open with a lettered heading and a stripe. */
+:root[data-style="house"] .marq{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--s3);margin:var(--s1) 2px 0;min-width:0}
+:root[data-style="house"] .marq b{font:900 calc(24px*var(--ts))/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em;white-space:nowrap;
+  text-shadow:2px 2px 0 var(--sh1),4px 4px 0 var(--sh2);transform:rotate(-2deg);transform-origin:0 100%;padding:0 6px 4px 0}
+/* the stripe: the three bands of the arch, laid flat */
+:root[data-style="house"] .marq::after{content:"";order:1;flex:1 1 40px;min-width:24px;height:13px;box-sizing:border-box;border:2px solid var(--ink);border-radius:var(--r-pill);
+  background:linear-gradient(to bottom,var(--arc1) 0 33%,var(--arc2) 33% 67%,var(--arc3) 67% 100%)}
+:root[data-style="house"] .marq small{order:2;font:600 var(--fs)/1.2 var(--sans);color:var(--ink2);white-space:nowrap}
+/* panels and their titles */
+:root[data-style="house"] .card{border-width:2px;border-color:var(--ink)}
+:root[data-style="house"] .card>h2:not(.say){font:900 var(--fm)/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em;color:var(--ink)}
+:root[data-style="house"] .card>h2 .linkish{font-family:var(--sans);font-size:var(--fs);letter-spacing:0}
+:root[data-style="house"] .crumb b{font:900 var(--fl)/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em}
+:root[data-style="house"] .tile{box-shadow:3px 3px 0 var(--funk)}
+:root[data-style="house"] .tile .v{font-weight:700}
+/* rows: a round badge for a part of the network, an arched window for a device. The window is dark when the device is
+   offline and lit in three steps by how much it is moving, the same steps as the windows on the house. */
+:root[data-style="house"] .li .ic{border:2px solid var(--ink);border-radius:50%;background:var(--node);color:var(--on-node)}
+:root[data-style="house"] .li .ic.dw{border-radius:16px 16px 4px 4px;border-bottom-width:4px;border-color:var(--edge);background:var(--sunk);color:var(--ink2)}
+:root[data-style="house"] .li .ic.dw.offl{opacity:1}
+:root[data-style="house"] .li .ic.dw.l0 svg{opacity:.55}
+:root[data-style="house"] .li .ic.dw.l1,:root[data-style="house"] .li .ic.dw.l2,:root[data-style="house"] .li .ic.dw.l3{border-color:var(--ink)}
+:root[data-style="house"] .li .ic.dw.l1{background:var(--lamp1);color:var(--on-lamp1)}
+:root[data-style="house"] .li .ic.dw.l2{background:var(--lamp2);color:var(--on-lamp)}
+:root[data-style="house"] .li .ic.dw.l3{background:var(--lamp3);color:var(--on-lamp);box-shadow:0 0 0 2px var(--glow)}
+:root[data-style="house"] .empty .ic{border:2px solid var(--ink);background:var(--node);color:var(--on-node)}
+:root[data-style="house"] .alert .sv{border:2px solid var(--ink);border-radius:50%}
+/* filters, search and the Network switcher take the same ink outline as the buttons */
+:root[data-style="house"] .fchip{border:1.5px solid var(--ink);color:var(--ink)}
+:root[data-style="house"] .fchip:hover{background:var(--sunk)}
+:root[data-style="house"] .fchip.on{color:var(--on-accent);box-shadow:2px 2px 0 var(--funk)}
+:root[data-style="house"] .fchip.on:hover{background:var(--accent)}
+:root[data-style="house"] .search,:root[data-style="house"] select.sel{border:1.5px solid var(--ink);border-radius:var(--r-pill);padding-left:14px}
+:root[data-style="house"] .netnav{border:2px solid var(--ink);border-radius:var(--r-pill);background:var(--surface);padding:3px}
+:root[data-style="house"] .netnav a{border-radius:var(--r-pill);padding:4px 6px;gap:5px;font-family:var(--disp);font-weight:900;font-synthesis:none;color:var(--ink)}
+:root[data-style="house"] .netnav a:not(.on):hover{background:var(--sunk)}
+:root[data-style="house"] .netnav a.on{background:var(--accent);color:var(--on-accent)}
+:root[data-style="house"] .netnav a:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+/* activity: a heavier line down the side, and each mark outlined in ink and filled by how serious it is */
+:root[data-style="house"] .ev .rail::before{left:5px;width:4px;background:var(--edge)}
+:root[data-style="house"] .ev .rail i{left:0;top:4px;width:14px;height:14px;border:2px solid var(--ink);background:var(--surface)}
+:root[data-style="house"] .ev.sv-notice .rail i{background:var(--node)}
+:root[data-style="house"] .ev.sv-warn .rail i{background:var(--warn)}
+:root[data-style="house"] .ev.sv-alert .rail i{background:var(--crit)}
+@media (max-width:420px){:root[data-style="house"] .netnav .i{display:none}}
+@media (prefers-contrast:more){.marq b{text-shadow:none!important;transform:none!important}.marq::after{display:none!important}:root[data-style="house"] .tile,:root[data-style="house"] .fchip.on{box-shadow:none}}
+@media (forced-colors:active){.marq b{text-shadow:none!important}.marq::after{display:none!important}:root[data-style="house"] .netnav a.on,:root[data-style="house"] .fchip.on{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+
+/* louder: a stripe under the header, ink on the section bar, the section you are on filled in */
+:root[data-style="house"] .top{padding-bottom:19px;margin-bottom:var(--s2)}
+:root[data-style="house"] .top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:9px;pointer-events:none;background:linear-gradient(to bottom,var(--ink) 0 3px,var(--funk) 3px 6px,var(--trim) 6px 9px)}
+:root[data-style="house"] .tabs{border-top:3px solid var(--ink)}
+:root[data-style="house"] .tabs a.on{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 2px var(--ink)}
+:root[data-style="house"] .tabs a:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+:root[data-style="house"] .tabs a.on:focus-visible{outline-color:var(--on-accent);outline-offset:-4px}
+:root[data-style="house"] .tabs a.on .badge{box-shadow:0 0 0 2px var(--ink)}
+:root[data-style="house"]{scroll-padding-top:73px}
+@media (min-width:1401px){:root[data-style="house"] .top::after{left:var(--gut);right:var(--gut);border-radius:var(--r-pill)}}
+@media (prefers-contrast:more){:root[data-style="house"] .top{padding-bottom:13px}:root[data-style="house"] .top::after{height:3px;background:var(--ink);border-radius:0}}
+@media (min-width:1024px){:root[data-style="house"] .tabs{border-top:0}}
+@media (forced-colors:active){:root[data-style="house"] .top{padding-bottom:10px}:root[data-style="house"] .top::after{display:none}:root[data-style="house"] .tabs a.on{forced-color-adjust:none;background:Highlight;color:HighlightText;box-shadow:none;outline-color:HighlightText}:root[data-style="house"]{scroll-padding-top:64px}}
+/* ---- wider screens -------------------------------------------------------------------- */
+/* No sidebar. On a phone or tablet the places are a bar along the bottom; on a wide screen they are plain words in the header, in the middle. */
+@media (max-width:520px){.li .spark{display:none}} /* every phone, the widest included: the little chart took the room the device's line needs */
+@media (max-width:420px){.bar2{width:56px}}
+/* On a phone a name or the line under it wraps onto a second line; it is never cut off with dots. */
+@media (max-width:480px){.nd .tx b,.nd .tx small,.li .tx b,.li .tx small{white-space:normal;overflow:visible;overflow-wrap:anywhere}.li .tx small,.nd .tx small{line-height:1.35}
+  .then .suggest{flex-wrap:wrap;overflow:visible}
+  .li .bar2{display:none}.inet .spark{display:none}
+  .li .rate,.nd .rate{min-width:calc(98px*var(--ts))}} /* the numbers beside a bar say the same, and the words need the room. The numbers keep one width, so the words beside them never wrap differently from one refresh to the next. */
+/* On a phone every row of filter chips is one line that slides sideways, as on Devices, so the list under it starts higher. */
+@media (max-width:719px){.fchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0;margin:0 calc(-1*var(--gut));padding:0 var(--gut)}.fchips::-webkit-scrollbar{display:none}.fchip{flex:none}
+  .toolbar{flex-wrap:nowrap}.toolbar>.fchips{flex:1}.toolbar>.fchips:not(:last-child){margin-right:0;padding-right:6px}.toolbar>.btn{flex:none}}
+/* The narrowest phones: the indented rows of the map give their icon's room to the words, so no word is split in two,. */
+@media (max-width:360px){.rw.kid{padding-left:44px}.rw.kid::after,.rw.kid.more .stem{left:23px}.rw.kid .nd .ic,.hr.kid>.nd .ic{display:none}.hr.kid{padding-left:52px}.hr.kid::after,.hr.kid.more .stem,.hr .vdrop{left:31px}}
+@media (min-width:720px){
+  :root{--gut:24px}
+  .suggest{flex-wrap:wrap;overflow:visible}
+  .chart{height:240px}
+}
+@media (min-width:960px){
+  .cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+  .cols>.grid{display:grid}
+}
+@media (min-width:1024px){
+  .app{padding-bottom:40px}
+  .brand{max-width:calc(50% - 240px)}
+  .tabs{top:calc(10px + env(safe-area-inset-top));bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;justify-content:center;gap:4px;padding:0;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .tabs a{flex:none;flex-direction:row;gap:8px;min-height:var(--tap);padding:0 14px;border-radius:var(--r-pill);font-size:calc(14px*var(--ts))}
+  .tabs a svg.i{display:none}
+  .badge{position:static;margin-left:0;box-shadow:none}
+}
+
+/* ---- motion ----------------------------------------------------------------------------- */
+#view.enter>*{animation:rise var(--slow) var(--ease) both}
+#view.enter>*:nth-child(2){animation-delay:.04s}#view.enter>*:nth-child(3){animation-delay:.08s}#view.enter>*:nth-child(n+4){animation-delay:.12s}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}.rw.flow::before,.ln::before,.ln::after,.lx::before,.lx::after,.sk,#view.enter .win .pane,.win.l3 .pane,.ship,.ship .sl,.beam,.beam .bx{animation:none!important}}
+:root[data-motion="off"] *,:root[data-motion="off"] *::before,:root[data-motion="off"] *::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+:root[data-motion="off"] .rw.flow::before,:root[data-motion="off"] .ln::before,:root[data-motion="off"] .ln::after,:root[data-motion="off"] .lx::before,:root[data-motion="off"] .lx::after,:root[data-motion="off"] .sk,:root[data-motion="off"] #view.enter .win .pane,:root[data-motion="off"] .win.l3 .pane,:root[data-motion="off"] .ship,:root[data-motion="off"] .ship .sl,:root[data-motion="off"] .beam,:root[data-motion="off"] .beam .bx{animation:none!important}
+
+.lostline{margin:2px 0 10px}.lostline p{margin:0 0 8px}

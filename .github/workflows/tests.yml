@@ -1,0 +1,100 @@
+# Runs the monitor's own checks on GitHub for every pull request and for main: on Linux, and the tests again on Windows,
+# and on demand from the Actions tab ("Run workflow").
+#
+# Everything here uses the made-up sample data that lives in this repo.
+# It needs no secrets, reaches no router or gateway, and publishes nothing.
+name: Tests
+
+on:
+  # Only main: a push to a branch with an open pull request is already checked by pull_request below,
+  # and running both used the account's Actions minutes twice for the same commit.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only: a run can read the code and nothing else.
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is the oldest version package.json allows; 24 is the one the monitor runs on.
+        node: ['22', '24']
+    steps:
+      - name: Get the code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node ${{ matrix.node }}
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+
+      - name: Run the tests
+        run: npm test
+
+      - name: Check the sample page matches a fresh build
+        run: |
+          node scripts/build-preview.js "$RUNNER_TEMP/preview.html"
+          cmp dist/preview.html "$RUNNER_TEMP/preview.html" || {
+            echo "::error::dist/preview.html is out of date. Run: node scripts/build-preview.js"
+            exit 1
+          }
+
+      - name: Start the page on sample data and load it
+        run: |
+          node bin/netmon.js demo > "$RUNNER_TEMP/demo.log" 2>&1 &
+          pid=$!
+          up=""
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8787/api/health > /dev/null 2>&1; then up=1; break; fi
+            sleep 1
+          done
+          if [ -z "$up" ]; then
+            echo "::error::The page did not start within 20 seconds."
+            cat "$RUNNER_TEMP/demo.log"
+            kill "$pid" 2> /dev/null || true
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:8787/api/health
+          echo
+          curl -fsS http://127.0.0.1:8787/ | grep -q '<title>'
+          curl -fsS http://127.0.0.1:8787/api/snapshot > "$RUNNER_TEMP/snapshot.json"
+          node -e "const s = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')); if (!s || typeof s !== 'object') process.exit(1); console.log('Snapshot keys:', Object.keys(s).join(', '));" "$RUNNER_TEMP/snapshot.json"
+          kill "$pid"
+
+  # Windows is what the monitor runs on. This job catches what only shows there:
+  # Windows line ends in files a test reads as text, Windows paths, Windows-only code.
+  # It runs the tests and nothing else; the sample-page steps stay in the job above.
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Run the tests
+        run: npm test

@@ -1,0 +1,19 @@
+/* ---- dusk: calm evening colours ------------------------------------------------------------
+   Dusk style only: every rule starts from :root[data-style="dusk"], so the other two never see it.
+   Three ideas: panels rest on a soft shadow (a faint lavender glow at night) instead of an outline,
+   everything you press is rounded like a pebble, and headings stay quiet: one sans face, no capitals, no stripes. */
+:root[data-style="dusk"] .card{border-color:transparent;box-shadow:var(--lift)}
+:root[data-style="dusk"] .brand h1{font-weight:600;letter-spacing:-.005em}
+:root[data-style="dusk"] .brief h2.say{font-weight:600;letter-spacing:-.018em;line-height:1.28}
+:root[data-style="dusk"] .card>h2:not(.say){font-weight:600;color:var(--ink2)}
+:root[data-style="dusk"] .tile .v,:root[data-style="dusk"] .live .lvv{font-weight:500}
+:root[data-style="dusk"] .btn,:root[data-style="dusk"] .seg,:root[data-style="dusk"] .seg button,:root[data-style="dusk"] .seg a,
+:root[data-style="dusk"] .iconbtn,:root[data-style="dusk"] .tabs a{border-radius:var(--r-pill)}
+:root[data-style="dusk"] .btn:not(.pri):not(.quiet){border-color:var(--line);background:var(--surface)}
+:root[data-style="dusk"] .btn:not(.pri):not(.quiet):hover{background:var(--sunk)}
+:root[data-style="dusk"] .seg{border-color:transparent}
+:root[data-style="dusk"] .tabs{border-top-color:transparent;box-shadow:0 -1px 0 var(--line)}
+:root[data-style="dusk"] .note{border-style:solid;border-color:var(--line);background:var(--sunk)}
+@media (min-width:1024px){:root[data-style="dusk"] .tabs{box-shadow:none}}
+@media (prefers-contrast:more){:root[data-style="dusk"] .card{border-color:var(--edge);box-shadow:none}}
+@media (forced-colors:active){:root[data-style="dusk"] .card{border-color:CanvasText}}

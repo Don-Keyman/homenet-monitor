@@ -164,6 +164,11 @@ export function looksLikeIp(s) {
   return Boolean(v4(t)) || (/^[0-9a-f:]{2,39}$/i.test(t) && t.includes(':') && !/:::/.test(t));
 }
 
+// Characters that do not show: control and formatting characters, private-use and unassigned ones, lone halves of a pair (all of
+// \p{C}, which takes in the Unicode "tag" letters that can spell out words nobody sees), the blank letters, the variation
+// selectors, and the line and paragraph separators. Text from a device could use them to carry a hidden message to a person or to an AI helper.
+export const HIDDEN = /[\p{C}\u115f\u1160\u3164\uffa0\u2028\u2029\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+
 /**
  * Text that came from a device on the network (a name it gave itself, a line it logged).
  * Cut short, with control and invisible characters and line breaks taken out, so it cannot carry
@@ -171,7 +176,8 @@ export function looksLikeIp(s) {
  */
 export function cleanText(s, max = 64) {
   if (s == null) return null;
-  const t = String(s).slice(0, max * 8).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+  // The last cut can land in the middle of a two-part character; the half left behind is taken off.
+  const t = String(s).slice(0, max * 8).replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '').trim();
   return t || null;
 }
 
@@ -200,7 +206,7 @@ export const startName = (name) => String(name).replace(/^the /, 'The ');
 export function houseNames(given) {
   const out = {};
   for (const k of Object.keys(HOUSE_NAMES)) {
-    const v = given && typeof given[k] === 'string' ? given[k].replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim() : '';
+    const v = given && typeof given[k] === 'string' ? given[k].replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim() : '';
     out[k] = v || HOUSE_NAMES[k];
   }
   return out;

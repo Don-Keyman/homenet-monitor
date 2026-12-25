@@ -2,7 +2,7 @@
 // so it fails closed everywhere: what it does not know is replaced or dropped, never kept. Nothing it writes holds a real address,
 // a real hardware address or a name. Made-up stand-ins are used instead: 192.0.2.x, 198.51.100.x and 203.0.113.x, 2001:db8::n,
 // 02:00:00:00:00:nn, and device-N, vendor-N, network-N and value-N.
-import { normMac, looksLikeIp } from './util.js';
+import { normMac, looksLikeIp, HIDDEN } from './util.js';
 import { APPGET_KEYS } from './sources/router-http.js';
 import { parseLine, LOG_LIMITS } from './sources/router-log.js';
 import { WORDS } from './scrub-words.js';
@@ -16,7 +16,7 @@ const V6_CANDIDATE = /[0-9a-f]*:[0-9a-f:.]*/gi;
 const DOC_V4 = [[192, 0, 2], [198, 51, 100], [203, 0, 113]];
 const MADE_UP_MAC = '0200000000'; // the first five bytes of every stand-in hardware address
 const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ue000-\uf8ff]/g;
+const CONTROL = HIDDEN; // the same unseen characters the text cleaner takes out (src/util.js)
 
 // ---- stand-ins ----
 

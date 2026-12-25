@@ -1070,7 +1070,7 @@ export class Monitor {
   }
 
   rename(id, name) {
-    const clean = String(name || '').trim().slice(0, 40);
+    const clean = cleanText(name, 40) || ''; // a typed name is cleaned like a name a device gave itself, so it cannot carry hidden or control characters to a terminal or an AI helper
     if (clean) this.names.set(id, clean); else this.names.delete(id);
     this.store.setName(id, clean || null);
   }

@@ -222,6 +222,10 @@ Not yet checked anywhere: the start-up shortcut after a real sign-in, the encryp
 
 `CONTRIBUTING.md` says how to add a reader for another gateway or router, and the rules a reader must keep.
 
+## Security
+
+`SECURITY.md` says what the monitor listens on, what it does and does not protect, and how to report a problem privately.
+
 ## License
 
 MIT. See `LICENSE`.

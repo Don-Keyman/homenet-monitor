@@ -13,7 +13,7 @@ import { answer } from '../src/analyst.js';
 import { askClaude, systemFor } from '../src/ask-claude.js';
 
 const SAMPLE = fileURLToPath(new URL('../dist/preview.html', import.meta.url));
-const SCREENS = ['#now', '#devices', '#network/gateway', '#network/router', '#network/pc', '#activity', '#alerts', '#ask', '#look', '#sees'];
+const SCREENS = ['#now', '#devices', '#network/gateway', '#network/router', '#network/pc', '#activity', '#alerts', '#ask', '#look', '#sees', '#new'];
 const draw = async (hash, prefs) => (await loadPage(SAMPLE, { hash, prefs })).html();
 // what the page itself writes; the sample house's own device and its made-up events keep the names in the sample data
 const OTHER = { pc: 'Den PC', gateway: 'Fiber box', router: 'Mesh hub' };

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" data-style="house">
+<html lang="en" data-style="plain">
 <head>
 <meta charset="utf-8">
 <title>Home network monitor</title>
 <meta name="claude:search" content="A home network monitor dashboard running on sample data. It shows in plain words what the network is doing: traffic through the gateway, the router, the PC, every device, recent events and a built-in helper that answers questions.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" id="themecolor" content="#f9cf58">
+<meta name="theme-color" id="themecolor" content="#ffffff">
 <meta name="application-name" content="Home network">
 <meta name="apple-mobile-web-app-title" content="Home network">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -80,18 +80,21 @@ function sev(s){var v=SEV[s]||SEV.info;return v.label?'<span class="sev">'+v.svg
 
 // ---- preferences ---------------------------------------------------------
 var ACCENTS={ink:['#000000','#ffffff'],violet:['#5b3fd1','#a995ff'],teal:['#096d62','#4fd0c0'],rose:['#b42d62','#ff8ab5'],moss:['#4a6e1f','#a6d36a']};
-var DEF={partsSeen:'no',sampleHouse:'two',style:'house',theme:'auto',accent:'ink',density:'cozy',text:'normal',motion:'auto',units:'bits',floors:{up:'On the router',down:'On the gateway'},cards:{brief:true,alerts:true,house:true,chart:true,talkers:true,totals:true,sources:true,claude:true,line:true,then:true,drops:true}};
-var CARD_NAMES={brief:'Plain-words summary',alerts:'Things to look at',house:'House map',chart:'Traffic chart',talkers:'Busiest devices',totals:'Today\'s totals',sources:'Where the data comes from',claude:'Claude usage',line:'Internet report card',then:'What was wrong then?',drops:'Dropping off Wi-Fi'};
+var DEF={partsSeen:'no',sampleHouse:'two',style:'plain',theme:'auto',accent:'ink',density:'cozy',text:'normal',motion:'auto',units:'bits',floors:{up:'On the router',down:'On the gateway'},cards:{brief:true,alerts:true,house:true,chart:true,talkers:true,totals:true,sources:true,claude:true,line:true,then:true,drops:true,stream:true}};
+var CARD_NAMES={brief:'Plain-words summary',alerts:'Things to look at',house:'House map',chart:'Traffic chart',talkers:'Busiest devices',totals:'Today\'s totals',sources:'Where the data comes from',claude:'Claude usage',line:'Internet report card',then:'What was wrong then?',drops:'Dropping off Wi-Fi',stream:'Stream report card'};
 function load(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+// The styles. "Acid house" is the lit house with design/acid.css on top: the page still says data-style="house", plus data-trip.
+var STYLES=[['house','Lit house'],['acid','Acid house'],['plain','Plain'],['dusk','Dusk']];
+function isStyle(k){return STYLES.some(function(x){return x[0]===k})}
+// A browser that has saved no look opens in the plain one, unless the monitor names another (its "look" setting, which reaches the
+// page as data-look): an install from before the plain look came first goes on opening in the lit house.
+var FIRST_LOOK=document.documentElement.getAttribute('data-look');if(isStyle(FIRST_LOOK))DEF.style=FIRST_LOOK;
 var prefs=Object.assign({},DEF,load('netmon.prefs',{}));
 prefs.cards=Object.assign({},DEF.cards,prefs.cards||{});prefs.floors=Object.assign({},DEF.floors,prefs.floors||{});
 function isDark(){return prefs.theme==='dark'||(prefs.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches)}
-// The styles. Anything else saved in the browser counts as the lit house.
-// "Acid house" is the lit house with design/acid.css on top: the page still says data-style="house", plus data-trip.
-var STYLES=[['house','Lit house'],['acid','Acid house'],['plain','Plain'],['dusk','Dusk']];
 function isLit(){return prefs.style==='house'||prefs.style==='acid'}
-if(!STYLES.some(function(x){return x[0]===prefs.style}))prefs.style='house';
+if(!isStyle(prefs.style))prefs.style=DEF.style; // anything else saved in the browser counts as the first look
 // The default accent: purple by day and gold by night in the lit house, greyed lavender in dusk.
 function accentOf(k){var a=own(ACCENTS,k)?ACCENTS[k]:ACCENTS.ink;return a!==ACCENTS.ink?a:isLit()?['#6a1fc2','#ffcf3a']:prefs.style==='dusk'?['#6a5796','#b9b0dc']:a}
 function applyPrefs(){
@@ -107,6 +110,28 @@ function applyPrefs(){
 }
 applyPrefs();
 try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function(){applyPrefs();render()})}catch(e){}
+
+// ---- what's new ----------------------------------------------------------
+// One line for each change a person using the page would notice, newest first: the day it was written, what is new (said once, in
+// a few words: the page tells the lines apart by it), and a plain sentence or two. The list goes out with the code, so it holds no
+// house's own names or addresses and no ticket numbers. Keep the newest 30. Nothing is fetched: an update brings its own lines.
+var NEWS=[
+ ['2026-12-25','A calmer first look','A new install opens in the Plain look. An install from before this keeps the look it had. Every look is still on the Look screen.'],
+ ['2026-12-25','Commands written the way you type them','Where the monitor names a command to type, it now gives the whole of it, as it is typed in the monitor\'s folder, starting with node.'],
+ ['2026-12-25','A list of what changed','After an update, a line at the top of Now says what is new. This list is also on the Look screen.'],
+ ['2026-12-25','A stream report card','A card on Activity gives one line for each streaming session: how long, its hiccups, and how it ended. It shows once the streaming host\'s log is set.'],
+ ['2026-12-24','The Acid house look','A fourth look: the lit house turned up loud, with colours that drift and paint that drips. Pick it on the Look screen.'],
+ ['2026-12-24','Devices that keep dropping off Wi-Fi','A card on Activity lists the devices that keep losing Wi-Fi, how often, and when it last happened.'],
+ ['2026-12-24','A trouble list for your internet provider','The internet report card on Activity lists each outage and slow stretch with its date, and a button copies the list.'],
+ ['2026-12-24','A second computer can read the router','When another computer reads the router for this one, the page names it, and warns when it stops sending.'],
+ ['2026-12-24','Switches for the parts of the monitor','A new install is asked once which parts to run, and gets a switch for each on the Look screen. An install from before this keeps its page as it was.'],
+ ['2026-12-24','One state in each card\'s heading','Cards with a lot of text now carry an icon and a few words in their heading, so they can be read at a glance.']
+];
+// Which lines this browser has shown, by what each says is new. A browser that has never opened the page has nothing new to hear
+// about; one that has (it has saved a look, or which Network page it was on), and meets this list for the first time, hears the newest line only.
+var newsSeen=load('netmon.news',null);
+if(!Array.isArray(newsSeen)){newsSeen=NEWS.slice(load('netmon.prefs',null)||load('netmon.net',null)?1:0).map(function(n){return n[1]});save('netmon.news',newsSeen)}
+function newsNew(){return NEWS.filter(function(n){return newsSeen.indexOf(n[1])<0})}
 
 // ---- formatting ----------------------------------------------------------
 function rateParts(bytesPerSec){
@@ -286,8 +311,8 @@ function route(){
   var h=(location.hash||'#now').slice(1),p=h.split('/');
   if(h==='pc'){p=['network','pc'];try{history.replaceState(null,'','#network/pc')}catch(e){}} // the PC used to be a section of its own, under an older name; old links and saved choices land on its page
   if(p[0]==='network'){S.view='network';if(isNetPage(p[1])){S.net=p[1];save('netmon.net',S.net)}}
-  else S.view=(h==='sees'||h==='alerts'||VIEWS.some(function(v){return v[0]===h}))?h:'now';
-  S.hover=null;S.enter=true;render();window.scrollTo(0,0)}
+  else S.view=(h==='sees'||h==='alerts'||h==='new'||VIEWS.some(function(v){return v[0]===h}))?h:'now';
+  S.hover=null;S.enter=true;S.newsNew=null;render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
 
 function openAlerts(){return(S.snap.alerts||[]).filter(function(a){return!a.acked})}
@@ -326,7 +351,7 @@ function briefMore(s,cls){
 function vNow(){
   var s=S.snap,c=prefs.cards,out=[],al=openAlerts();
   var lit=isLit()&&c.house;
-  out.push(partsCard('now'));
+  out.push(partsCard('now')||newsLine());
   if(lit)out.push(scene(c));
   else if(c.brief){var N=mainLink(),ni=rateParts(N.down),no=rateParts(N.up);
     out.push('<section class="card brief hero"><h2 class="say">'+esc(s.brief.headline)+'</h2>'+
@@ -518,6 +543,30 @@ function dropsCard(r){
   return'<section class="card drops"><h2><span>Dropping off Wi-Fi, last '+days+(days===1?' day':' days')+'</span>'+(r.sample?'<span class="tag">Sample</span>':'')+'</h2>'+
    (L.length?'<div class="list">'+rows+'</div>'+(L.length>5?'<div class="rowx"><button class="btn sm" data-tbl="alldrops" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+L.length)+'</button></div>':''):'<p class="muted" style="margin:0">No device kept dropping off.</p>')+
    '<p class="small muted" style="margin:10px 0 0">'+esc('Lost Wi-Fi and was back within five minutes, three times or more. A phone going to sleep is not counted. '+(r.sample?'These numbers are made up.':'From the router\'s live log, which is not checked.'))+'</p></section>'}
+// The stream report card: one line for each game-streaming session, from the streaming host's own log. The monitor sends times and kinds;
+// the words are written here. A hiccup the ping log cannot explain is said to have no known cause, never guessed at.
+var STREAM_WHY={network:'while the ping log lost pings or ran slow',unknown:'with no cause found',unwatched:'with no ping log to check against',wait:'still being checked',send:'when this computer could not send',screen:'when this computer\'s screen capture stumbled'};
+var STREAM_SHORT={unknown:'cause not known, the ping log lost nothing',unwatched:'cause not known, no ping log covers it',wait:'still being checked',send:'this computer could not send',screen:'this computer\'s screen capture stumbled'};
+function streamWhy(h){return h.cause===null?'wait':h.cause==='pc'?h.kind:h.cause}
+function streamSays(x){
+  var H=Array.isArray(x.hiccups)?x.hiccups:[],more=num(x.more),n=H.length+more,by={};H.forEach(function(h){var k=streamWhy(h);by[k]=(by[k]||0)+1});
+  var keys=Object.keys(STREAM_WHY).filter(function(k){return by[k]}),one=keys.length===1&&!more; // one cause for all of them is said once: "3 hiccups, all with no cause found"
+  var parts=keys.map(function(k){return(one?'':by[k]+' ')+STREAM_WHY[k]});if(more)parts.push(more+' more not listed');
+  var s=x.end?[]:['On now.'];
+  var open=x.end&&!x.how; // the log never showed it ending: it is told up to the last line seen
+  if(n)s.push(pl(n,'hiccup')+(!one?': ':n===1?', ':n===2?', both ':', all ')+parts.join(', ')+'.');else if(x.how!=='lost'&&!open)s.push(x.detail?'Smooth: no hiccups.':'No trouble in the log.');else if(x.detail)s.push(open?'No hiccups seen.':'No hiccups.');
+  if(x.how==='lost')s.push('It was cut off: the device watching stopped answering.');else if(x.how==='host')s.push('It was ended on this computer: the game was closed or the streaming host stopped.');else if(open)s.push('The log does not show how it ended, so it may have run longer.');
+  return s.join(' ')}
+function streamTimes(x){
+  var H=Array.isArray(x.hiccups)?x.hiccups:[];if(!H.length)return'';
+  return'<p class="small muted streamtimes">'+H.map(function(h){return esc(clock(h.ts))+(num(h.n)>1?' ('+num(h.n)+' times)':'')+': '+esc(h.cause==='network'?(num(h.lost)>0?'the ping log lost '+pl(num(h.lost),'ping'):'pings ran slow'):STREAM_SHORT[streamWhy(h)]||'')}).join(' · ')+'</p>'}
+function streamCard(r){
+  var L=Array.isArray(r.sessions)?r.sessions:[],all=!!S.tbl.allstream,times=!!S.tbl.streamtimes,cut=!all&&L.length>5,x=L[0];
+  var xn=x?(x.hiccups||[]).length+num(x.more):0,any=(cut?L.slice(0,5):L).some(function(s){return(s.hiccups||[]).length}),thin=L.some(function(s){return!s.detail});
+  var rows=(cut?L.slice(0,5):L).map(function(s){return'<div class="li"><span class="tx"><b>'+esc(lostWhen(s.start))+'</b><small style="white-space:normal">'+esc(streamSays(s))+'</small></span><span class="num">'+esc(spanWords(((s.end||S.snap.ts)-s.start)/1000))+'</span></div>'+(times?streamTimes(s):'')}).join('');
+  return'<section class="card stream"><h2><span>Stream report card</span>'+(x?glance(xn||x.how==='lost'?'notice':'good',!x.end?'On now'+(xn?', '+pl(xn,'hiccup'):''):xn?pl(xn,'hiccup')+' last time':x.how==='lost'?'Last one cut off':x.detail&&x.how?'Last one smooth':''):'')+(r.sample?'<span class="tag">Sample</span>':'')+'</h2>'+
+   (L.length?'<div class="list">'+rows+'</div>'+(L.length>5||any?'<div class="rowx">'+(L.length>5?'<button class="btn sm" data-tbl="allstream" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+L.length)+'</button> ':'')+(any?'<button class="btn sm" data-tbl="streamtimes" aria-expanded="'+times+'">'+(times?'Hide the times':'When each hiccup was')+'</button>':'')+'</div>':''):'<p class="muted" style="margin:0">'+esc(r.note||'No streaming session in the log yet.')+'</p>')+
+   '<p class="small muted" style="margin:10px 0 0">'+esc((r.sample?'':'From the streaming host\'s log on '+nm('pc')+'. ')+'A hiccup is a moment the device watching asked for the picture again, or this computer could not send or capture it. When the picture was asked for again, that moment is held against the ping log.'+(thin&&!r.sample?' The log only notes the picture being asked for again when the streaming host\'s log level is Debug.':'')+(r.sample?' These sessions are made up.':r.note&&L.length?' '+r.note:''))+'</p></section>'}
 // The trouble list: each outage and slow stretch with its date and time, to hand to the internet provider. Three to start with, the rest behind a button.
 var TROUBLE_LIMIT='Each entry is this computer not reaching the internet, or reaching it slowly. It cannot tell whether the cause was the provider\'s line, a box in the house or the far end.';
 function troubleSays(x){return x.kind==='out'?'No internet for '+spanWords(x.seconds):'Slow for '+spanWords(num(x.minutes)*60)+(x.worstMs>0?', slowest ping '+num(x.worstMs).toLocaleString()+' ms':'')}
@@ -617,6 +666,21 @@ function vSees(){
       return'<div class="li"><i class="sdot '+seesGroup(r)+'" aria-hidden="true"></i><span class="tx"><b>'+esc(r.what)+'</b><small>'+esc(r.how)+'</small><span class="tag">'+esc(tag(r))+'</span></span></div>'}).join('')+'</div></section>'}).join('')+
     (areas.length?'':'<section class="card">'+empty('check','Nothing in this group','','<button class="btn sm" data-seesf="all">Show all</button>')+'</section>');
 }
+// What's new. On Now it is one line, there only while this browser has a line it has not shown, and never beside the first-time
+// card. It says "in the monitor" and "changes", so that what is new cannot be read as news about the network. Opening the list is
+// what marks its lines as shown: they keep their "New" tag for that visit and lose it on the next. The list opens far enough down
+// to show every line with a tag, wherever in the list it was added.
+function newsLine(){var f=newsNew();return f.length?'<a class="newsline" href="#new"><b>New in the monitor</b><span>'+esc(f[0][1])+(f.length>1?', and '+pl(f.length-1,'more change'):'')+'</span>'+ico('chev')+'</a>':''}
+function vNew(){
+  if(!S.newsNew){S.newsNew=newsNew().map(function(n){return n[1]});newsSeen=NEWS.map(function(n){return n[1]});save('netmon.news',newsSeen)}
+  var was=S.newsNew,few=5,all=!!S.tbl.oldnews,cur='',out='';
+  NEWS.forEach(function(n,i){if(was.indexOf(n[1])>=0)few=Math.max(few,i+1)});
+  (all?NEWS:NEWS.slice(0,few)).forEach(function(n){
+    if(n[0]!==cur){var p=n[0].split('-');cur=n[0];out+=(out?'</div>':'')+'<h3 class="day">'+esc(new Date(+p[0],p[1]-1,+p[2]).toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'}))+'</h3><div class="list">'}
+    out+='<div class="li"><span class="tx"><b>'+esc(n[1])+(was.indexOf(n[1])>=0?' <span class="tag new">New</span>':'')+'</b><small>'+esc(n[2])+'</small></span></div>'});
+  return crumb('What\'s new')+'<section class="card news"><p class="sub">What changed in the monitor, newest first. The list comes with the program: nothing is looked up on the internet.</p>'+out+'</div>'+
+    (NEWS.length>few?'<div class="rowx"><button class="btn sm" data-tbl="oldnews" aria-expanded="'+all+'">'+(all?'Show fewer':'Show older')+'</button></div>':'')+'</section>';
+}
 function vDevices(){
   var s=S.snap,f=S.dev.f,all=s.devices;
   var fs=[['all','All',all.length],['up',prefs.floors.up,all.filter(function(d){return d.floor==='up'}).length],['down',prefs.floors.down,all.filter(function(d){return d.floor==='down'}).length],['new','New',all.filter(function(d){return d.isNew}).length],['off','Offline',all.filter(function(d){return!d.online&&!d.stale}).length]],un=all.filter(needsName).length;
@@ -685,11 +749,16 @@ function partsCard(place){
   var first=place==='now',P=S.parts;
   if(!P||!P.offered||(first&&(prefs.partsSeen==='yes'||!P.here)))return'';
   var few=3,all=!!S.tbl.allparts,rows=P.parts||[];
-  var sub=!P.here?'These are changed on the computer the monitor runs on.':'Switch off what you do not want.'+(first?' You can change these later on the settings screen.':'')+(P.sample?' On this sample page the first three change the sample, in this browser only.':' Something that reads the network stops at the next start of the monitor, and is switched back on in setup on this computer.');
+  // A part that is off and cannot be switched on from the page is not a choice here. It is drawn with the word Off and what to do,
+  // not with a switch that cannot be pressed, and the welcome card keeps it for "Show all".
+  var fixed=function(r){return!r.locked&&!r.on&&!r.canOn},open=rows.filter(function(r){return!fixed(r)}),held=rows.length-open.length;
+  var sub=!P.here?'These are changed on the computer the monitor runs on.':(first?'These parts are running. Switch off any you do not want. You can change this later on the settings screen.':'Switch off what you do not want.')+(P.sample?' On this sample page the first three change the sample, in this browser only.':' A part that reads the network stops at the next start of the monitor, and is switched back on in setup on this computer.');
   return'<section class="card"><h2>'+(first?'Welcome. Choose what this monitor does':'Parts of the monitor')+'</h2><p class="sub">'+sub+'</p>'+(P.err?'<p class="sub" role="alert">'+esc(P.err)+'</p>':'')+
-    (all?rows:rows.slice(0,few)).map(function(r){
-      var say=r.locked?'Locked on this sample. The idea: off is one tap, and back on is done in setup on the computer itself.':r.on!==r.running?'Saved. It changes when the monitor is next started.':!r.on&&!r.canOn?'Off. '+(r.how||''):r.note||'';
-      return'<div class="set tg"><label for="pt-'+esc(r.id)+'">'+esc(r.title)+(say?'<small>'+esc(say)+'</small>':'')+'</label><input class="toggle" type="checkbox" id="pt-'+esc(r.id)+'" data-partsw="'+esc(r.id)+'"'+(r.on?' checked':'')+(r.locked||!P.here||P.busy||(!r.on&&!r.canOn)?' disabled':'')+'></div>'}).join('')+
+    (all?rows:(first?open:rows).slice(0,few)).map(function(r){
+      if(fixed(r))return'<div class="set tg"><span class="lab">'+esc(r.title)+(r.how?'<small>'+esc(r.how)+'</small>':'')+'</span><span class="tag">Off</span></div>';
+      var say=r.locked?'Locked on this sample. The idea: off is one tap, and back on is done in setup on the computer itself.':r.on!==r.running?'Saved. It changes when the monitor is next started.':r.note||'';
+      return'<div class="set tg"><label for="pt-'+esc(r.id)+'">'+esc(r.title)+(say?'<small>'+esc(say)+'</small>':'')+'</label><input class="toggle" type="checkbox" id="pt-'+esc(r.id)+'" data-partsw="'+esc(r.id)+'"'+(r.on?' checked':'')+(r.locked||!P.here||P.busy?' disabled':'')+'></div>'}).join('')+
+    (first&&!all&&held?'<p class="sub">'+held+' more '+(held===1?'part is':'parts are')+' off. '+(held===1?'It is':'They are')+' switched on at the computer, not from this page.</p>':'')+
     '<div class="rowx">'+(rows.length>few?'<button class="btn sm" data-tbl="allparts" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+rows.length)+'</button>':'')+(first?' <button class="btn sm" data-pref="partsSeen" data-val="yes">Done</button>':'')+'</div></section>';
 }
 function loadParts(){backend.parts().then(function(r){S.parts=r;render()},function(){S.parts=null})}
@@ -872,7 +941,7 @@ function vActivity(){
   if(I){if(num(I.cutLines))left.push('only the newest lines were read, '+num(I.cutLines)+' older ones were left out');if(num(I.skipped))left.push(plural(num(I.skipped),'over-long line')+' skipped');if(num(I.cutEvents))left.push(num(I.cutEvents)+' of the oldest events dropped')}
   var imp=I?'<p class="small muted" style="margin-top:10px">Read '+num(I.lines)+' lines, understood '+num(I.recognised)+', and folded them into '+I.events.length+' events below.'+(left.length?' The file was large: '+left.join(', ')+'.':'')+(I&&num(I.future)?' '+plural(num(I.future),'line')+' dated later than now '+(num(I.future)===1?'was':'were')+' left out, because the router cannot have written '+(num(I.future)===1?'it':'them')+' yet. If there are many, check the clock and time zone set on the router.':'')+' <button class="linkish" data-clearimp="1">Remove them</button></p>':'';
   var tk=dayKey(S.snap.ts),nl=ev.filter(function(e){return(e.severity==='warn'||e.severity==='alert'||e.severity==='notice')&&dayKey(e.ts)===tk}).length;
-  return marq('Activity',nl?nl+(nl===1?' needs a look today':' need a look today'):'Nothing needs a look today')+(prefs.cards.then?thenCard():'')+(prefs.cards.drops&&S.snap.wifiDrops?dropsCard(S.snap.wifiDrops):'')+(prefs.cards.line&&S.snap.lineReport?lineCard(S.snap.lineReport):'')+(feat('savedLog')?'<section class="card"><h2>Translate a saved router log</h2><div class="drop"><span class="small muted">Pick the log file you saved from the router. '+(backend.mode==='demo'?'It is read in this browser only and goes nowhere.':'It is read by the monitor on '+esc(nm('pc'))+'.')+'</span><label class="btn sm">Choose file<input type="file" id="logfile" accept=".txt,.log,text/plain" hidden></label></div>'+(S.impErr?'<p class="small" style="margin-top:10px" role="alert">'+sev('warn')+' '+esc(S.impErr)+'</p>':'')+imp+'</section>':'')+
+  return marq('Activity',nl?nl+(nl===1?' needs a look today':' need a look today'):'Nothing needs a look today')+(prefs.cards.stream&&S.snap.streamReport?streamCard(S.snap.streamReport):'')+(prefs.cards.then?thenCard():'')+(prefs.cards.drops&&S.snap.wifiDrops?dropsCard(S.snap.wifiDrops):'')+(prefs.cards.line&&S.snap.lineReport?lineCard(S.snap.lineReport):'')+(feat('savedLog')?'<section class="card"><h2>Translate a saved router log</h2><div class="drop"><span class="small muted">Pick the log file you saved from the router. '+(backend.mode==='demo'?'It is read in this browser only and goes nowhere.':'It is read by the monitor on '+esc(nm('pc'))+'.')+'</span><label class="btn sm">Choose file<input type="file" id="logfile" accept=".txt,.log,text/plain" hidden></label></div>'+(S.impErr?'<p class="small" style="margin-top:10px" role="alert">'+sev('warn')+' '+esc(S.impErr)+'</p>':'')+imp+'</section>':'')+
    '<div class="toolbar"><div class="fchips" role="group" aria-label="Filter events">'+fs.map(function(x){return'<button class="fchip'+(f===x[0]?' on':'')+'" data-actf="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+esc(x[1])+'</button>'}).join('')+'</div><a class="btn sm" href="#alerts">What it flags</a></div>'+
    '<section class="card">'+(list.length?evDays(list):empty('activity',f==='look'?'Nothing needs a look':(f==='all'?'No activity yet':'Nothing matches this filter'),f==='look'?'Nothing recent is marked Alert, Worth a look or Note.':'',f==='all'?'':'<button class="btn sm" data-actf="all">Show everything</button>'))+'</section>';
 }
@@ -933,6 +1002,7 @@ function vLook(){
     '<div class="set tg"><label for="fl-down">Devices on the gateway<small>For example Downstairs</small></label><input type="text" id="fl-down" data-floor="down" maxlength="20" value="'+esc(prefs.floors.down)+'"></div></section>')+
    partsCard('look')+'<section class="card"><h2>Cards to show</h2>'+Object.keys(CARD_NAMES).map(function(k){return'<div class="set tg"><label for="c-'+k+'">'+esc(CARD_NAMES[k])+'</label><input class="toggle" type="checkbox" id="c-'+k+'" data-card="'+k+'"'+(prefs.cards[k]?' checked':'')+'></div>'}).join('')+'</section>'+
    (S.session&&!S.session.here&&S.session.signedIn?'<section class="card"><h2>This device</h2><div class="set"><span class="lab">Signed in with the passcode<small>Signing out here does not affect other devices.</small></span><button class="btn" data-signout="1">Sign out</button></div></section>':'')+
+   '<section class="card"><h2>What\'s new</h2><div class="set"><span class="lab">What changed in the monitor lately<small>Newest: '+esc(NEWS[0][1])+'</small></span><a class="btn" href="#new">See the list</a></div></section>'+
    '<section class="card"><h2>Start over</h2><div class="set"><span class="lab">Put the look back to how it started<small>Device names you gave are kept.</small></span><button class="btn" data-reset="1">Reset the look</button></div></section>';
 }
 
@@ -1087,7 +1157,7 @@ $('sheet').addEventListener('click',function(e){if(e.target===$('sheet'))closeSh
 // ---- render --------------------------------------------------------------
 var lastTabs='';
 function chrome(){
-  var n=S.snap?openAlerts().length:0,cur=S.view==='sees'||S.view==='alerts'?'now':S.view;
+  var n=S.snap?openAlerts().length:0,cur=S.view==='sees'||S.view==='alerts'||S.view==='new'?'now':S.view;
   var tabs=VIEWS.filter(function(v){return v[0]!=='ask'||feat('ask')}).map(function(v){return'<a href="#'+v[0]+'" class="'+(cur===v[0]?'on ':'')+(v[0]==='look'?'look':'')+'"'+(cur===v[0]?' aria-current="page"':'')+'>'+ico(v[0])+'<span>'+esc(v[1])+'</span>'+(v[0]==='now'&&n?'<span class="badge" aria-label="'+n+' things to look at">'+n+'</span>':'')+'</a>'}).join('');
   if(tabs!==lastTabs){lastTabs=tabs;var tb=$('tabs'),fk=fkey(document.activeElement,tb);tb.innerHTML=tabs;refocus(fk,tb);$('lookbtn').innerHTML=ico('look')} // only when something changed, so focus and hover stay put
   $('lookbtn').className='iconbtn'+(S.view==='look'?' on':'');
@@ -1132,7 +1202,7 @@ function render(){
   if(S.view==='ask'&&!feat('ask'))S.view='now';if(feat('ask'))document.documentElement.removeAttribute('data-noask');else document.documentElement.setAttribute('data-noask','1');
   // the acid house runs hotter the more is moving: four steps, by what the main link carries in bits a second
   if(prefs.style==='acid'){var bz=mainLink(),bb=(num(bz.down)+num(bz.up))*8;document.documentElement.setAttribute('data-busy',bb<1e6?0:bb<2e7?1:bb<1e8?2:3)}
-  var f={now:vNow,devices:vDevices,network:vNetwork,activity:vActivity,ask:vAsk,look:vLook,sees:vSees,alerts:vAlerts}[S.view];
+  var f={now:vNow,devices:vDevices,network:vNetwork,activity:vActivity,ask:vAsk,look:vLook,sees:vSees,alerts:vAlerts,'new':vNew}[S.view];
   var fk=fkey(document.activeElement,v),keep=S.enter?null:anchorOf(v),SL='.fchips,.suggest,.charttop .seg',sl=S.enter?[]:[].map.call(v.querySelectorAll(SL),function(e){return e.scrollLeft}); // a row slid sideways stays where the finger left it
   v.className='grid'+(S.enter?' enter':'');if(S.enter)S.enterUntil=Date.now()+1300;S.enter=false; // the entrance plays when you change section, not on every refresh
   v.innerHTML=(S.err?'<div class="banner" role="status"><span>'+SEV.warn.svg+'<span><b>Not updating.</b> These are the last readings, from '+esc(clock(S.snap.ts))+'. '+esc(S.err)+'</span></span><button class="btn sm" data-retry="1">Try again</button></div>':'')+f();
@@ -1201,7 +1271,7 @@ document.addEventListener('click',function(e){
   else if(d.actf){S.act=d.actf;render()}
   else if(d.prog){S.open[d.prog]=!(own(S.open,d.prog)&&S.open[d.prog]);render()}
   else if(d.clearimp){S.imported=null;if(S.act==='log')S.act='all';render()}
-  else if(d.pref){prefs[d.pref]=d.val;save('netmon.prefs',prefs);applyPrefs();render()}
+  else if(d.pref){prefs[d.pref]=d.val;save('netmon.prefs',prefs);applyPrefs();render();if(d.pref==='partsSeen')window.scrollTo(0,0)} // Done on the first-time card: that card goes, so the page is put back at its top and not held where the card was
   else if(d.reset){prefs=JSON.parse(JSON.stringify(DEF));save('netmon.prefs',prefs);applyPrefs();render()}
 });
 document.addEventListener('change',function(e){

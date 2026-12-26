@@ -29,7 +29,28 @@ export async function trustCertificate({ host, port, localAddress, before = () =
   return { saved: true };
 }
 
-const WORDS = "Now open the router's page on a phone or computer that is on the router's own network, look at its certificate there (the padlock, then the certificate's SHA-256 fingerprint), and type or paste the whole fingerprint you see there (all 64 characters). Colons and spaces do not matter, and neither do capitals or small letters. The router's own fingerprint is shown only after you answer, and only if it matches.";
+/**
+ * Said before the ask: where the fingerprint is found. A browser shows it, and no page of the router does.
+ * The clicks are those of Chrome and Edge on a computer, for a certificate the browser does not trust.
+ */
+export const howToFind = (host, port) => `The code to type is the fingerprint of the router's certificate. Your web browser shows it.
+No page of the router does, so there is nothing to look for in the router's own menus.
+
+  1. On a computer that is on the router's own network (this one will do), open Chrome or Edge and go to:
+       https://${host}:${port}
+     The browser may warn that the connection is not private. That is expected for a router.
+     There is no need to go past the warning or to sign in, and it does not matter which page comes up.
+  2. Click "Not secure" at the left end of the address bar.
+  3. Chrome: click "Certificate is not valid".
+     Edge: click "Your connection to this site isn't secure", then the small certificate picture
+     at the top of that box.
+  4. A window opens. Under "SHA-256 Fingerprints" copy the line named "Certificate",
+     not the one named "Public Key".
+
+Now type or paste the whole fingerprint from that line (all 64 characters). To paste, right-click in this window.
+Colons and spaces do not matter, and neither do capitals or small letters.
+The router's own fingerprint is shown here only after you answer, and only if it matches.
+A phone's browser usually cannot show this, so use a computer.`;
 
 /** The whole of `netmon router-pin --trust`, so that a test can call it. */
 export async function trustRouter({ config, print, ask, save, networks = ownNetworks, houseAddress = isRouterAddress }) {
@@ -37,7 +58,7 @@ export async function trustRouter({ config, print, ask, save, networks = ownNetw
   if (dial.stop) { print(dial.stop); return { saved: false, why: 'stopped' }; }
   const result = await trustCertificate({
     host: config.router.host, port: config.router.web.port, localAddress: dial.from, ask, save, houseAddress,
-    before: () => print(WORDS),
+    before: () => print(howToFind(config.router.host, config.router.web.port)),
     show: (fp, matched) => { if (matched) print(`The router showed this certificate fingerprint: ${fp}\nWhat you typed matches it.`); },
   });
   if (result.saved) print('Saved. Restart the monitor so it uses it.');

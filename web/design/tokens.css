@@ -1,8 +1,8 @@
 /* ---- tokens: change these to restyle the whole page ---------------------- */
 /* Three styles share every rule below, and a style mostly changes tokens.
-   "Lit house" is the default, drawn as a 1970s funk poster by day and a stage at night.
+   "Lit house" is what the tokens below describe, drawn as a 1970s funk poster by day and a stage at night.
    "Acid house" is the lit house turned up loud; its colours and rules are in acid.css.
-   "Plain" (Look > Style) is the neutral one. "Dusk" is calm evening colours; its few rules of its own are in dusk.css. */
+   "Plain" (Look > Style) is the neutral one, and the one a new install opens in. "Dusk" is calm evening colours; its few rules of its own are in dusk.css. */
 :root{
   /* surfaces and ink: day, a mustard poster with cream paper and deep purple ink */
   --page:#f9cf58;--surface:#fff7e3;--sunk:#f6e6c0;--ink:#2b0f4d;--ink2:#553572;--line:#e6cf9b;--edge:#7b5a9b;--axis:#c9ae7a;

@@ -203,7 +203,7 @@ test('netmon push-script prints the script, and on standard error its check and 
     assert.ok(ok.stdout === want.text, 'the script, and only the script, on standard output');
     assert.ok(ok.stderr.includes(`Check: ${want.digest}\n`), 'the check line');
     assert.ok(ok.stderr.includes('On the router, "openssl dgst -sha256" of the pasted file should show the same.'));
-    assert.ok(ok.stderr.includes('The script asks for the key when it starts on the router: the one netmon push-key showed you.'));
+    assert.match(ok.stderr, /The script asks for the key when it starts on the router: the one node \S*netmon\.js push-key showed you\./);
     const none = run({ ...router, listenOn: null });
     assert.equal(none.status, 1); assert.equal(none.stdout, '');
     assert.ok(/router\.listenOn/.test(none.stderr) && none.stderr.trim().split('\n').length === 1, 'one sentence, no script');
@@ -317,6 +317,6 @@ test('netmon push-script with no push key saved prints no script and says to mak
     const bin = fileURLToPath(new URL('../bin/netmon.js', import.meta.url));
     const env = { ...process.env, NETMON_HOME: dir }; delete env.NETMON_ROUTER_PUSH_KEY;
     const r = spawnSync(process.execPath, [bin, 'push-script'], { encoding: 'utf8', env, timeout: 10000 });
-    assert.equal(r.status, 1); assert.equal(r.stdout, ''); assert.equal(r.stderr.trim(), 'Waiting for the push key to be made on the PC: netmon push-key');
+    assert.equal(r.status, 1); assert.equal(r.stdout, ''); assert.match(r.stderr.trim(), /^Waiting for the push key to be made on the PC: node \S*netmon\.js push-key$/); // the command as this copy is run
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

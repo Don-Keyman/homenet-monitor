@@ -110,9 +110,12 @@ export function makeBrief(snap) {
   const here = remembered && !on.some((d) => d.floor === 'up') ? ` ${floorName(snap, 'down')}` : '';
   // With every reader off there is nothing to call normal.
   const idle = !on.length && Array.isArray(snap.sources) && snap.sources.length > 0 && snap.sources.every((s) => s.status === 'off');
+  // Only this computer is giving readings: it can be called normal, the rest of the house cannot, and "1 device online" would read as a count of the house.
+  const alone = on.length === 1 && on[0].id === 'd-pc' && Array.isArray(snap.sources) && snap.sources.some((s) => s.id === 'pc' && s.status === 'ok') && !snap.sources.some((s) => s.id !== 'pc' && s.status === 'ok');
   const headline = worst
     ? `One thing needs a look: ${worst.title.charAt(0).toLowerCase()}${worst.title.slice(1)}.`
-    : idle ? 'Nothing is being read right now.' : `Everything looks normal. ${plural(on.length, 'device')} online${here}.`;
+    : idle ? 'Nothing is being read right now.'
+      : alone ? 'This computer looks normal. Nothing else in the house is being read right now.' : `Everything looks normal. ${plural(on.length, 'device')} online${here}.`;
   const lines = [];
   if (remembered) lines.push(lastRead); // first of the lines under the headline, so the headline stays short
   const heardN = snap.router && snap.router.listing === false && Number.isFinite(snap.router.heardDevices) ? snap.router.heardDevices : 0;

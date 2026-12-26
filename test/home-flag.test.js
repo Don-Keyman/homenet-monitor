@@ -105,7 +105,7 @@ test('--home wins over NETMON_HOME, and a command that reads settings shows the 
   const r = netmon({ NETMON_HOME: other }, 'check', '--home', mine);
   assert.match(r.stdout, new RegExp('Settings and history folder: ' + mine.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')));
   assert.doesNotMatch(r.stdout, new RegExp(other.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')));
-  const h = netmon({ NETMON_HOME: other }, '--home', mine + '/', 'help');
+  const h = netmon({ NETMON_HOME: other }, '--home', mine + '/', 'help', '--all');
   assert.equal(h.status, 0);
   assert.ok(h.stdout.includes('Data folder: ' + mine), h.stdout.slice(-200));
   const b = netmon({ NETMON_HOME: other, }, 'brief', '--home', mine, '--base', 'http://127.0.0.1:1');

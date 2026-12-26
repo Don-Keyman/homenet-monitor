@@ -28,10 +28,19 @@ export function hasSecret(home, name, { platform = process.platform, env = proce
 // PowerShell writes the encrypted file itself, to the path in a second environment variable, and nothing is piped back.
 // On one Windows PC the piped form answered "Windows could not store that" for the Claude key, while the same lines
 // typed straight into PowerShell worked, so both prompts run them the way that worked.
-const SAVE = '; if ($s.Length -eq 0) { exit 3 }; ConvertFrom-SecureString $s | Set-Content -NoNewline -LiteralPath $env:NETMON_SECRET_FILE';
+// Before anything is stored: nothing typed is one refusal, and a character no key types is another. In the older kind of Windows
+// console window Ctrl+V does not paste at a hidden prompt, it types one such character, and that would be saved as the password.
+// The typed text is looked at inside PowerShell only, where it already is. Then the prompt says how many characters came in, never which.
+const SAVE = '; if ($s.Length -eq 0) { exit 3 }'
+  + '; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); $p = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b); [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)'
+  + '; if ($p -match "[\\x00-\\x1f\\x7f]") { exit 4 }; $p = $null'
+  + '; Write-Host ("  Received " + $s.Length + " characters. They are not shown.")'
+  + '; ConvertFrom-SecureString $s | Set-Content -NoNewline -LiteralPath $env:NETMON_SECRET_FILE';
+/** What to say before a hidden prompt: how to paste into it. */
+export const HOW_TO_PASTE = 'To paste, right-click in this window, then press Enter. In some windows Ctrl+V does not paste at a hidden prompt.';
 const PROMPT = '$s = Read-Host -AsSecureString -Prompt ("Router admin password for user " + $env:NETMON_ROUTER_USER)' + SAVE;
 const KEY_PROMPT = '$s = Read-Host -AsSecureString -Prompt "Claude admin key (it starts with sk-ant-admin)"' + SAVE;
-const PUSH_PROMPT = '$s = Read-Host -AsSecureString -Prompt "Push key (the one netmon push-key showed on the main PC)"' + SAVE;
+const PUSH_PROMPT = '$s = Read-Host -AsSecureString -Prompt "Push key (the one the push-key command showed on the main PC)"' + SAVE;
 
 /**
  * Asks for the router's admin password (or, with ask: 'key', the Claude admin key) in a console prompt that hides typing,
@@ -47,6 +56,7 @@ export function promptAndStore(home, name, user, { platform = process.platform, 
   const r = run(systemExe('powershell.exe', { platform, env }), ['-NoProfile', '-Command', ask === 'key' ? KEY_PROMPT : ask === 'push' ? PUSH_PROMPT : PROMPT],
     { stdio: 'inherit', env: { ...env, NETMON_ROUTER_USER: shown, NETMON_SECRET_FILE: file } });
   if (r.status === 3) throw new Error('Nothing was typed, so nothing was saved.');
+  if (r.status === 4) throw new Error('What came in held a character that no key types, so nothing was saved. Ctrl+V does that in some windows. To paste, right-click in the window, then press Enter.');
   const after = existsSync(file) ? statSync(file) : null;
   if (r.status !== 0 || !after || after.size === 0 || after.mtimeMs === before) throw new Error('Windows could not store that.');
 }

@@ -5,6 +5,7 @@ import net, { isIP } from 'node:net';
 import { isLanIp, isSenderAddress } from './util.js';
 import { makeErrorLog } from './error-line.js';
 import { assemblePage, PageProblem } from './page.js';
+import { LOOKS } from './config.js';
 
 // What the page route answers when the page's own files cannot be put together. The reason names files, so it goes to the error log only.
 const PAGE_TROUBLE = "The page could not be put together, and the monitor's error log says why.";
@@ -105,8 +106,11 @@ function heavyReads({ keepMs, keepMax, burst, refillMs } = HEAVY, now = Date.now
  * @param {{perAddress: number, others: number, here: number}} [o.seats]  [o.graceMs]  for tests: how many connections at once, and the pause before open ones are cut on close
  * @param {(line: string) => void} [o.log]  [o.now]  [o.setTimer]  [o.clearTimer]  for tests: where the error line goes, the clock, and the pause before a new bind
  * @param {() => Promise<string>} [o.readPage]  for tests: what puts the page together
+ * @param {((text: string) => string)|null} [o.words]  puts what a person really types in place of "netmon" in every answer but the page itself (src/typed.js)
+ * @param {string|null} [o.look]  the look a browser that has saved none opens the page in (the "look" setting); without it the page's own first look, the plain one
  */
-export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide = null, auth = null, allowHosts = [], alsoFrom = null, autostart = null, onStop = null, parts = null, isHere = sameComputer, log = (line) => console.error(line), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, seats = SEATS, graceMs = GRACE_MS, readPage = assemblePage } = {}) {
+export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide = null, auth = null, allowHosts = [], alsoFrom = null, autostart = null, onStop = null, parts = null, isHere = sameComputer, log = (line) => console.error(line), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, seats = SEATS, graceMs = GRACE_MS, readPage = assemblePage, look = null, words = null } = {}) {
+  const firstLook = LOOKS.includes(look) ? look : null;
   const heavy = heavyReads();
   // Who may ask at all: an address inside the house, or the one address the owner let in beside those. Anything that is not a
   // usable sender address (a name, IPv6, this computer's loopback) lets no one extra in.
@@ -133,7 +137,8 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
     // On every answer: no frame, no reading by another site. The page's own answer adds its fuller policy over this one.
     const base = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
     const send = (status, body, type = 'application/json; charset=utf-8', extra = {}) => {
-      const data = typeof body === 'string' ? body : JSON.stringify(body);
+      const data = typeof body !== 'string' ? JSON.stringify(body, words ? (k, v) => (typeof v === 'string' && k !== 'name' ? words(v) : v) : undefined) // a name is what someone typed or a device calls itself, and goes out as it is saved
+        : words && type.startsWith('text/plain') ? words(body) : body;
       res.writeHead(status, { 'Content-Type': type, ...base, ...extra });
       res.end(data);
     };
@@ -166,7 +171,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
           }
           // The page itself holds no readings. Its one script only runs with the mark made for this answer.
           const nonce = randomBytes(16).toString('base64');
-          const html = page.replace('<script>', `<script nonce="${nonce}">`);
+          const html = (firstLook ? page.replace('<html lang="en"', `<html lang="en" data-look="${firstLook}"`) : page).replace('<script>', `<script nonce="${nonce}">`);
           return send(200, html, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache',
             'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         }

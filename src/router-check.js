@@ -202,7 +202,7 @@ export async function routerCheck({
       let seen = null;
       try { seen = await fetchFingerprint({ host: router.host, port: web.port, localAddress: from }); } catch { seen = null; }
       const verdict = checkPin(seen, web.pin);
-      if (verdict === 'match') add(2, item, 'yes', 'matches the one you trusted');
+      if (verdict === 'match') add(2, item, 'yes');
       else {
         add(2, item, 'no', verdict === 'changed' ? CHANGED : verdict === 'untrusted' ? NONE_TRUSTED : NO_CERT);
         stopped = true;

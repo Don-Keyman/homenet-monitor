@@ -28,6 +28,10 @@ export const DEFAULTS = {
   // true puts a switch for each part of the monitor on the page's settings screen, for the computer the monitor runs on.
   // First-time setup switches it on for a new install; netmon parts on page-switches does it later.
   pageSwitches: false,
+  // The look a browser gets the first time it opens the page: 'plain', 'house', 'dusk' or 'acid'. Each browser's own choice on the
+  // Look screen wins after that. Left out, it is 'plain' for a new install, and 'house' where a settings file was saved before this
+  // setting existed, so a page that opened in the lit house goes on doing so.
+  look: null,
   pc: { enabled: true, adapter: null, intervalSec: 5, expectedLinkMbps: 2500 },
   gateway: {
     enabled: true, host: 'auto', intervalSec: 60, // 'auto' follows the gateway address the PC's own adapter uses. Read once a minute; slower after a failed or slow read
@@ -69,10 +73,17 @@ export const DEFAULTS = {
   // A ping log some other window on this computer keeps (one line a second). Set, the monitor reads it once a minute for the
   // internet report card. It only reads the file. Empty: no report card.
   pingLog: { file: '', enabled: true }, // enabled false leaves the file unread: netmon parts off ping-log
+  // The log the game-streaming host on this computer keeps (Sunshine, or a program built from it). Set, the monitor reads it once
+  // a minute for the stream report card: one line for each streaming session. log is the log file, or the folder the host keeps
+  // its logs in. It only reads. Empty: no card. Use forward slashes or doubled backslashes: "C:/Program Files/Sunshine/config/sunshine.log".
+  streamReport: { log: '', enabled: true }, // enabled false leaves the log unread: netmon parts off stream-report
   // Ask the name server this computer already uses (in most homes the gateway) who runs an outside address, so the page
   // can say Netflix instead of a number. One question at a time, at most perMinute a minute, each answer kept for a day.
   names: { reverseLookup: true, perMinute: 1 },
 };
+
+/** The page's looks, by the names the page itself uses for them. */
+export const LOOKS = ['plain', 'house', 'dusk', 'acid'];
 
 export const SAME_AS_ROUTER = "The gateway's address and the router's address are set to the same value. Set gateway.host to the gateway.";
 /** Why the gateway must not be read with these settings, or null. The app and `netmon check` both ask this before any request. */
@@ -137,6 +148,7 @@ export function loadConfig({ home = dataHome(), overrides = {} } = {}) {
   }
   const c = merge(merge(DEFAULTS, fromFile), overrides);
   const ignored = dropOld(c);
+  if (!LOOKS.includes(c.look)) c.look = existsSync(file) ? 'house' : 'plain';
   return { ...c, home, file, ignored };
 }
 
@@ -144,7 +156,9 @@ export function loadConfig({ home = dataHome(), overrides = {} } = {}) {
 export function saveConfig(home, patch) {
   mkdirSync(home, { recursive: true });
   const file = join(home, 'config.json');
-  const cur = existsSync(file) ? renameOld(readJson(file)) : {};
+  // A settings file that is made here belongs to a new install, whichever command saved first, so it opens in the Plain look.
+  // A file from before the look setting has no look in it, and that is how an older install is known and keeps the look it had.
+  const cur = existsSync(file) ? renameOld(readJson(file)) : { look: 'plain' };
   const next = merge(cur, patch);
   // A new file first, then a swap, so a power cut in the middle leaves the old settings and not half a file.
   const text = JSON.stringify(next, null, 2); const tmp = `${file}.${process.pid}.tmp`;

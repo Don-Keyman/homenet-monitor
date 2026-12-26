@@ -64,7 +64,7 @@ test('start --background then stop at once: the licence is there before the keep
   assert.equal(process.env.NETMON_KEPT, undefined, 'and the caller\'s own environment is as it was');
   const port = String(await freePort());
   // In the held-back window everything that must not run while a keeper is about to start the monitor refuses.
-  const refusal = /set to be kept running hidden and could start during this\. Run netmon stop first\./;
+  const refusal = /set to be kept running hidden and could start during this\. Run node \S*netmon\.js stop first\./;
   for (const args of [['start', '--port', port], ['router-check', '--sign-in'], ['router-capture']]) {
     const r = run(home, ...args);
     assert.equal(r.status, 1, args.join(' ')); assert.match(r.stderr, refusal, args.join(' '));

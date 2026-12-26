@@ -348,7 +348,7 @@ test('a heard time from two days ago says the day, on the page and in ask', asyn
 test('the Now tile says "got an address" for a hand-out and shows the note and the log mark on a heard-only tile', async () => {
   const { m } = mem();
   m.addEvents([ev(1, 'dhcp', T0 - 4 * MIN, { ip: '192.168.50.31', hostname: 'Made Up Lamp' })], 'syslog');
-  const html = (await loadPage(PAGE, { hash: '#now', prefs: { style: 'lit' }, answers: { 'api/snapshot': JSON.parse(JSON.stringify(m.snapshot(T0))), 'api/session': HERE } })).html();
+  const html = (await loadPage(PAGE, { hash: '#now', prefs: { style: 'house' }, answers: { 'api/snapshot': JSON.parse(JSON.stringify(m.snapshot(T0))), 'api/session': HERE } })).html();
   assert.match(html, /<span class="wh">got an address [^<]*<span class="nb">[^<]*<\/span> <i class="lg"/);
   assert.doesNotMatch(sentence(html), /Made Up Lamp left/);
 });
@@ -359,7 +359,7 @@ test('the Now tile\'s short line can wrap inside its own tile: only the clock ti
   m.addEvents([ev(1, 'dhcp', T0 - 4 * MIN, { ip: '192.168.50.31', hostname: 'Made Up Lamp' }), ev(2, 'wifi-join', T0 - 6 * MIN, { band: '5 GHz' }), ev(3, 'wifi-leave', older)], 'syslog');
   const snap = JSON.parse(JSON.stringify(m.snapshot(T0)));
   const draw = async (style) => (await loadPage(PAGE, { hash: '#now', prefs: { style }, answers: { 'api/snapshot': snap, 'api/session': HERE } })).html();
-  const tiles = [...(await draw('lit')).matchAll(/<span class="wh">(.*?) <i class="lg"/g)].map((x) => x[1]);
+  const tiles = [...(await draw('house')).matchAll(/<span class="wh">(.*?) <i class="lg"/g)].map((x) => x[1]);
   assert.equal(tiles.length, 3);
   // In each tile the words come first, where they can wrap. The piece that holds together is the clock time and nothing else, last before the log mark.
   for (const t of tiles) assert.match(t, /^(got an address|joined|left) ([^<]* at )?<span class="nb">[^<]+<\/span>$/, t);

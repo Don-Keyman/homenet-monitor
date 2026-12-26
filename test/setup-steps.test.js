@@ -14,11 +14,11 @@ const cfg = (over = {}) => merge(DEFAULTS, over);
 const step = (steps, id) => steps.find((s) => s.id === id);
 const ROUTER = '192.0.2.1'; // a documentation address
 
-test('a fresh install: the page is on this computer, the gateway is read, and every router way is off', () => {
+test('a fresh install: the page is on this computer, the gateway reader is on, and every router way is off', () => {
   const steps = setupSteps(cfg(), {});
   assert.deepEqual(steps.map((s) => s.id), ['house', 'names', 'page', 'autostart', 'gateway', 'router', 'live-log', 'push', 'claude', 'claude-usage']);
   assert.equal(step(steps, 'page').line, 'This computer only.');
-  assert.equal(step(steps, 'gateway').state, 'done');
+  assert.equal(step(steps, 'gateway').state, 'on');
   for (const id of ['router', 'live-log', 'push', 'claude']) assert.equal(step(steps, id).state, 'off', id);
   assert.match(renderSteps(steps).at(-1), /^Nothing is half done\.$/);
 });
@@ -34,6 +34,51 @@ test('the router step names the one thing that is missing, in the order the READ
   assert.equal(done.state, 'done'); assert.equal(done.next, null);
   // every router step is the owner's own choice, and the list says so
   for (const s of setupSteps(cfg(), {}).filter((x) => ['router', 'live-log', 'push'].includes(x.id))) assert.equal(s.yes, true, s.id);
+});
+
+// The list never asks the gateway anything, so it calls the reading done only where what Windows already holds says the first box
+// is an AT&T gateway. Otherwise it is "on", or it is the one thing to put right: left to find the gateway by itself behind a router,
+// the reader would ask the router.
+test('reading the gateway is "done" only when the first box looks like one, and is the next thing when it would ask the wrong box', () => {
+  const gw = (over, firstBox) => step(setupSteps(cfg(over), { firstBox }), 'gateway');
+  const BOX = '192.0.2.1';
+  assert.equal(gw({}, { ip: '192.168.1.254', kind: 'att' }).state, 'done');
+  assert.match(gw({}, { ip: '192.168.1.254', kind: 'att' }).line, /looks like an AT&T gateway/);
+  const behind = gw({}, { ip: BOX, kind: 'asus' });
+  assert.equal(behind.state, 'part');
+  assert.match(behind.line, /^On, but it would ask the wrong box\..*looks like an ASUS router\.$/); assert.ok(behind.line.includes(BOX));
+  assert.match(behind.next, /^netmon setup \(it asks where the gateway is\), or switch the reading off: netmon parts off gateway$/);
+  assert.match(gw({}, { ip: BOX, kind: null }).line, /does not look like an AT&T gateway/);
+  assert.match(renderSteps(setupSteps(cfg(), { firstBox: { ip: BOX, kind: 'asus' } })).at(-1), /^One thing is half done: reading the gateway\. Next: netmon setup /);
+  // not known (no Windows, no way out), or an address the owner gave: on, and the page is where it shows
+  for (const s of [gw({}, null), gw({}, undefined), gw({ gateway: { host: '192.168.1.254' } }, { ip: BOX, kind: 'asus' })]) { assert.equal(s.state, 'on'); assert.match(s.line, /The gateway line on the page says whether it answers\.$/); assert.equal(s.next, null); }
+  assert.match(gw({ gateway: { host: '192.168.1.254' } }, null).line, /^On\. It asks 192\.168\.1\.254 once a minute/);
+  // a house whose one box is the gateway by the owner's own word: the first box is the right one to ask, whatever it looks like
+  assert.equal(gw({ layout: { boxes: 1, box: 'att' } }, { ip: BOX, kind: null }).state, 'on');
+  assert.equal(gw({ gateway: { enabled: false } }, { ip: BOX, kind: 'asus' }).state, 'off');
+  // a second computer that passes the router's readings on never asks the gateway, and the list says so
+  const second = gw({ router: { relayTo: 'http://192.168.1.20:8788' } }, { ip: BOX, kind: 'asus' });
+  assert.equal(second.state, 'off'); assert.match(second.line, /^Not read from this computer/);
+  assert.match(renderSteps(setupSteps(cfg(), {})).join('\n'), /\n {2}\[ on \] Reading the gateway\n/);
+});
+
+test('the list setup ends with is short: done is one line, half done is said in full, and what is off is counted', () => {
+  const full = renderSteps(setupSteps(cfg(), {}));
+  const short = renderSteps(setupSteps(cfg(), {}), { short: true });
+  assert.ok(short.length < full.length / 2, `${short.length} lines against ${full.length}`);
+  assert.deepEqual(short.slice(0, 4), ['Where setup stands', '  [done] This house', '  [done] Names', '  [done] Who can open the page']);
+  assert.ok(short.includes('  [ off] 6 more things are off, and stay off until you switch them on.'));
+  assert.ok(!short.some((l) => /Live router events|Claude/.test(l)), 'nothing that is off is listed');
+  assert.equal(short.at(-1), 'The whole list, with what each step needs: netmon setup --status');
+  assert.ok(short.includes('If your router is an ASUS, the monitor can also list every device on it: netmon setup router'));
+  // what is half done keeps its words and its next step, and the router hint waits for it
+  const half = renderSteps(setupSteps(cfg({ bind: '0.0.0.0' }), { passcode: false }), { short: true });
+  assert.ok(half.includes('  [next] Who can open the page') && half.includes('         Next: netmon passcode'));
+  assert.ok(half.includes('One thing is half done: who can open the page. Next: netmon passcode'));
+  assert.ok(!half.some((l) => l.startsWith('If your router is an ASUS')));
+  const one = renderSteps([{ id: 'x', title: 'X', state: 'off', line: 'Off.', next: null, yes: false }], { short: true });
+  assert.ok(one.includes('  [ off] 1 more thing is off, and stays off until you switch it on.'));
+  assert.deepEqual(renderSteps(setupSteps(cfg(), {}), {}), full, 'without short it is the whole list');
 });
 
 test('a page set to the house with no passcode is half done, and the list ends with that', () => {
@@ -62,6 +107,7 @@ test('netmon setup --status prints the list and writes nothing', (t) => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^Where setup stands\n/);
   assert.match(r.stdout, /\[done\] Who can open the page\n\s+This computer only\./);
+  assert.match(r.stdout, /\[ off\] Live router events\n/, 'the whole list, with what is off');
   assert.equal(existsSync(join(home, 'config.json')), false, 'no settings file is made by looking');
 });
 
@@ -70,12 +116,14 @@ test('netmon setup takes the names by flag, saves them, and leaves the rest as i
   const r = run(home, 'setup', '--pc-name', 'Den PC', '--router-name', 'Mesh hub', '--page', 'this', '--autostart', 'off', '--start', 'no');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Names: Den PC, Gateway, Mesh hub\./);
-  assert.match(r.stdout, /Where setup stands/);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, house: { pc: 'Den PC', gateway: 'gateway', router: 'Mesh hub' } });
-  // with no names given and nobody to ask, only the first setup's own mark is saved
+  assert.match(r.stdout, /Where setup stands\n {2}\[done\] This house\n {2}\[done\] Names\n/, 'the short list');
+  assert.doesNotMatch(r.stdout, /Live router events/); assert.match(r.stdout, /more things are off/);
+  assert.match(r.stdout, /The whole list, with what each step needs: node \S*netmon\.js setup --status\n/);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', house: { pc: 'Den PC', gateway: 'gateway', router: 'Mesh hub' } });
+  // with no names given and nobody to ask, only the first setup's own marks are saved: the page's switches, and the plain look first
   const home2 = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home2, { recursive: true, force: true }));
   assert.equal(run(home2, 'setup', '--page', 'this', '--autostart', 'off', '--start', 'no').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(join(home2, 'config.json'), 'utf8')), { pageSwitches: true });
+  assert.deepEqual(JSON.parse(readFileSync(join(home2, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain' });
 });
 
 test('a one-box house: setup lists only what that house has', () => {
@@ -87,7 +135,7 @@ test('a one-box house: setup lists only what that house has', () => {
   assert.equal(step(other, 'live-log'), undefined); assert.equal(step(other, 'push'), undefined);
   assert.equal(step(ids({ boxes: 1, box: 'other' }, { gateway: { enabled: false } }), 'gateway').state, 'off');
   const att = ids({ boxes: 1, box: 'att' });
-  assert.equal(step(att, 'gateway').state, 'done'); assert.match(step(att, 'router').line, /its one box is the gateway/); assert.ok(!/router is/.test(step(att, 'names').line));
+  assert.equal(step(att, 'gateway').state, 'on'); assert.match(step(att, 'router').line, /its one box is the gateway/); assert.ok(!/router is/.test(step(att, 'names').line));
   const asus = ids({ boxes: 1, box: 'asus' });
   assert.match(step(asus, 'router').next, /netmon setup router/); assert.ok(step(asus, 'live-log'));
   assert.equal(step(ids({ boxes: 3, box: 'x' }), 'house').line, step(setupSteps(cfg(), {}), 'house').line, 'anything odd is read as two boxes');
@@ -98,8 +146,8 @@ test('netmon setup takes the kind of house by flag and asks no name for a box th
   const r = run(home, 'setup', '--boxes', 'one', '--box', 'other', '--page', 'this', '--autostart', 'off', '--start', 'no');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /House: one box, of a make the monitor cannot read yet\./); assert.match(r.stdout, /Names: PC, Wi-Fi router\./);
-  assert.match(r.stdout, /The gateway reader is switched off/); assert.match(r.stdout, /\[ off\] Reading a gateway/);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, layout: { boxes: 1, box: 'other' }, gateway: { enabled: false } });
+  assert.match(r.stdout, /The gateway reader is switched off/); assert.match(run(home, 'setup', '--status').stdout, /\[ off\] Reading a gateway/);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', layout: { boxes: 1, box: 'other' }, gateway: { enabled: false } });
   // the same answer again leaves a reader the owner switched back on by hand alone
   writeFileSync(join(home, 'config.json'), JSON.stringify({ layout: { boxes: 1, box: 'other' }, gateway: { enabled: true } }));
   assert.equal(run(home, 'setup', '--boxes', 'one', '--box', 'other', '--page', 'this', '--autostart', 'off', '--start', 'no').status, 0);
@@ -137,7 +185,7 @@ test('netmon parts: the list, one step to switch a part off, and no shortcut to 
   assert.match(run(home, 'parts').stdout, /^What is switched on\n/); assert.equal(existsSync(join(home, 'config.json')), false, 'looking writes nothing');
   assert.match(run(home, 'parts', 'off', 'ask').stdout, /The Ask tab: off\./);
   assert.match(run(home, 'parts', 'off', 'gateway').stdout, /Reading the gateway: off\./);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { features: { ask: false }, gateway: { enabled: false } });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { look: 'plain', features: { ask: false }, gateway: { enabled: false } }); // a settings file made by any command is a new install's
   assert.match(run(home, 'parts', 'off', 'ask').stdout, /already off/);
   const on = run(home, 'parts', 'on', 'router-list'); assert.match(on.stdout, /not switched on\. It needs a login/);
   assert.equal(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).router, undefined, 'a router way is never switched on from here');

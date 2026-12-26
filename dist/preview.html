@@ -2081,22 +2081,23 @@ function lineReportSample(now) {
 
 /**
  * A made-up stream report card for the sample page: one session going and four evenings before it, one of them bumpy.
- * `watch` is the devices marked as the ones the stream is watched on: with the living room TV among them, each hiccup the picture
- * was asked for again at says what the router saw of its Wi-Fi.
+ * Every one was watched under the paired name "Living room". `watch` is the devices that name stands for: with the living room TV
+ * among them, each hiccup the picture was asked for again at says what the router saw of its Wi-Fi.
  */
 function streamReportSample(now, watch = []) {
   const at = (h) => Math.floor((now - h * 3600e3) / 60e3) * 60e3;
   const tv = watch.includes('d-tv');
   const saw = (rssi, linkMbps, left) => (tv ? { wifi: [{ id: 'd-tv', rssi, signal: rssi >= -55 ? 'strong' : rssi >= -67 ? 'good' : rssi >= -75 ? 'fair' : 'weak', linkMbps, ...left }] } : {});
-  const hic = (h, kind, cause, n = 1, lost = 0, seen = {}) => ({ ts: at(h), kind, n, cause: tv && seen.wifi && cause === 'unknown' && (seen.wifi[0].left || seen.wifi[0].signal === 'weak') ? 'wifi' : cause, ...(cause === 'network' ? { lost, slow: false } : {}), ...seen });
-  const row = (from, to, how, hiccups = []) => ({ start: at(from), end: to === null ? null : at(to), how, detail: true, more: 0, hiccups });
+  const ran = (pc, usual) => ({ pc, own: 0.3, usual, high: pc - usual >= 20 });
+  const hic = (h, kind, cause, busy, n = 1, lost = 0, seen = {}) => ({ ts: at(h), kind, n, busy, cause: tv && seen.wifi && cause === 'unknown' && (seen.wifi[0].left || seen.wifi[0].signal === 'weak') ? 'wifi' : cause, ...(cause === 'network' ? { lost, slow: false } : {}), ...seen });
+  const row = (from, to, how, hiccups = []) => ({ start: at(from), end: to === null ? null : at(to), how, detail: true, more: 0, who: 'Living room', watch, hiccups });
   return { sample: true, sessions: [
-    row(1.4, null, null, [hic(0.6, 'lost', 'unknown', 1, 0, saw(-52, 1201))]),
+    row(1.4, null, null, [hic(0.6, 'lost', 'unknown', ran(24, 19), 1, 0, saw(-52, 1201))]),
     row(27.5, 24.9, 'left'),
-    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', 4, 12, saw(-54, 1201)), hic(49.1, 'lost', 'unknown', 1, 0, saw(-79, 216)), hic(48.6, 'lost', 'unknown', 2, 0, saw(-61, 864, { left: 'left', leftAt: at(48.6) - 9e3 })), hic(48.3, 'screen', 'pc')]),
-    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', 2, 31, saw(-58, 866))]),
+    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', ran(23, 21), 4, 12, saw(-54, 1201)), hic(49.1, 'lost', 'unknown', ran(20, 21), 1, 0, saw(-79, 216)), hic(48.6, 'lost', 'unknown', ran(22, 21), 2, 0, saw(-61, 864, { left: 'left', leftAt: at(48.6) - 9e3 })), hic(48.3, 'screen', 'pc', ran(91, 21))]),
+    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', ran(18, 17), 2, 31, saw(-58, 866))]),
     row(99.6, 97, 'left'),
-    row(123.3, 121.9, 'host', [hic(122.6, 'send', 'pc')]),
+    row(123.3, 121.9, 'host', [hic(122.6, 'send', 'pc', ran(64, 22))]),
   ] };
 }
 
@@ -2623,6 +2624,7 @@ try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function
 // a few words: the page tells the lines apart by it), and a plain sentence or two. The list goes out with the code, so it holds no
 // house's own names or addresses and no ticket numbers. Keep the newest 30. Nothing is fetched: an update brings its own lines.
 var NEWS=[
+ ['2026-12-25','The stream card names the device watching','Each streaming session names its device, when the log does. From now on, a hiccup also says how busy this computer was, and the monitor\'s share.'],
  ['2026-12-25','The ping log keeps itself going','Give the monitor an address to ping and it keeps the ping log itself: started after a sign-in, and again if it ever stops. No window to leave open.'],
  ['2026-12-25','Wi-Fi clues for stream hiccups','On the stream report card, pick the device you watch on. Each hiccup then says what its Wi-Fi was doing: its signal, or that it had just left Wi-Fi.'],
  ['2026-12-25','A calmer first look','A new install opens in the Plain look. An install from before this keeps the look it had. Every look is still on the Look screen.'],
@@ -2799,7 +2801,7 @@ if(Demo){
     if(!r.ok)throw new Error('The monitor answered '+r.status);return r.json()})};
   backend={mode:'live',snapshot:function(){return j('api/snapshot')},history:function(link,hours){return j('api/history?link='+encodeURIComponent(link)+'&hours='+hours)},ask:function(q){return j('api/ask',{question:q})},lookBack:function(at){return j('api/then?at='+at)},
     rename:function(id,name){return j('api/name',{id:id,name:name})},ack:function(id){return j('api/ack',{id:id})},
-    unack:function(id){return j('api/ack',{id:id,undo:true})},kind:function(id,k){return j('api/name',{id:id,kind:k})},watch:function(id,on){return j('api/name',{id:id,watch:!!on})},
+    unack:function(id){return j('api/ack',{id:id,undo:true})},kind:function(id,k){return j('api/name',{id:id,kind:k})},watch:function(id,on,who){return j('api/name',{id:id,watch:!!on,who:who||undefined})},
     device:function(id,hours){return j('api/device?id='+encodeURIComponent(id)+'&hours='+hours)},settings:function(patch){return j('api/settings',patch)},importLog:function(text){return j('api/import-log',{text:text})},
     autostart:function(){return j('api/autostart')},setAutostart:function(on){return j('api/autostart',{on:!!on})},
     parts:function(){return j('api/parts')},setPart:function(id,on){return j('api/parts',{id:id,on:!!on})},
@@ -3066,6 +3068,9 @@ function streamWifi(h){
     if(w.wired)return n+' was on a cable';
     if(w.left)return(w.left==='steered'?'the router nudged '+n+' off a weak Wi-Fi link':n+(w.left==='joined'?' joined Wi-Fi':' left Wi-Fi'))+when+(sig?' ('+sig+')':'');
     return n+(w.signal?' had a '+sig:' was on Wi-Fi, signal not known'+link)}).join('; ')}
+// The devices a session is held against: its own when the streaming host named the one watching, else the ones marked for sessions with no name.
+function streamOn(x){return Array.isArray(x.watch)?x.watch:Array.isArray(S.snap.watch)?S.snap.watch:[]}
+function streamBusy(h){var b=h.busy;return b?'this computer was '+num(b.pc)+'% busy'+(b.usual==null?'':' (usually '+num(b.usual)+'%)')+', the monitor itself '+num(b.own)+'%':''}
 function streamSays(x){
   var H=Array.isArray(x.hiccups)?x.hiccups:[],more=num(x.more),n=H.length+more,by={};H.forEach(function(h){var k=streamWhy(h);by[k]=(by[k]||0)+1});
   var keys=Object.keys(STREAM_WHY).filter(function(k){return by[k]}),one=keys.length===1&&!more; // one cause for all of them is said once: "3 hiccups, all with no cause found"
@@ -3076,30 +3081,38 @@ function streamSays(x){
   // Said only when every hiccup the picture was asked for again at has a reading to go by, and none of the readings showed trouble: a weak or unknown signal, or leaving or joining, is trouble
   // whatever cause was named. With a device marked and no reading for some of them, that is said instead, so a line with no Wi-Fi words is not taken for "nothing wrong".
   var asked=H.filter(function(h){return h.kind==='lost'&&h.cause!==null}),seen=asked.filter(function(h){return Array.isArray(h.wifi)&&h.wifi.length}),fine=function(w){return w.wired||(!w.left&&w.signal&&w.signal!=='weak')};
-  if(seen.length<asked.length){if(Array.isArray(S.snap.watch)&&S.snap.watch.length)s.push(seen.length?'Nothing was read of the device you watch on at '+(asked.length-seen.length)+' of them.':'Nothing was read of the device you watch on then.')}
+  if(seen.length<asked.length){if(streamOn(x).length)s.push(seen.length?'Nothing was read of the device you watch on at '+(asked.length-seen.length)+' of them.':'Nothing was read of the device you watch on then.')}
   else if(seen.length&&seen.every(function(h){return h.wifi.every(fine)}))s.push(seen.every(function(h){return h.wifi.every(function(w){return w.wired})})?'The device watching was on a cable.':'The last reading of the device watching showed no Wi-Fi trouble.');
+  // How busy this computer was is told as read. It is not called the cause. Near full it is never called usual, though it may be.
+  var read=H.filter(function(h){return h.busy&&h.busy.usual!=null}),high=read.filter(function(h){return h.busy.high}).length;
+  if(high)s.push('This computer was busier than usual '+(high<n?'at '+high+' of them':n===1?'then':n===2?'at both':'at all of them')+'.');else if(read.length&&read.length===n&&read.every(function(h){return num(h.busy.pc)<90}))s.push('This computer was not much busier than usual.');
   if(x.how==='lost')s.push('It was cut off: the device watching stopped answering.');else if(x.how==='host')s.push('It was ended on this computer: the game was closed or the streaming host stopped.');else if(open)s.push('The log does not show how it ended, so it may have run longer.');
   return s.join(' ')}
 function streamTimes(x){
   var H=Array.isArray(x.hiccups)?x.hiccups:[];if(!H.length)return'';
-  var said=H.map(function(h){var w=streamWifi(h),base=h.cause==='network'?(num(h.lost)>0?'the ping log lost '+pl(num(h.lost),'ping'):'pings ran slow'):h.cause==='wifi'&&h.unwatched?'no ping log covers it':STREAM_SHORT[streamWhy(h)]||'';return esc(clock(h.ts))+(num(h.n)>1?' ('+num(h.n)+' times)':'')+': '+nb(esc(base+(w?(base?'; ':'')+w:'')))});
-  // With a Wi-Fi reading each hiccup is a line of its own: side by side they run together.
-  return'<p class="small muted streamtimes">'+said.join(H.some(function(h){return Array.isArray(h.wifi)&&h.wifi.length})?'<br>':' · ')+'</p>'}
+  var said=H.map(function(h){var w=[streamWifi(h),streamBusy(h)].filter(Boolean).join('; '),base=h.cause==='network'?(num(h.lost)>0?'the ping log lost '+pl(num(h.lost),'ping'):'pings ran slow'):h.cause==='wifi'&&h.unwatched?'no ping log covers it':STREAM_SHORT[streamWhy(h)]||'';return esc(clock(h.ts))+(num(h.n)>1?' ('+num(h.n)+' times)':'')+': '+nb(esc(base+(w?(base?'; ':'')+w:'')))});
+  // With a reading each hiccup is a line of its own: side by side they run together.
+  return'<p class="small muted streamtimes">'+said.join(H.some(function(h){return h.busy||Array.isArray(h.wifi)&&h.wifi.length})?'<br>':' · ')+'</p>'}
 // The devices the stream can be watched on, to mark: every device but this computer, by name, so a chip stays where it was pressed. A marked one no longer listed keeps a chip, so its mark can come off.
-function streamWho(){
-  var W=Array.isArray(S.snap.watch)?S.snap.watch:[],L=S.snap.devices.filter(function(d){return d.id!=='d-pc'&&!d.self}).sort(function(a,b){return a.name.localeCompare(b.name)});
-  var chip=function(id,name,note){var on=W.indexOf(id)>=0;return'<button class="fchip'+(on?' on':'')+'" data-watch="'+esc(id)+'" aria-pressed="'+on+'">'+esc(name)+(note?' <span class="c">'+esc(note)+'</span>':'')+'</button>'};
-  var chips=W.filter(function(id){return!dev(id)}).map(function(id){return chip(id,'A device no longer listed','')}).concat(L.map(function(d){return chip(d.id,d.name,d.conn==='Wired'?'cable':d.conn&&d.conn!=='Wi-Fi'?d.conn:'')}));
-  return chips.length?'<div class="suggest" role="group" aria-label="The devices you watch the stream on">'+chips.join('')+'</div>':'<p class="small muted" style="margin:10px 0 0">No other device is listed yet.</p>'}
+// Each name the streaming host paired a device under is picked for by itself. With several, each is a line of its own that opens.
+function streamWho(X){
+  var L=S.snap.devices.filter(function(d){return d.id!=='d-pc'&&!d.self}).sort(function(a,b){return a.name.localeCompare(b.name)}),names=[],gone='A device no longer listed';
+  X.forEach(function(x){if(names.indexOf(x.who||'')<0)names.push(x.who||'')});
+  return(names.join('')?'<p class="small muted" style="margin:10px 0 8px">These are the names your devices were paired under on the streaming host. Say which device each one is, once.</p>':'')+names.map(function(n){
+    var W=streamOn(X.find(function(x){return(x.who||'')===n})),many=names.length>1,open=!many||!!S.tbl['who:'+n];
+    var chip=function(id,name,note){var on=W.indexOf(id)>=0;return'<button class="fchip'+(on?' on':'')+'" data-watch="'+esc(id)+'"'+(n?' data-who="'+esc(n)+'"':'')+' aria-pressed="'+on+'">'+esc(name)+(note?' <span class="c">'+esc(note)+'</span>':'')+'</button>'};
+    var chips=W.filter(function(id){return!dev(id)}).map(function(id){return chip(id,gone,'')}).concat(L.map(function(d){return chip(d.id,d.name,d.conn==='Wired'?'cable':d.conn&&d.conn!=='Wi-Fi'?d.conn:'')}));
+    return(n||many?'<div class="li"><span class="tx"><b>'+esc(n||'Sessions with no name')+'</b><small style="white-space:normal">'+esc(W.length?W.map(function(id){var d=dev(id);return d?d.name:gone}).join(', '):'Not picked yet')+'</small></span>'+(many?'<button class="btn sm" data-tbl="'+esc('who:'+n)+'" aria-expanded="'+open+'" aria-label="'+esc((open?'Done with ':W.length?'Change ':'Pick ')+(n||'sessions with no name'))+'">'+(open?'Done':W.length?'Change':'Pick')+'</button>':'')+'</div>':'')+
+     (!open?'':chips.length?'<div class="suggest" role="group" aria-label="'+esc(n?'The devices that are '+n:'The devices you watch the stream on')+'">'+chips.join('')+'</div>':'<p class="small muted" style="margin:10px 0 0">No other device is listed yet.</p>')}).join('')}
 function streamCard(r){
   // can: this monitor keeps the marks. One from before them sends no list, and its naming route would take a mark for "clear this name", so nothing to pick is offered there.
-  var L=Array.isArray(r.sessions)?r.sessions:[],all=!!S.tbl.allstream,times=!!S.tbl.streamtimes,can=Array.isArray(S.snap.watch),who=can&&!!S.tbl.streamwho,marked=can&&S.snap.watch.length>0,cut=!all&&L.length>5,x=L[0];
+  var L=Array.isArray(r.sessions)?r.sessions:[],all=!!S.tbl.allstream,times=!!S.tbl.streamtimes,can=Array.isArray(S.snap.watch),who=can&&!!S.tbl.streamwho,marked=can&&L.every(function(s){return streamOn(s).length}),cut=!all&&L.length>5,x=L[0];
   var xn=x?(x.hiccups||[]).length+num(x.more):0,any=(cut?L.slice(0,5):L).some(function(s){return(s.hiccups||[]).length}),thin=L.some(function(s){return!s.detail});
   var btns=(L.length>5?'<button class="btn sm" data-tbl="allstream" aria-expanded="'+all+'">'+(all?'Show fewer':'Show all '+L.length)+'</button> ':'')+(any?'<button class="btn sm" data-tbl="streamtimes" aria-expanded="'+times+'">'+(times?'Hide the times':'When each hiccup was')+'</button> ':'')+(can?'<button class="btn sm" data-tbl="streamwho" aria-expanded="'+who+'">'+(who?'Done':marked?'Change the device you watch on':'Pick the device you watch on')+'</button>':'');
-  var rows=(cut?L.slice(0,5):L).map(function(s){return'<div class="li"><span class="tx"><b>'+esc(lostWhen(s.start))+'</b><small style="white-space:normal">'+esc(streamSays(s))+'</small></span><span class="num">'+esc(spanWords(((s.end||S.snap.ts)-s.start)/1000))+'</span></div>'+(times?streamTimes(s):'')}).join('');
+  var rows=(cut?L.slice(0,5):L).map(function(s){return'<div class="li"><span class="tx"><b>'+esc(lostWhen(s.start)+(s.who?', on '+s.who:''))+'</b><small style="white-space:normal">'+esc(streamSays(s))+'</small></span><span class="num">'+esc(spanWords(((s.end||S.snap.ts)-s.start)/1000))+'</span></div>'+(times?streamTimes(s):'')}).join('');
   return'<section class="card stream"><h2><span>Stream report card</span>'+(x?glance(xn||x.how==='lost'?'notice':'good',!x.end?'On now'+(xn?', '+pl(xn,'hiccup'):''):xn?pl(xn,'hiccup')+' last time':x.how==='lost'?'Last one cut off':x.detail&&x.how?'Last one smooth':''):'')+(r.sample?'<span class="tag">Sample</span>':'')+'</h2>'+
-   (L.length?'<div class="list">'+rows+'</div>'+(btns?'<div class="rowx">'+btns+'</div>':'')+(who?streamWho():''):'<p class="muted" style="margin:0">'+esc(r.note||'No streaming session in the log yet.')+'</p>')+
-   '<p class="small muted" style="margin:10px 0 0">'+nb(esc((r.sample?'':'From the streaming host\'s log on '+nm('pc')+'. ')+'A hiccup is a moment the device watching asked for the picture again, or this computer could not send or capture it. When the picture was asked for again, that moment is held against the ping log'+(marked?', and against the last reading of the device you watch on: its Wi-Fi signal, and whether it left Wi-Fi. Devices are read once a minute, so a stumble shorter than that leaves no mark there.':can&&L.length?'. Pick the device you watch on, and it is held against that device\'s Wi-Fi as well.':'.')+(thin&&!r.sample?' The log only notes the picture being asked for again when the streaming host\'s log level is Debug.':'')+(r.sample?' These sessions are made up.':r.note&&L.length?' '+r.note:'')))+'</p></section>'}
+   (L.length?'<div class="list">'+rows+'</div>'+(btns?'<div class="rowx">'+btns+'</div>':'')+(who?streamWho(L):''):'<p class="muted" style="margin:0">'+esc(r.note||'No streaming session in the log yet.')+'</p>')+
+   '<p class="small muted" style="margin:10px 0 0">'+nb(esc((r.sample?'':'From the streaming host\'s log on '+nm('pc')+'. ')+'A hiccup is a moment the device watching asked for the picture again, or this computer could not send or capture it. When the picture was asked for again, that moment is held against the ping log'+(can&&L.some(function(s){return streamOn(s).length})?', and against the last reading of the device you watch on: its Wi-Fi signal, and whether it left Wi-Fi. Devices are read once a minute, so a stumble shorter than that leaves no mark there.':can&&L.length?'. Pick the device you watch on, and it is held against that device\'s Wi-Fi as well.':'.')+(times&&L.some(function(s){return(s.hiccups||[]).some(function(h){return h.busy})})?' How busy this computer was is its processor, read every 10 seconds. Its graphics card is not read.':'')+(thin&&!r.sample?' The log only notes the picture being asked for again when the streaming host\'s log level is Debug.':'')+(r.sample?' These sessions are made up.':r.note&&L.length?' '+r.note:'')))+'</p></section>'}
 // The trouble list: each outage and slow stretch with its date and time, to hand to the internet provider. Three to start with, the rest behind a button.
 var TROUBLE_LIMIT='Each entry is this computer not reaching the internet, or reaching it slowly. It cannot tell whether the cause was the provider\'s line, a box in the house or the far end.';
 function troubleSays(x){return x.kind==='out'?'No internet for '+spanWords(x.seconds):'Slow for '+spanWords(num(x.minutes)*60)+(x.worstMs>0?', slowest ping '+num(x.worstMs).toLocaleString()+' ms':'')}
@@ -3797,7 +3810,7 @@ document.addEventListener('click',function(e){
   else if(d.drange){S.dhRange=d.drange;S.hover=null;fillDevHist()}
   else if(d.kind&&S.sheet){var kb=t.parentNode.querySelectorAll('button');for(var q=0;q<kb.length;q++){var on=kb[q]===t;kb[q].className=on?'on':'';kb[q].setAttribute('aria-pressed',on)}
     var hi=$('sheet').querySelector('.hd .ic');if(hi)hi.innerHTML=ico(d.kind);backend.kind(S.sheet,d.kind).then(tick)}
-  else if(d.watch){var wl=Array.isArray(S.snap.watch)?S.snap.watch:[],won=wl.indexOf(d.watch)<0;S.snap.watch=wl.filter(function(id){return id!==d.watch}).concat(won?[d.watch]:[]);render();backend.watch(d.watch,won).then(tick,tick)}
+  else if(d.watch){var wx=d.who?S.snap.streamReport.sessions.filter(function(x){return x.who===d.who}):[S.snap],won=wx[0].watch.indexOf(d.watch)<0;wx.forEach(function(x){x.watch=x.watch.filter(function(id){return id!==d.watch}).concat(won?[d.watch]:[])});render();backend.watch(d.watch,won,d.who).then(tick,tick)}
   else if(d.series){S.series=d.series;render()}
   else if(d.range){S.range=d.range;S.hover=null;render()}
   else if(d.seesf){S.sees=d.seesf;render()}

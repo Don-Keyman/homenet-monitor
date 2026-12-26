@@ -4,7 +4,7 @@ import fs, { mkdtempSync, rmSync, writeFileSync, appendFileSync, renameSync, uti
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSessionReader, createStreamTail, streamReport, STALE_MS, WAIT_MS, RETUNE_MS, READ_MS, LEFT_MS } from '../src/stream-report.js';
+import { createSessionReader, createStreamTail, streamReport, STALE_MS, WAIT_MS, RETUNE_MS, READ_MS, LEFT_MS, BUSY_MS, BUSIER } from '../src/stream-report.js';
 
 // Made-up log lines in the shape a Sunshine-family streaming host writes, in this computer's own time as the host does.
 const T0 = new Date(2026, 0, 31, 20, 0, 0).getTime(); const MIN = 60e3;
@@ -302,6 +302,86 @@ test('the picture asked for again as the device watching changes the quality is 
   assert.deepEqual(second.take()[0].hiccups, []);
 });
 
+// The lines that name the device watching, as one program built from Sunshine writes them: as a session is set up, and when the device changes the quality.
+const setup = (min, name) => line(min, `createVirtualDisplay called: client_uid='00000000-0000-0000-0000-000000000000' client_name='${name}' hdr_profile='' width=1920`, 'Debug');
+const resolving = (min, name) => line(min, `Resolving active virtual display device_id from guid=0 client_name='${name}'.`, 'Debug');
+
+test('a session carries the name the device watching was paired under, and no other word of the log', () => {
+  const who = (lines) => { const { done, open } = sessionsOf(lines); return [...done, ...(open ? [open] : [])].map((s) => s.who); };
+  assert.deepEqual(who([setup(-0.2, 'Den TV'), line(0, 'CLIENT CONNECTED'), line(20, 'CLIENT DISCONNECTED')]), ['Den TV']);
+  assert.deepEqual(who([setup(-0.2, 'Den TV'), resolving(-0.1, ''), line(0, 'CLIENT CONNECTED'), line(20, 'CLIENT DISCONNECTED')]), ['Den TV']); // a line with the name left out does not clear it
+  assert.deepEqual(who([setup(-0.2, ''), line(0, 'CLIENT CONNECTED'), line(20, 'CLIENT DISCONNECTED')]), [undefined]); // the words after an empty name are not taken for one
+  assert.deepEqual(who([resolving(-0.2, "Kids' tablet"), line(0, 'CLIENT CONNECTED')]), ["Kids' tablet"]); assert.deepEqual(who([setup(-0.2, "Kids' tablet"), line(0, 'CLIENT CONNECTED')]), ["Kids' tablet"]);
+  // Noted more than a minute before the session began, it was for one that never did.
+  assert.deepEqual(who([setup(-1, 'Den TV'), line(0, 'CLIENT CONNECTED')]), ['Den TV']); assert.deepEqual(who([setup(-1.01, 'Den TV'), line(0, 'CLIENT CONNECTED')]), [undefined]);
+  // Changing the quality names it too, when nothing did before. The same words after it has left name nobody.
+  assert.deepEqual(who([line(0, 'CLIENT CONNECTED'), line(5, 'Client [Den TV] set runtime bitrate to 20000 kbps'), line(20, 'CLIENT DISCONNECTED')]), ['Den TV']);
+  assert.deepEqual(who([setup(-0.2, 'Den TV'), line(0, 'CLIENT CONNECTED'), line(5, 'Client [Tablet] set runtime bitrate to 20000 kbps')]), ['Den TV']);
+  assert.deepEqual(who([line(0, 'CLIENT CONNECTED'), line(20, 'CLIENT DISCONNECTED'), line(20.1, 'Bitrate change requested by [Den TV] but no matching active session was found', 'Warning')]), [undefined]);
+  // The next device being set up while one is still watching belongs to the next session, not to the one going.
+  assert.deepEqual(who([setup(-0.2, 'Den TV'), line(0, 'CLIENT CONNECTED'), setup(30, 'Tablet'), line(30.1, 'CLIENT CONNECTED')]), ['Den TV', 'Tablet']);
+  assert.deepEqual(who([line(0, 'CLIENT CONNECTED'), setup(30, 'Tablet'), line(40, 'CLIENT DISCONNECTED')]), [undefined]);
+  assert.equal(who([setup(-0.2, 'x'.repeat(200)), line(0, 'CLIENT CONNECTED')])[0].length, 40);
+  const saved = JSON.stringify(sessionsOf([setup(-0.2, 'Den TV'), line(0, 'CLIENT CONNECTED'), line(20, 'CLIENT DISCONNECTED')]).done); assert.doesNotMatch(saved, /client_uid|0000-|hdr|createVirtual/);
+});
+
+test('the paired name is there after a restart, and what an earlier version saved without names is gone through again', () => {
+  const dir = tmp(); const file = join(dir, 'host.log'); let now = at(36);
+  try {
+    writeFileSync(file, `${[setup(-0.2, 'Den TV'), line(0, 'CLIENT CONNECTED'), line(20, 'CLIENT DISCONNECTED'), setup(29.9, 'Tablet'), line(30, 'CLIENT CONNECTED'), line(35, 'Opus initialized: 48 kHz')].join('\n')}\n`);
+    const first = createStreamTail({ path: file, now: () => now }); first.read(); const kept = JSON.parse(JSON.stringify(first.state()));
+    assert.deepEqual(first.sessions().map((s) => [s.who, s.end]), [['Den TV', at(20)], ['Tablet', null]]);
+    appendFileSync(file, `${line(38, 'CLIENT DISCONNECTED')}\n`); now = at(39);
+    const next = createStreamTail({ path: file, now: () => now, kept }); next.read(); assert.deepEqual(next.sessions().map((s) => [s.who, s.end]), [['Den TV', at(20)], ['Tablet', at(38)]]);
+    // Saved by a version that kept no names, a minute ago: not carried on from, so the names are found. A session whose log is gone stays as it was.
+    const { v, ...old } = kept; const bare = ({ who, ...s }) => s; assert.ok(v);
+    const before = { ...old, done: [{ ...bare(kept.done[0]), start: at(-500), end: at(-400) }, ...old.done.map(bare)], open: null };
+    const again = createStreamTail({ path: file, now: () => now, kept: before }); again.read();
+    assert.deepEqual(again.sessions().map((s) => [s.start, s.who, s.end]), [[at(-500), undefined, at(-400)], [at(0), 'Den TV', at(20)], [at(30), 'Tablet', at(38)]]);
+    // Not read for hours with a session open: it is listed with its end not known, and with its name.
+    rmSync(file); const lost = createStreamTail({ path: file, now: () => at(300), kept }); assert.deepEqual(lost.sessions().map((s) => [s.who, s.how, s.end]), [['Den TV', 'left', at(20)], ['Tablet', null, at(35)]]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('more log than one read takes: a session going as the monitor is updated is carried on, and one whose end was passed over is not joined to the next', () => {
+  const dir = tmp(); const file = join(dir, 'host.log'); let now = at(1); const fill = (from, to, mb) => Array.from({ length: mb * 640 }, (_, i) => line(from + (to - from) * i / (mb * 640), 'x'.repeat(1600), 'Debug')); const text = (lines) => `${lines.join('\n')}\n`;
+  try {
+    writeFileSync(file, text([line(0, 'CLIENT CONNECTED'), line(0.9, 'x', 'Debug')])); const first = createStreamTail({ path: file, now: () => now }); first.read();
+    for (let m = 6; m <= 60; m += 6) { appendFileSync(file, text(fill(m - 5, m, 0.3))); now = at(m); first.read(); }
+    const { v, ...old } = JSON.parse(JSON.stringify(first.state())); assert.ok(v); appendFileSync(file, text([line(90, ...AGAIN), line(120, 'CLIENT DISCONNECTED')])); now = at(60.5);
+    const next = createStreamTail({ path: file, now: () => now, kept: old }); next.read(); assert.deepEqual(brief(next), [[at(0), at(120), 'left', 1]]);
+    // Two files, gone through from the start: the first ends with a session open, and the lines that end it are in the part of the second that is passed over.
+    const older = join(dir, 'a.log'); const newer = join(dir, 'b.log'); rmSync(file); now = at(800); writeFileSync(older, text([line(0, 'CLIENT CONNECTED'), line(20, 'x', 'Debug')])); utimesSync(older, at(20) / 1e3, at(20) / 1e3);
+    writeFileSync(newer, text([line(600, BANNER), line(601, 'CLIENT CONNECTED'), ...fill(602, 699, 2.5), line(700, 'CLIENT DISCONNECTED')])); utimesSync(newer, at(700) / 1e3, at(700) / 1e3);
+    const both = createStreamTail({ path: dir, now: () => now }); both.read(); assert.deepEqual(brief(both), [[at(0), at(20), null, 0]]);
+    // The same with no pause between the files, as when the host rolls its log in mid-session: it is one session still.
+    writeFileSync(newer, text([...fill(20.1, 24, 2.5), line(25, 'CLIENT DISCONNECTED')])); utimesSync(newer, at(700) / 1e3, at(700) / 1e3);
+    const rolled = createStreamTail({ path: dir, now: () => now }); rolled.read(); assert.deepEqual(brief(rolled), [[at(0), at(25), 'left', 0]]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('each hiccup says how busy this computer was around it, what was usual, and the monitor\'s share of that same reading', () => {
+  const now = at(200); const h = (ts, kind = 'lost', to = ts) => ({ ts, to, kind, n: 1 });
+  const every = (from, to, pc) => Array.from({ length: (to - from) * 6 }, (_, i) => ({ ts: at(from) + i * 10e3, down: pc, up: 0.24 }));
+  const put = (list, ts, down, up) => list.filter((r) => Math.abs(r.ts - ts) > 5e3).concat({ ts, down, up });
+  let busy = every(0, 60, 21); busy = put(busy, at(10) + 4e3, 62.4, 0.31); busy = put(busy, at(10) + 24e3, 99, 9); busy = put(busy, at(20) - 7e3, 40.4, 1); busy = put(busy, at(30) + 90e3, 80, 3);
+  const session = { start: at(0), end: at(60), how: 'left', detail: true, more: 0, hiccups: [h(at(10)), h(at(20)), h(at(30), 'send', at(31.6)), h(at(40), 'screen')] };
+  const r = (s, rows, t = now) => streamReport([s], { busy: rows, now: t }).sessions[0].hiccups.map((x) => x.busy);
+  assert.deepEqual(r(session, busy), [{ pc: 62, own: 0.3, usual: 21, high: true }, { pc: 40, own: 1, usual: 21, high: false }, { pc: 80, own: 3, usual: 21, high: true }, { pc: 21, own: 0.2, usual: 21, high: false }]);
+  assert.equal(BUSY_MS, 12e3); assert.equal(BUSIER, 20);
+  // Told by the figures as shown: 40.6 and 20.6 are 41 and 21, which is 20 apart. Over a run of minutes it is the middle reading: one busy moment in it does not speak for all of it.
+  const near = every(0, 60, 20.6); assert.deepEqual(r({ ...session, hiccups: [h(at(20))] }, put(near, at(20) + 3e3, 40.6, 0))[0], { pc: 41, own: 0, usual: 21, high: true });
+  const run = (min) => r({ ...session, hiccups: [h(at(10), 'lost', at(10 + min))] }, put(near, at(11) + 3e3, 70, 0))[0].pc; assert.equal(run(2), 70); assert.equal(run(2.1), 21); assert.equal(run(25), 21);
+  // Being busy is told and not blamed: the cause stays what it was.
+  assert.deepEqual(streamReport([session], { busy, now }).sessions[0].hiccups[0], { ts: at(10), kind: 'lost', n: 1, cause: 'unwatched', busy: { pc: 62, own: 0.3, usual: 21, high: true } });
+  // Only readings from the session itself count toward its usual, and two minutes of them are needed to have one.
+  assert.equal(r(session, [...every(-60, -1, 95), ...busy, ...every(61, 200, 95)])[3].usual, 21); assert.equal(r({ ...session, end: null }, busy)[3].usual, 21);
+  const short = every(39, 41, 30); assert.equal(short.length, 12); assert.deepEqual(r(session, short)[3], { pc: 30, own: 0.2, usual: 30, high: false }); assert.deepEqual(r(session, short.slice(1))[3], { pc: 30, own: 0.2, usual: null, high: false });
+  // No reading near it (from before this was kept, or the monitor was being started): nothing is said. One too new waits, like its cause.
+  assert.equal(r(session, short)[0], undefined); assert.ok(!('busy' in streamReport([session], { now }).sessions[0].hiccups[0]));
+  assert.deepEqual(r({ ...session, end: null }, busy, at(40) + WAIT_MS - 1).map(Boolean), [true, true, true, false]);
+});
+
 test('each hiccup is held against what was last read of the device watching: a cable, its signal, leaving Wi-Fi, and nothing when nothing was read', () => {
   const now = at(200); const slot = (min) => Math.floor(at(min) / MIN) * MIN; const TV = 'm-020000000021'; const PAD = 'm-020000000022'; const OTHER = 'm-020000000023';
   const h = (min, kind = 'lost', n = 1, toMin = min) => ({ ts: at(min), to: at(toMin), kind, n });
@@ -355,6 +435,9 @@ test('each hiccup is held against what was last read of the device watching: a c
   const bare = streamReport(sessions, { ping, readings, events, now });
   assert.ok(bare.sessions[0].hiccups.every((x) => !('wifi' in x) && x.cause !== 'wifi'));
   assert.deepEqual(bare.sessions[0].hiccups[1], { ts: at(20), kind: 'lost', n: 1, cause: 'unknown' });
+  // A session that says which devices it was watched on is held against those, and hands them on with its name; one that does not, against the marks.
+  const named = streamReport([{ ...sessions[0], who: 'Tablet', watch: [PAD] }, { ...sessions[0], start: at(-1) }], { ping, watch: [TV], readings, events, now }).sessions;
+  assert.deepEqual([named[0].who, named[0].watch], ['Tablet', [PAD]]); assert.deepEqual(named[0].hiccups[2].wifi, [{ id: PAD, wired: true }]); assert.ok(!('who' in named[1])); assert.deepEqual(named[1].hiccups[2].wifi.map((w) => w.id), [TV]);
   // What the device did before the session began (waking up and joining Wi-Fi) is not told with the session's first hiccup; the same thing after it began is.
   const early = (joinedAt) => streamReport([{ start: at(0), end: null, how: null, detail: true, more: 0, hiccups: [h(0.4)] }], { ping: [{ ts: slot(0), down: 60, up: 0 }], watch: [TV], readings: [read(0.2, TV, -50, 1201)], events: [{ ts: joinedAt, kind: 'wifi-join', device: TV }], now }).sessions[0].hiccups[0];
   assert.deepEqual(early(at(0) - 1), { ts: at(0.4), kind: 'lost', n: 1, cause: 'unknown', wifi: [{ id: TV, rssi: -50, signal: 'strong', linkMbps: 1201 }] });
@@ -496,7 +579,47 @@ test('the page says what was last read of the device watching at each hiccup, an
   const gone = await open(report, ['m-gone']); await gone.click({ tbl: 'streamwho' });
   assert.match(card(gone), /<div class="suggest" role="group" aria-label="The devices you watch the stream on"><button class="fchip on" data-watch="m-gone" aria-pressed="true">A device no longer listed<\/button>/);
   // A card with no session yet offers nothing to pick, and does not say to.
-  assert.ok(!card(await open({ sessions: [] }, ['d-tv'])).includes('streamwho')); assert.doesNotMatch(card(await open({ sessions: [] }, [])), /Pick the device/);
+  assert.ok(!card(await open({ sessions: [] }, ['d-tv'])).includes('streamwho')); assert.doesNotMatch(card(await open({ sessions: [] }, [])), /Pick the device|last reading of/);
+});
+
+test('the page names the device each session was on, says how busy this computer was, and asks which device each paired name is', async () => {
+  const { createDemo } = await import('../src/sources/demo.js'); const { makeBrief } = await import('../src/analyst.js'); const { coverage } = await import('../src/coverage.js'); const { loadPage } = await import('./helpers/page.js');
+  const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url)); const NOON = new Date(2026, 0, 10, 12).getTime(); const H = 3600e3;
+  const open = async (sessions) => {
+    const snap = createDemo({ start: NOON }).snapshot(NOON); snap.brief = makeBrief(snap); snap.coverage = coverage({ mode: 'demo' }); snap.watch = ['d-ps']; snap.streamReport = { sessions };
+    const page = await loadPage(PAGE, { hash: '#activity', prefs: { style: 'plain' }, answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': () => snap, 'api/name': { ok: true } } });
+    return Object.assign(page, { card: () => (page.html().match(/<section class="card stream">.*?<\/section>/) || [''])[0] });
+  };
+  const ran = (pc, usual, own = 0.3) => ({ pc, own, usual, high: usual !== null && pc - usual >= 20 }); const hic = (h, busy, more = {}) => ({ ts: NOON - h * H, kind: 'lost', n: 1, cause: 'unknown', ...(busy ? { busy } : {}), ...more });
+  const row = (from, hiccups, who, watch) => ({ start: NOON - from * H, end: NOON - (from - 1) * H, how: 'left', detail: true, more: 0, hiccups, ...(who ? { who, watch } : {}) });
+  const EVIL = 'Den <b>"TV"</b> & \'co\'';
+  const page = await open([
+    row(3, [hic(2.5, ran(62, 21)), hic(2.2, ran(24, 21))], 'Couch', []), row(27, [hic(26.5, ran(90, 21, 4.5))], EVIL, ['d-tv']), row(51, [hic(50.5, ran(70, 21)), hic(50.2, ran(71, 21))], 'Couch', []),
+    row(75, [hic(74.5, ran(22, 21)), hic(74.2, ran(35, 21))]), row(99, [hic(98.5, ran(22, 21)), hic(98.2)], 'Couch', []), row(123, [hic(122.5, ran(50, null))], 'Couch', []), row(147, [hic(146.5, ran(70, 21)), hic(146.4, ran(70, 21)), hic(146.2, ran(70, 21))], 'Couch', []), row(171, [hic(170.5, ran(100, 85))], 'Couch', []),
+  ]); const c = page.card; page.click({ tbl: 'allstream' }); await page.settle();
+  const rows = () => [...c().matchAll(/<div class="li"><span class="tx"><b>(.*?)<\/b><small style="white-space:normal">(.*?)<\/small>/g)].map((m) => [m[1].replace(/^.*?[AP]M/, 'T').replace(/&#39;/g, "'").replace(/&quot;/g, '"'), m[2]]);
+  assert.deepEqual(rows().map((r) => r[0]), ['T, on Couch', 'T, on Den &lt;b&gt;"TV"&lt;/b&gt; &amp; \'co\'', 'T, on Couch', 'T', 'T, on Couch', 'T, on Couch', 'T, on Couch', 'T, on Couch']); // the name as it was typed when pairing, never as markup; none, and nothing is said
+  // Said beside the cause, never as the cause. With a reading missing, or none to call usual, nothing is claimed for the session.
+  assert.deepEqual(rows().map((r) => r[1].replace(/^.*no cause found\. ?/, '')), ['This computer was busier than usual at 1 of them.', 'Nothing was read of the device you watch on then. This computer was busier than usual then.', 'This computer was busier than usual at both.', 'Nothing was read of the device you watch on then. This computer was not much busier than usual.', '', '', 'This computer was busier than usual at all of them.', '']); // a processor near full all session is not told as nothing to see
+  assert.ok(rows().every((r) => /with no cause found\./.test(r[1]))); assert.doesNotMatch(c(), /graphics card/);
+  page.click({ tbl: 'streamtimes' }); await page.settle();
+  const times = [...c().matchAll(/<p class="small muted streamtimes">(.*?)<\/p>/g)].map((m) => m[1].replace(/\d+:\d\d\s?[AP]M/g, 'T').split('<br>')); const none = 'T: cause not known, the ping log lost nothing';
+  assert.deepEqual(times[0], [`${none}; this computer was 62% busy (usually 21%), the monitor itself 0.3%`, `${none}; this computer was 24% busy (usually 21%), the monitor itself 0.3%`]);
+  assert.deepEqual(times[4], [`${none}; this computer was 22% busy (usually 21%), the monitor itself 0.3%`, none]); assert.deepEqual(times[5], [`${none}; this computer was 50% busy, the monitor itself 0.3%`]);
+  assert.match(c(), /and against the last reading of the device you watch on.*leaves no mark there\./); // said as soon as one session is held against a device, though another is not picked for yet
+  assert.match(c(), /How busy this computer was is its processor, read every 10 seconds\. Its graphics card is not read\./);
+  // One line for each paired name, and one for the sessions with none. Each opens by itself, and a press is sent with its name.
+  assert.match(c(), />Pick the device you watch on<\/button>/); page.click({ tbl: 'streamwho' }); await page.settle();
+  const lines = () => rows().slice(8); assert.deepEqual(lines(), [['Couch', 'Not picked yet'], ['Den &lt;b&gt;"TV"&lt;/b&gt; &amp; \'co\'', 'Living room TV'], ['Sessions with no name', 'PlayStation']]);
+  assert.match(c(), /These are the names your devices were paired under on the streaming host\. Say which device each one is, once\./); assert.ok(!c().includes('data-watch='));
+  assert.deepEqual([...c().matchAll(/data-tbl="who:[^"]*" aria-expanded="(\w+)" aria-label="([^"]*)">(\w+)</g)].map((m) => [m[1], m[2].slice(0, 12), m[3]]), [['false', 'Pick Couch', 'Pick'], ['false', 'Change Den &', 'Change'], ['false', 'Change sessi', 'Change']]);
+  page.click({ tbl: 'who:Couch' }); await page.settle(); assert.match(c(), /<div class="suggest" role="group" aria-label="The devices that are Couch">/); assert.match(c(), /data-watch="d-ipad" data-who="Couch" aria-pressed="false"/); assert.ok(!c().includes('aria-pressed="true"'));
+  const sent = page.click({ watch: 'd-ipad', who: 'Couch' }); assert.match(lines()[0][1], /^iPad/); assert.equal(lines()[2][1], 'PlayStation'); assert.match(c(), /data-watch="d-ipad" data-who="Couch" aria-pressed="true"/); await sent; // at once, on every session under that name
+  await page.click({ watch: 'd-tv', who: EVIL }); await page.click({ watch: 'd-tv' });
+  assert.deepEqual(page.calls.filter((x) => x.url === 'api/name').map((x) => x.body), [{ id: 'd-ipad', watch: true, who: 'Couch' }, { id: 'd-tv', watch: false, who: EVIL }, { id: 'd-tv', watch: true }]);
+  // One name only: its devices are there to press at once. Every session known: the card offers to change it, not to pick.
+  const one = await open([row(3, [hic(2.5)], 'Couch', ['d-tv'])]); assert.match(one.card(), />Change the device you watch on<\/button>/); one.click({ tbl: 'streamwho' }); await one.settle();
+  assert.match(one.card(), /data-watch="d-tv" data-who="Couch" aria-pressed="true"/); assert.doesNotMatch(one.card(), /data-tbl="who:/); assert.doesNotMatch(one.card(), /undefined|NaN|\[object|null/);
 });
 
 test('in the app: off without a place for the log, read once a minute with one, and off at once when the part is switched off', async () => {
@@ -597,6 +720,9 @@ test('in the app: while a session is on the readers\' word on each device is kep
       assert.equal(await post({ id: PAD, watch: false }), 200); assert.equal(await post({ id: id(99), watch: false }), 200);
       assert.deepEqual(app.snapshot().watch, [TV]); assert.equal(app.snapshot().streamReport.sessions[0].hiccups[0].cause, 'wifi');
     } finally { await server.close(); }
+    // How busy this computer was is kept while a session is on, from the figures the monitor's own footprint already takes, and rides on the hiccup.
+    for (let i = 0; i < 40; i++) store.putSample(at(10) + i * 10e3, 'busy', i === 3 ? 70 : 20, 0.2);
+    now = at(22); app.streamReportStep(); assert.deepEqual(app.snapshot().streamReport.sessions[0].hiccups[0].busy, { pc: 70, own: 0.2, usual: 20, high: true });
     // At most twelve are kept, the oldest mark going first, and the marks are there after a restart.
     for (let i = 30; i < 45; i++) app.setWatch(id(i), true);
     assert.equal(app.snapshot().watch.length, 12); assert.ok(!app.snapshot().watch.includes(TV)); assert.deepEqual(store.get('watch'), app.snapshot().watch);
@@ -604,6 +730,53 @@ test('in the app: while a session is on the readers\' word on each device is kep
   } finally { await app.stop(); }
   const again = make(later);
   try { await again.start(); assert.equal(again.snapshot().watch.length, 12); assert.equal(again.snapshot().watch.at(-1), id(44)); } finally { await again.stop(); rmSync(home, { recursive: true, force: true }); }
+});
+
+test('in the app: the device watching is found by the name it was paired under, or is what the owner said of that name', async () => {
+  const { createApp } = await import('../src/app.js'); const { Store } = await import('../src/store.js'); const { DEFAULTS } = await import('../src/config.js'); const { createServer } = await import('../src/server.js');
+  const home = tmp(); const now = at(20); const store = new Store(); const later = new Store();
+  const config = structuredClone({ ...DEFAULTS, home, pc: { ...DEFAULTS.pc, enabled: false }, gateway: { ...DEFAULTS.gateway, enabled: false } });
+  const mac = (n) => `02:00:00:00:00:${n}`; const id = (n) => `m-0200000000${n}`; const TV = id(21); const PAD = id(22); const TV2 = id(23);
+  const row = (n, who) => ({ start: at(n), end: at(n + 2), how: 'left', detail: true, more: 0, hiccups: [{ ts: at(n + 1), to: at(n + 1), kind: 'lost', n: 1 }], ...(who ? { who } : {}) });
+  let list = [row(0, 'TV'), row(3, 'Couch'), row(6), row(9, 'den tv')]; const ran = [{ ts: at(19), pc: 33, own: 0.2 }, { ts: at(19) + 10e3, pc: 0, own: 0 }];
+  const make = (st) => createApp({ config, store: st, now: () => now, sources: { footprint: { start() {}, tick() {}, onProbe() {}, read: () => null, busy: () => ran }, streamTail: { read() {}, sessions: () => list, note: () => null } }, secrets: { read: () => null, has: () => false } });
+  const app = make(store); const on = (a = app) => Object.fromEntries(a.snapshot().streamReport.sessions.map((s) => [s.who || '-', s.watch]));
+  try {
+    await app.start(); app.monitor.onRouterClients([{ mac: mac(21), name: 'Den-TV', conn: '5 GHz', rssi: -80 }, { mac: mac(22), name: 'Made-up tablet', conn: 'Wired' }], at(1), 'web'); // read in the first session
+    store.putSample(at(1), `sig:${TV}`, -80, 144); store.putSample(at(4), `sig:${PAD}`, 1, 0); store.putSample(at(10), `sig:${TV}`, -50, 1201); app.streamReportStep();
+    app.monitor.onRouterClients([{ mac: mac(25), name: 'Couch', conn: 'Wired' }], at(1), 'web'); app.monitor.devices.get(mac(25)).self = true; app.streamReportStep(); // this computer is on the list too, and never watches itself
+    // One device's own name fits: it is the one, with nothing marked. A name that fits none has nothing to go by, and a session with no name says so by carrying none.
+    assert.deepEqual(on(), { TV: [TV], Couch: [], '-': undefined, 'den tv': [TV] });
+    const wifi = (who) => app.snapshot().streamReport.sessions.find((s) => (s.who || '-') === who).hiccups[0].wifi;
+    assert.equal(wifi('TV')[0].signal, 'weak'); assert.equal(wifi('Couch'), undefined); assert.equal(wifi('den tv')[0].signal, 'strong');
+    const server = createServer(app, { port: 0, bind: '127.0.0.1' }); const base = `http://127.0.0.1:${await server.listen()}`;
+    try {
+      const post = async (body) => (await fetch(`${base}/api/name`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).status;
+      // Said once for a name, it holds for that name alone. Only a name a listed session has, and only a device the monitor has seen.
+      assert.equal(await post({ id: PAD, watch: true, who: 'Couch' }), 200); assert.deepEqual(on(), { TV: [TV], Couch: [PAD], '-': undefined, 'den tv': [TV] }); assert.deepEqual(wifi('Couch'), [{ id: PAD, wired: true }]); assert.deepEqual(app.snapshot().watch, []);
+      assert.equal(await post({ id: PAD, watch: true, who: 'Somebody' }), 404); assert.equal(await post({ id: PAD, watch: false, who: 'Somebody' }), 404); assert.equal(await post({ id: id(99), watch: true, who: 'Couch' }), 404); assert.deepEqual(store.get('watchers'), { Couch: [PAD] });
+      // A press on a name that was matched by itself starts from what is shown.
+      assert.equal(await post({ id: PAD, watch: true, who: 'TV' }), 200); assert.deepEqual(on().TV, [TV, PAD]); assert.equal(await post({ id: TV, watch: false, who: 'TV' }), 200); assert.deepEqual(on().TV, [PAD]);
+      assert.equal(await post({ id: TV, watch: false, who: 'den tv' }), 200); assert.deepEqual(on()['den tv'], []); // and it stays off
+      assert.equal(await post({ id: TV, watch: true, who: 'TV' }), 200); assert.equal(await post({ id: PAD, watch: false, who: 'TV' }), 200); assert.deepEqual(on().TV, [TV]);
+    } finally { await server.close(); }
+    // Two devices that fit settle nothing; one with exactly that name is the one even so.
+    app.monitor.onRouterClients([{ mac: mac(21), name: 'Den-TV', conn: '5 GHz' }, { mac: mac(23), name: 'Loft TV', conn: '5 GHz' }, { mac: mac(24), conn: '5 GHz' }], now, 'web');
+    list = [row(0, 'Loft'), row(3, 'tv'), row(6, 'DEN TV'), row(9, 'My Loft TV!'), row(12, 'Device'), row(15, '!!'), row(18, 'V')]; app.streamReportStep();
+    assert.deepEqual(on(), { Loft: [TV2], tv: [], 'DEN TV': [TV], 'My Loft TV!': [TV2], Device: [], '!!': [], V: [] }); // a part of a word is no fit, nor is a device with no name of its own
+    list = [row(3, 'TV'), row(6, 'tv')]; app.setWatch(PAD, true); app.streamReportStep(); assert.deepEqual(on(), { TV: [TV], tv: [] }); // "TV" was said; "tv" fits two, and a mark made for sessions with no name is not taken for it
+    app.rename(TV2, 'tv'); app.streamReportStep(); assert.deepEqual(on().tv, [TV2]); app.rename(TV2, ''); // the name the owner gave a device counts, and exactly that name wins over the marks
+    list = [row(0, 'Loft'), row(3)]; app.streamReportStep(); assert.deepEqual(on(), { Loft: [], '-': undefined }); app.setWatch(TV2, true); assert.deepEqual(on().Loft, [TV2]); app.setWatch(TV2, false); // a part of a name does not go against a mark
+    // A device a name was said to be is not let go with the ones long unseen.
+    assert.ok(app.monitor.watchers.get('Couch').includes(PAD)); app.setWatch(PAD, false); assert.ok(!app.monitor.watch.has(PAD));
+    app.monitor.devices.get(mac(22)).lastSeen = 1; for (let i = 0; app.monitor.devices.size < 2100; i++) app.monitor.devices.set(`x${i}`, { ...app.monitor.devices.get(mac(24)), mac: `x${i}`, id: `x${i}`, lastSeen: at(1) + i });
+    app.monitor.dropOldestUnseen(); assert.ok(app.monitor.devices.size < 2100); assert.ok(app.monitor.devices.has(mac(22)));
+    // Only while a session is on is this computer's own load kept, zero included.
+    assert.deepEqual(store.samples('busy', 0, now), []); list = [{ ...row(18, 'TV'), end: null, how: null }]; app.streamReportStep(); assert.deepEqual(store.samples('busy', 0, now).map((r) => [r.ts, r.down, r.up]), [[at(19), 33, 0.2], [at(19) + 10e3, 0, 0]]);
+    list = [{ ...row(9, 'TV'), end: at(10) + 1e3 }]; store.putSample(at(10) + 8e3, 'busy', 77, 0.4); app.streamReportStep(); assert.deepEqual(app.snapshot().streamReport.sessions[0].hiccups[0].busy, { pc: 77, own: 0.4, usual: null, high: false }); // a hiccup as the session ends has its reading from just after
+    later.set('watchers', JSON.parse(JSON.stringify(store.get('watchers'))));
+  } finally { await app.stop(); }
+  const again = make(later); try { await again.start(); list = [row(0, 'Couch')]; again.streamReportStep(); assert.deepEqual(on(again), { Couch: [PAD] }); } finally { await again.stop(); rmSync(home, { recursive: true, force: true }); }
 });
 
 test('the sample page shows the card, and nothing in it is a real name or address', async () => {
@@ -617,6 +790,7 @@ test('the sample page shows the card, and nothing in it is a real name or addres
   const w = streamReportSample(at(0), ['d-tv']); const seen = w.sessions.flatMap((s) => s.hiccups.filter((h) => h.wifi));
   assert.equal(seen.length, 5); assert.ok(seen.every((h) => h.kind === 'lost' && h.wifi.length === 1 && h.wifi[0].id === 'd-tv'));
   assert.deepEqual(seen.map((h) => h.cause), ['unknown', 'network', 'wifi', 'wifi', 'network']); assert.deepEqual(seen.map((h) => h.wifi[0].signal), ['strong', 'strong', 'weak', 'good', 'good']); assert.equal(seen[3].wifi[0].left, 'left');
+  assert.ok(w.sessions.every((s) => s.who === 'Living room' && s.watch[0] === 'd-tv' && s.hiccups.every((h) => h.busy.pc > 0 && h.busy.own < 1))); assert.equal(w.sessions.flatMap((s) => s.hiccups).filter((h) => h.busy.high).length, 2);
   assert.ok(w.sessions.every((s) => s.hiccups.every((h) => h.kind !== 'lost' || h.wifi))); // every such hiccup in the sample has a reading, so its card never says one was missing
   // The sample house marks its living room TV, and the mark can be moved like on the real page.
   const { createDemo } = await import('../src/sources/demo.js'); const house = createDemo({ start: at(0) });

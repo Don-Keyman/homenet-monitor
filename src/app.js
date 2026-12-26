@@ -22,7 +22,7 @@ import { readClaudeUsage, createUsageKeeper } from './claude-usage.js';
 import { createPingTail, pingReport } from './ping-log.js';
 import { pingTargetOk, launchPingLog } from './ping-keep.js';
 import { wifiDrops } from './wifi-drops.js';
-import { createStreamTail, streamReport, READ_MS, LEFT_MS, NEAR_MS } from './stream-report.js';
+import { createStreamTail, streamReport, READ_MS, LEFT_MS, NEAR_MS, BUSY_MS } from './stream-report.js';
 import { whatThen, THEN_SPAN_MS } from './then.js';
 import { Limiter } from './auth.js';
 import { isPushKey, PUSH_KEY_NAME, gatewayProblem, webProblem, routerSide, routerSideProblem, NO_ROUTER_SIDE, TWO_ROUTER_SIDES, pickGateway, gatewayCandidates, ownNetworks, OLD_SYSLOG_BIND, pushOptions, senderProblem, senderOf, senderNote, listenAddressFor, pushPortProblem } from './config.js';
@@ -178,12 +178,16 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
   const streamOn = () => !(config.streamReport && config.streamReport.enabled === false);
   // While a session is on, what the readers last said of each device is kept with it: its signal and Wi-Fi link speed, or 1 for a cable. Nothing is asked
   // for this. It is every device, so one marked later as the device the stream is watched on has its readings from the sessions before.
-  const keepSignals = () => db.tx(() => { for (const d of monitor.signals()) db.putSample(d.at, `sig:${d.id}`, d.wired ? 1 : d.rssi < 0 ? d.rssi : 0, d.linkMbps > 0 ? d.linkMbps : 0); });
+  // How busy this computer was, and how much of that was the monitor, is kept beside it: the last two minutes each time, so none is missed between two reads.
+  const keepReadings = () => db.tx(() => {
+    for (const d of monitor.signals()) db.putSample(d.at, `sig:${d.id}`, d.wired ? 1 : d.rssi < 0 ? d.rssi : 0, d.linkMbps > 0 ? d.linkMbps : 0);
+    for (const b of foot.busy()) db.putSample(b.ts, 'busy', b.pc, b.own);
+  });
   const streamStep = () => {
     if (!streamTail || stopped || !streamOn()) return;
     const on = () => streamTail.sessions().some((x) => x.end == null); const was = on(); // the read that finds a session over still keeps the latest reading, which can be from just after its end
     streamTail.read(); if (streamTail.state) db.set('streamReport', streamTail.state());
-    if (was || on()) { try { keepSignals(); } catch (e) { console.error(`[netmon] The Wi-Fi readings for the stream report card could not be kept: ${plain(e)}`); } }
+    if (was || on()) { try { keepReadings(); } catch (e) { console.error(`[netmon] The readings for the stream report card could not be kept: ${plain(e)}`); } }
     streamKept = { at: -Infinity, report: null };
   };
   // Each hiccup is held against the ping log's minutes already saved here, worked out again at most once a minute.
@@ -192,14 +196,15 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
     if (ts - streamKept.at >= 60e3 || ts < streamKept.at) {
       let report = null;
       try {
-        const list = streamTail.sessions().slice(-STREAM_SHOWN);
+        const list = streamTail.sessions().slice(-STREAM_SHOWN).map((x) => (x.who ? { ...x, watch: monitor.watchedOn(x.who) } : x));
         // Only the minutes from a session's first hiccup to its last are looked up: a session with none asks the history nothing.
         const rows = (link) => list.flatMap((x) => { const t = (x.hiccups || []).flatMap((h) => [h.ts, h.to ?? h.ts]); return t.length ? db.samples(link, Math.min(...t) - 120e3, Math.max(...t) + 120e3) : []; });
-        // What the router saw of the devices the stream is watched on, around each hiccup the picture was asked for again at. Looked up only once a device is marked.
-        const watch = [...monitor.watch]; const lost = watch.length ? list.flatMap((x) => (x.hiccups || []).filter((h) => h.kind === 'lost')) : [];
-        const readings = lost.flatMap((h) => watch.flatMap((id) => db.samples(`sig:${id}`, h.ts - READ_MS, (h.to ?? h.ts) + READ_MS).map((r) => ({ ts: r.ts, id, wired: r.down > 0, rssi: r.down < 0 ? r.down : null, linkMbps: r.up > 0 ? r.up : null }))));
+        // What the router saw of the devices a session was watched on, around each hiccup the picture was asked for again at. Looked up only when the devices are known.
+        const watch = [...monitor.watch]; const lost = list.flatMap((x) => { const ids = x.watch || watch; return ids.length ? (x.hiccups || []).filter((h) => h.kind === 'lost').map((h) => ({ ...h, ids })) : []; });
+        const readings = lost.flatMap((h) => h.ids.flatMap((id) => db.samples(`sig:${id}`, h.ts - READ_MS, (h.to ?? h.ts) + READ_MS).map((r) => ({ ts: r.ts, id, wired: r.down > 0, rssi: r.down < 0 ? r.down : null, linkMbps: r.up > 0 ? r.up : null }))));
         const events = lost.flatMap((h) => db.eventsBetween(h.ts - LEFT_MS, (h.to ?? h.ts) + NEAR_MS, 200));
-        report = streamReport(list, { ping: rows('ping'), pingms: rows('pingms'), watch, readings, events, now: ts });
+        const busy = list.flatMap((x) => (x.hiccups && x.hiccups.length ? db.samples('busy', x.start, (x.end ?? ts) + BUSY_MS) : [])); // the whole session, for what was usual in it
+        report = streamReport(list, { ping: rows('ping'), pingms: rows('pingms'), watch, readings, events, busy, now: ts });
       } catch (e) { console.error(`[netmon] The stream report card could not be worked out: ${plain(e)}`); }
       streamKept = { at: ts, report };
     }
@@ -238,7 +243,11 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
     knows(id) { return monitor.knows(id); },
     rename(id, name) { monitor.rename(id, name); return { ok: true }; },
     setKind(id, kind) { monitor.setKind(id, kind); return { ok: true }; },
-    setWatch(id, on) { monitor.setWatch(id, on); streamKept = { at: -Infinity, report: null }; return { ok: true }; },
+    /** Marks a device as one the stream is watched on: for the sessions with no name, or, with `who`, for the ones under that paired name. False for a name no listed session has. */
+    setWatch(id, on, who = null) {
+      if (who && !(streamTail && streamTail.sessions().some((x) => x.who === who))) return false;
+      monitor.setWatch(id, on, who); streamKept = { at: -Infinity, report: null }; return { ok: true };
+    },
     ack(id) { monitor.ack(id); return { ok: true }; },
     unack(id) { monitor.unack(id); return { ok: true }; },
     settings(patch) { return monitor.setSettings(patch); },
@@ -654,7 +663,7 @@ export function createDemoApp({ start = Date.now() } = {}) {
     knows(id) { return api.snapshot().devices.some((d) => d.id === id); },
     rename(id, name) { demo.rename(id, name); return { ok: true }; },
     setKind(id, kind) { demo.setKind(id, kind); return { ok: true }; },
-    setWatch(id, on) { demo.setWatch(id, on); return { ok: true }; },
+    setWatch(id, on, who) { demo.setWatch(id, on, who); return { ok: true }; },
     ack(id) { demo.ack(id); return { ok: true }; },
     unack(id) { demo.unack(id); return { ok: true }; },
     settings(patch) { return demo.settings(patch); },

@@ -110,7 +110,7 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
   const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
   await settle();
   const press = async (data) => {
-    const target = { closest: (sel) => (Object.keys(data).every((k) => sel.includes('[data-' + kebab(k) + ']')) ? { dataset: data, blur() {}, parentNode: element() } : null) };
+    const target = { closest: (sel) => (Object.keys(data).some((k) => sel.includes('[data-' + kebab(k) + ']')) ? { dataset: data, blur() {}, parentNode: element() } : null) };
     for (const fn of listeners.click) fn({ target });
     await settle();
   };

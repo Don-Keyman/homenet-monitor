@@ -7,7 +7,7 @@ import { isRouterAddress, isHouseAddress } from './util.js';
 import { RouterWebSource, checkPin, fetchFingerprint, readAppGet } from './sources/router-http.js';
 import { canConnect, readInterfaces } from './net-probe.js';
 import { leaks } from './scrub.js';
-import { RUNNING } from './router-capture.js';
+import { RUNNING, CHECK_FIRST, LOCKED, afterRefusal } from './router-capture.js';
 import { notAnswering } from './router-trust.js';
 import { cleanWlBands, BAND_NAMES } from './sources/router-parsers.js';
 
@@ -27,7 +27,7 @@ const NONE_TRUSTED = 'none trusted yet. Run netmon router-pin --trust to compare
 const NO_CERT = 'The router did not show a security certificate, so nothing was sent.';
 const SEAT_OPEN = 'a sign-out was sent and no answer came, so the router may keep its admin seat until it lets go by itself.';
 const SIGN_IN_WORDS = {
-  locked: 'The router has locked its sign-in page after wrong tries. Sign in to the router yourself once it lets you, then save the login again.',
+  locked: LOCKED,
   seat: "Someone is signed in to the router's admin page, so the monitor did not sign in.",
   certificate: "The router's security certificate is not the one you trusted, so nothing was sent.",
   untrusted: "The router's security certificate has not been trusted yet, so nothing was sent.",
@@ -36,8 +36,6 @@ const SIGN_IN_WORDS = {
   empty: 'The router kept signing the monitor out.',
   login: 'No router login has been saved on this computer yet.',
 };
-// Saving a login clears the count of refused tries, so a wrong password saved again gets two more: the router's own page comes first.
-const CHECK_FIRST = "Sign in to the router's own page in your browser with the same name and password, then sign out there. If that works, save them again with netmon router-login.";
 /** The words for a sign-in or read that failed. A refusal is described from what the guard knows now, never by guessing. */
 function failureWords(kind, guard) {
   if (kind === 'refused') {
@@ -128,11 +126,11 @@ export async function routerCheck({
 
   // ---- level 0: the settings, and nothing sent ----
   const state = guard.state(); // a look that records nothing
-  if (state.stopped) add(0, 'The monitor may try the router sign-in', 'stopped', 'The record of router sign-ins says to stop. '.concat(CHECK_FIRST));
+  if (state.stopped) add(0, 'The monitor may try the router sign-in', 'stopped', `The record of router sign-ins says to stop. ${state.stopped === 'locked' ? LOCKED : CHECK_FIRST}`);
   else {
     const since = state.lastTryAt === null ? MIN_GAP_MS : Math.max(0, now() - state.lastTryAt);
     if (since < MIN_GAP_MS) add(0, 'The monitor may try the router sign-in', 'no', `The last try was less than a minute ago, so the next one waits about ${Math.ceil((MIN_GAP_MS - since) / 1000)} seconds.`);
-    else add(0, 'The monitor may try the router sign-in', 'yes');
+    else add(0, 'The monitor may try the router sign-in', 'yes', state.refused ? 'The router did not accept the last one. One more wrong try and the monitor stops.' : '');
   }
   add(0, 'A router login is saved on this computer', hasLogin ? 'yes' : 'no', hasLogin ? '' : 'Run netmon router-login.');
   add(0, 'A router certificate is trusted', web.pin ? 'yes' : 'no', web.pin ? '' : 'Run netmon router-pin --trust.');
@@ -215,10 +213,10 @@ export async function routerCheck({
 
   // ---- level 3: one sign-in, two reads, one sign-out. Only here is the certificate known to match. ----
   if (!stopped && upTo >= 3) {
-    if (!signIn) add(3, 'One sign-in and two reads', 'not checked', 'Add --sign-in to try one.');
+    if (!signIn) add(3, 'One sign-in and two reads', 'not checked', afterRefusal(state) || 'Add --sign-in to try one.');
     else {
       const may = guard.mayTry();
-      const why = !hasLogin ? SIGN_IN_WORDS.login : monitorRunning ? RUNNING : !may.ok ? (may.note || GUARD_WORDS) : null;
+      const why = !hasLogin ? SIGN_IN_WORDS.login : monitorRunning ? RUNNING : !may.ok ? (may.note || (afterRefusal(state) ? `Nothing was sent. ${afterRefusal(state)}` : GUARD_WORDS)) : null;
       if (why) { add(3, 'One sign-in and two reads', 'stopped', why); stopped = true; }
       else {
         level = 3;

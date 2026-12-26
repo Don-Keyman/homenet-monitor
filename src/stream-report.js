@@ -127,7 +127,7 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
   const park = (open, last) => { if (open && last - open.start >= SHORT_MS) done = done.filter((d) => d.start !== open.start).concat(ended(open, last, null)); };
   if (kept && !fresh) park(kept.open, kept.last);
   let readAt = fresh ? kept.at : null; // when the log was last read. A long gap (the card switched off, the PC asleep, a log that cannot be read) is a long stop too
-  let gap = null; // the session that was going as such a gap began, and the gap's two ends
+  let gap = null; // the session that was going as such a gap began, the gap's two ends, and whether the host wrote anything well inside it: then the PC was not asleep
   const stale = () => readAt !== null && now() - readAt > STALE_MS;
   const places = new Map(cur ? [[cur.id, cur]] : []); // where each file already read was left: going back to one never reads it twice
   let note = null; let seen = 0; let used = 0; // lines read since the start, and how many were the host's
@@ -162,7 +162,7 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
       const cut = got > 0 ? buf.lastIndexOf(10, got - 1) : -1;
       if (cut < 0) return { at: got > 4 * MAX_LINE ? at + got : at, head: first }; // no whole line yet; a stretch this long with no line end is not a log line, so it is let go
       const lines = buf.toString('utf8', 0, cut).split('\n'); if (skipped) lines.shift(); // the first one may be cut in half
-      for (const l of lines) { if (!l.trim()) continue; seen++; if (l.length <= MAX_LINE && reader.feed(l.trimEnd(), since)) used++; }
+      for (const l of lines) { if (!l.trim()) continue; seen++; if (l.length <= MAX_LINE && reader.feed(l.trimEnd(), since)) { used++; const t = reader.last(); if (gap && t > gap.from + 2 * MIN && t < gap.to - 2 * MIN) gap.awake = true; } }
       return { at: at + cut + 1, head: first };
     } finally { if (fd !== null) { try { io.closeSync(fd); } catch { /* already closed */ } } }
   };
@@ -191,7 +191,7 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
         for (let s of reader.take()) {
           const was = done.find((d) => d.slept && d.start === s.start); // worked out before: the log read again still holds the wrong end
           // Cut off as the PC woke up: the host noticed only then that nobody was there, so the session ended when the PC went to sleep.
-          if (was) s = was; else if (gap && s.start === gap.start && s.how === 'lost' && s.end > gap.from && Math.abs(s.end - gap.to) <= 2 * MIN) { s.end = gap.from; s.slept = true; s.hiccups = s.hiccups.filter((h) => h.ts <= gap.from); }
+          if (was) s = was; else if (gap && !gap.awake && s.start === gap.start && s.how === 'lost' && s.end > gap.from && Math.abs(s.end - gap.to) <= 2 * MIN) { s.end = gap.from; s.slept = true; s.hiccups = s.hiccups.filter((h) => h.ts <= gap.from); }
           done = done.filter((d) => d.start !== s.start); done.push(s); // read again, a session replaces what was kept of it
         }
         done = done.filter((s) => s.end >= cutoff).sort((a, b) => a.start - b.start).slice(-MAX_KEPT);

@@ -279,7 +279,7 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
       const added = monitor.addEvents(r.events, 'log');
       if (r.events.length) monitor.way('log', 'ok', `${r.events.length} events read`);
       else monitor.way('log', 'off', 'No router events found in that file');
-      return { ...logShape(r), added, events: r.events.slice(-300).reverse().map((e) => ({ ts: +e.ts, source: 'log', kind: e.kind, severity: e.severity, title: e.title, detail: e.detail, count: e.count || 1 })) };
+      return { ...logShape(r), added, events: r.events.slice(-300).reverse().map((e) => ({ id: e.id, ts: +e.ts, source: 'log', kind: e.kind, severity: e.severity, title: e.title, detail: e.detail, count: e.count || 1 })) };
     },
     /** The router posted its own numbers (push mode). */
     ingestRouter(text) {

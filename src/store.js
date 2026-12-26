@@ -118,7 +118,7 @@ export class Store {
   ranMinutes(from, to) { return this.q.ranMin.all(from, to); }
 
   /** How many of the last keepDays days, today among them, have something saved. A day the monitor ran keeps one row of totals; a day it was off has none. */
-  daysKept(keepDays, now = Date.now()) { return this.q.dayCount.get(dayKey(now - keepDays * 86400e3)).n; }
+  daysKept(keepDays, now = Date.now()) { const d = new Date(now); d.setHours(12); d.setDate(d.getDate() - keepDays); return this.q.dayCount.get(dayKey(d.getTime())).n; } // by the calendar: a day is 23 or 25 hours long when the clocks change
   putUsage(day, id, down, up) { this.q.usePut.run(day, id, down, up); }
   usage(day) { return new Map(this.q.useDay.all(day).map((r) => [r.id, { down: r.down, up: r.up }])); }
   usageSince(day) { return this.q.useRange.all(day); }

@@ -453,6 +453,16 @@ test('the notes say what is true: the router cable, and the internet figure wait
 
 // ---- the second look ----
 
+test('a day counted from the router stays the house\'s after a restart, before the router has answered again; one counted here alone stays this computer\'s', () => {
+  try {
+    const again = (r) => { r.m.sample(r.clock.t); return new Monitor({ config: r.m.cfg, store: r.m.store, now: () => r.clock.t }).snapshot(r.clock.t).totals.counted; };
+    const alone = routerOnly(); alone.step(); alone.step(); assert.equal(alone.m.snapshot(alone.clock.t).totals.counted, 'pc'); assert.equal(again(alone), 'pc');
+    const r = routerOnly(); r.m.way('web', 'ok', 'Read'); r.m.onRouterInfo({ wanRxBytes: 1000, wanTxBytes: 1000 }, r.clock.t);
+    r.clock.t += 50e3; r.m.onRouterInfo({ wanRxBytes: 1000 + 50e6, wanTxBytes: 1000 + 5e6 }, r.clock.t);
+    assert.equal(r.step().totals.counted, 'ports'); assert.equal(again(r), 'ports');
+  } finally { cleanup(); }
+});
+
 test('the router alone gave WAN counts once, then answers without them: the figure is not known and says so; known again when the counts come back', () => {
   try {
     const r = routerOnly(); r.m.way('web', 'ok', 'Read');

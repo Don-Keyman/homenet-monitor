@@ -172,7 +172,7 @@ test('the start-up message prints addresses and localhost, no name', () => {
   const bin = readFileSync(BIN, 'utf8');
   const lines = bin.split('\n').filter((l) => /say\(`  (On this computer|Around the house)/.test(l));
   assert.equal(lines.length, 2);
-  assert.ok(lines.every((l) => /http:\/\/(localhost|\$\{a\}):/.test(l)));
+  assert.ok(lines.every((l) => /http:\/\/(\$\{hereAt\(cfg\)\}|\$\{a\}):/.test(l)));
   assert.doesNotMatch(bin, /hostname\(\)/);
 });
 

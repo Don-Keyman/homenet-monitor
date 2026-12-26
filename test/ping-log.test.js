@@ -130,6 +130,9 @@ test('the monitor started again reads on where it stopped: no minute is lost, an
   const from = at(20, 0); const parts = [[from, at(20, 5), 1, OK], [at(20, 5), at(20, 9), 1, 'General failure.'], [at(20, 9), at(20, 12), 1, OK]];
   const plain = rowsOf(parts); assert.equal(plain.rows.length, 12);
   for (const m of [6, 7, 10]) assert.deepEqual(rowsOf(parts, { restartAt: at(20, m) }).rows, plain.rows, `started again at 20:${m}`);
+  // with the line down a lost ping comes every five seconds: the first one after the restart stands for the seconds since the last one before it
+  const slow = [[from, at(20, 5), 1, OK], [at(20, 5), at(20, 9), 5, GONE], [at(20, 9), at(20, 12), 1, OK]]; const whole = rowsOf(slow).rows;
+  for (const m of [6, 7]) assert.deepEqual(rowsOf(slow, { restartAt: at(20, m) }).rows, whole, `in a slow outage, started again at 20:${m}`);
   // what an earlier run left is not used for another file, nor when it is old, nor from a clock that was set back
   const text = Buffer.from(linesOf(at(20, 0), at(20, 1), 1, OK)); const io = { openSync: () => 1, fstatSync: () => ({ size: text.length }), readSync: (fd, buf, off, len, pos) => text.copy(buf, off, pos, pos + len), closeSync() {} };
   const left = { file: 'x', when: at(20, 1), at: 0, open: [{ ts: at(19, 59), ok: 3, miss: 0, sum: 24, maxMs: 8 }] };

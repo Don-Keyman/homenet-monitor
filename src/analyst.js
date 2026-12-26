@@ -36,10 +36,11 @@ function guessActivity(d) {
 export function routerGap(snap) {
   const router = (snap.links || []).find((l) => l.id === 'router'); if (!router) return null;
   const ups = online(snap).filter((d) => d.via === 'router');
-  const blind = ups.filter((d) => d.hasRate === false);
+  const others = ups.filter((d) => d.id !== 'd-pc'); // this computer measures itself, so its speed says nothing of what the router counts for each device
+  const blind = others.filter((d) => d.hasRate === false);
   const seen = ups.filter((d) => d.hasRate !== false).reduce((a, d) => [a[0] + (d.down || 0), a[1] + (d.up || 0)], [0, 0]);
   return { down: Math.max(0, Math.round((router.down || 0) - seen[0])), up: Math.max(0, Math.round((router.up || 0) - seen[1])),
-    devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: ups.length > 0 && blind.length === ups.length,
+    devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: others.length > 0 && blind.length === others.length,
     unread: Boolean(snap.router && snap.router.listing === false) }; // the router is not being read at all, so what is left over is not known to be cabled devices
 }
 const INSIDE_SAID = 125000; // 1 Mbps in bytes a second: smaller amounts of traffic inside the house are not worth a sentence
@@ -54,12 +55,14 @@ export function insideLine(snap) {
   const a = endName(snap, n.from); const b = endName(snap, n.to);
   return a && b ? fmtBits(n.rate) + ' is moving inside the house, from ' + a + ' to ' + b + '. That is not internet traffic.' : fmtBits(n.rate) + ' is moving between devices in the house. That is not internet traffic.';
 }
+/** A house whose one box is not a gateway: nothing in it goes through a gateway's ports. */
+const oneBox = (snap) => Boolean(snap.parts) && snap.parts.gateway === 'none';
 /** Nothing gives a figure for the whole house: no gateway is read, and no router says what passes through it. */
 const onlyPc = (snap) => Boolean(snap.parts) && snap.parts.gateway !== 'on' && (snap.links || []).some((l) => l.id === 'router' && l.known === false);
 /** What is said about the internet figure itself: measured, or the sum of the gateway's ports. */
 function netLine(snap, net) {
   if (net.known === false && net.quiet !== true && snap.parts && snap.parts.gateway !== 'on') return snap.parts.pc === 'on' ? 'Only this computer is measured here. What the rest of the house is doing is not known yet.' : '';
-  if (net.known === false) return net.quiet === true ? 'There is no reading right now of what is coming in and going out through the gateway.' : 'What is coming in and going out through the gateway is not measured yet.';
+  if (net.known === false) return net.quiet === true ? `There is no reading right now of what is coming in and going out${oneBox(snap) ? '' : ' through the gateway'}.` : 'What is coming in and going out through the gateway is not measured yet.';
   const i = internetOf(snap);
   if (onlyPc(snap)) return fmtBits(net.down) + ' coming in and ' + fmtBits(net.up) + ' going out on this computer.';
   if (i) return fmtBits(net.down) + ' coming in from the internet and ' + (i.upApprox ? 'up to ' : '') + fmtBits(net.up) + ' going out.'; // up to: it may hold a little traffic between devices in the house
@@ -74,7 +77,7 @@ function gapLines(snap, gap, verb = 'coming in', said = false) {
   const sum = !measured; // the figure is the sum of the gateway's ports, not the internet
   // The ports' own wording, never "of what is coming in": used when inside traffic is not stated (small or not yet confirmed), because then the ports' figure can hold
   // traffic that is not internet, and whenever the figure would be more than the coming-in figure beside it.
-  const ports = (g) => measured && verb === 'coming in' && (!(measured.inside && measured.inside.known === true) || g.down > comingIn(snap));
+  const ports = (g) => measured && verb === 'coming in' && (Boolean(measured.inside && (measured.inside.small || measured.inside.pending)) || g.down > comingIn(snap));
   const up = floorName(snap, 'up');
   if (!inUp) return [gapLine(gap, verb, sum, ports(gap), up)];
   const from = endName(snap, snap.internet.inside.from);
@@ -132,7 +135,9 @@ export function makeBrief(snap) {
     lines.push(...gapLines(snap, gap, 'coming in', Boolean(inside)));
   } else if (!onlyPc(snap) && top && top.down > 100e3 && net.down > 0 && !(internetOf(snap) && top.down > net.down)) {
     const share = Math.round((top.down / net.down) * 100);
-    lines.push(`${share >= 50 ? 'Most' : 'The largest part'} of the incoming traffic is ${who(top)} ${floorName(snap, top.floor)} (${guessActivity(top)}, ${fmtBits(top.down)}).`);
+    // This computer's own figure holds what it moves inside the house, and the router's count of the internet does not tell the two apart.
+    if (oneBox(snap) && top.id === 'd-pc') lines.push(`${who(top, true)} is the busiest right now (${guessActivity(top)}, ${fmtBits(top.down)}).`);
+    else lines.push(`${share >= 50 ? 'Most' : 'The largest part'} of the incoming traffic is ${who(top)} ${floorName(snap, top.floor)} (${guessActivity(top)}, ${fmtBits(top.down)}).`);
   }
   const upTop = [...on].sort((a, b) => (b.up || 0) - (a.up || 0))[0];
   if (upTop && upTop.up > 500e3) {
@@ -266,8 +271,8 @@ export function answer(question, snap) {
       const t = snap.totals || {};
       const ins = insideLine(snap);
       const measured = internetOf(snap);
-      const counted = t.counted === 'internet' ? ' (from the internet)' : t.counted === 'part' ? " (part of the day counted from the internet, part through the gateway's ports)" : t.counted === 'pc' ? ' (on this computer)' : " (through the gateway's ports)";
-      const small = measured && measured.inside && measured.inside.pending === true ? (measured.upApprox ? ' Going out may include traffic between devices in the house. The next reading will tell.' : '') : measured && measured.inside && measured.inside.known !== true ? ' ' + 'Small amounts of traffic between devices in the house cannot be told apart.' : '';
+      const counted = t.counted === 'internet' ? ' (from the internet)' : t.counted === 'part' ? ` (part of the day counted from the internet, part ${oneBox(snap) ? 'on this computer alone' : "through the gateway's ports"})` : t.counted === 'pc' ? ' (on this computer)' : " (through the gateway's ports)";
+      const small = measured && measured.inside && measured.inside.pending === true ? (measured.upApprox ? ' Going out may include traffic between devices in the house. The next reading will tell.' : '') : measured && measured.inside && measured.inside.small === true ? ' ' + 'Small amounts of traffic between devices in the house cannot be told apart.' : '';
       const peak = t.peakDown ? ` Today's busiest moment so far was ${fmtBits(t.peakDown)} coming in${counted}.` : '';
       if (l.known === false) return say((l.quiet === true ? 'The internet connection has no reading right now' : 'The internet connection is not measured yet') + ', so how much is coming in and going out is not known.' + (ins ? ' ' + ins : '') + peak);
       return say((onlyPc(snap) ? `Only this computer is measured: ${fmtBits(l.down)} in and ${fmtBits(l.up)} out right now.` : measured ? 'The internet connection is up. ' + fmtBits(l.down) + ' in and ' + (measured.upApprox ? 'up to ' : '') + fmtBits(l.up) + ' out right now, from the internet.' + (measured.upWorkedOut ? ' Going out is worked out, not read directly.' : '') + small : 'The internet connection is up. ' + fmtBits(l.down) + " in and " + fmtBits(l.up) + " out through the gateway's ports right now. Some of that can be traffic between devices in the house.") + (ins ? ' ' + ins : '') + peak);
@@ -276,21 +281,21 @@ export function answer(question, snap) {
       const t = snap.totals || {};
       const big = snap.devices.filter((d) => d.todayDown != null).sort((a, b) => (b.todayDown || 0) - (a.todayDown || 0)).slice(0, 3);
       big.forEach((d) => refs.push(d.id));
-      const how = t.counted === 'internet' ? ' from the internet' : t.counted === 'part' ? ", part of the day from the internet and part through the gateway's ports (which also count traffic between devices in the house)" : t.counted === 'pc' ? ' on this computer' : " through the gateway's ports (which also count traffic between devices in the house)";
+      const how = t.counted === 'internet' ? ' from the internet' : t.counted === 'part' ? `, part of the day from the internet and part ${oneBox(snap) ? 'on this computer alone' : "through the gateway's ports (which also count traffic between devices in the house)"}` : t.counted === 'pc' ? ' on this computer' : " through the gateway's ports (which also count traffic between devices in the house)";
       const inn = t.counted !== 'ports' && t.todayInside > 0 ? ' ' + fmtBytes(t.todayInside) + ' moved between devices in the house and is not counted as internet use.' : '';
-      return say(`So far today: ${fmtBytes(t.todayDown)} in and ${fmtBytes(t.todayUp)} out${how}.${inn}${big.length ? ` Biggest users: ${big.map((d) => `${d.name} (${fmtBytes(d.todayDown)})`).join(', ')}.` : ''}`);
+      return say(`So far today: ${t.counted === 'none' ? 'nothing has been counted for the whole house' : `${fmtBytes(t.todayDown)} in and ${fmtBytes(t.todayUp)} out${how}`}.${inn}${big.length ? ` Biggest users: ${big.map((d) => `${d.name} (${fmtBytes(d.todayDown)})`).join(', ')}.` : ''}`);
     }
     case 'who': {
       const up = on.filter((d) => d.floor === 'up'); const dn = on.filter((d) => d.floor === 'down');
       // "Not counted" is said only when no device on the router is counted online: for a few minutes after a reader stops, they still are.
       const readAt = routerRemembered(snap) ? ` The router is not being read right now; devices ${floorName(snap, 'up')} were last read ${whenOf(snap.router.lastLook, snap.ts)}.` : '';
       if (readAt && !up.length) return say(`${plural(on.length, 'device')} online. Devices ${floorName(snap, 'up')} were last read ${whenOf(snap.router.lastLook, snap.ts)}, so they are not counted. ${floorName(snap, 'down').replace(/^./, (c) => c.toUpperCase())} (${dn.length}): ${dn.map((d) => d.name).join(', ')}.`);
-      return say(`${plural(on.length, 'device')} online. ${floorName(snap, 'up').replace(/^./, (c) => c.toUpperCase())} (${up.length}): ${up.map((d) => d.name).join(', ')}. ${floorName(snap, 'down').replace(/^./, (c) => c.toUpperCase())} (${dn.length}): ${dn.map((d) => d.name).join(', ')}.${readAt}`);
+      return say(`${plural(on.length, 'device')} online. ${floorName(snap, 'up').replace(/^./, (c) => c.toUpperCase())} (${up.length}): ${up.map((d) => d.name).join(', ')}.${oneBox(snap) && !dn.length ? '' : ` ${floorName(snap, 'down').replace(/^./, (c) => c.toUpperCase())} (${dn.length}): ${dn.map((d) => d.name).join(', ')}.`}${readAt}`);
     }
     case 'events': {
       const ev = (snap.events || []).slice(0, 6);
       if (!ev.length) return say('Nothing has been logged yet.');
-      return say('Most recent:\n' + ev.map((e) => `- ${ago(e.ts, now)}: ${e.title}${e.unverified ? ' (unverified, from the live router log)' : ''}`).join('\n'));
+      return say('Most recent:\n' + ev.map((e) => `- ${ago(e.ts, now)}: ${e.title}${e.count > 1 && !e.title.startsWith(`${e.count} `) ? `, ${e.count} times` : ''}${e.unverified ? ' (unverified, from the live router log)' : ''}`).join('\n'));
     }
     default: {
       // Last of all, before the fallback: a device only the live log has heard, by its whole name. Its name is unsigned and chosen by a device, so it never wins over a question type.
@@ -345,7 +350,7 @@ export function overnightLine(snap, hist, { now = snap.ts, always = false } = {}
   const bytes = pts.reduce((a, p) => a + p.down * inside(p) / 1000, 0);
   const top = pts.reduce((a, p) => (p.down > a.down ? p : a), pts[0]);
   const net = (snap.links || []).find((l) => l.id === 'internet');
-  const came = net && net.measured === false ? 'came through the gateway' : 'came in from the internet';
+  const came = oneBox(snap) ? 'came in' : net && net.measured === false ? 'came through the gateway' : 'came in from the internet';
   const quiet = bytes / ((to - from) / 1000) < 125e3; // under 1 Mbps on average
   const busiest = top.down >= 125e3 ? `, the most around ${clockOf(Math.max(from, top.t))}` : '';
   const text = quiet

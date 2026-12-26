@@ -37,8 +37,15 @@ test('a Wi-Fi join reads as a sentence and uses the band map and names', () => {
 test('outside failed sign-ins are alerts; inside ones are warnings', () => {
   const out = parseLine('Dec  9 22:22:01 HTTP login: Detect abnormal logins at 5 times. The newest one was from 203.0.113.77.', { now });
   assert.equal(out.kind, 'login-fail'); assert.equal(out.severity, 'alert'); assert.equal(out.outside, true); assert.equal(out.count, 5);
+  assert.equal(out.title, "Failed sign-ins to the router's admin page from an outside address (203.0.113.77)"); assert.equal(out.idTitle, `5 failed ${out.title.slice(7)}`); // the words events saved before 2026-12-26 were given their ids by
   const inside = parseLine("Dec  9 22:40:00 dropbear[9911]: Bad password attempt for 'admin' from 192.168.50.20:50122", { now });
   assert.equal(inside.severity, 'warn'); assert.equal(inside.outside, false);
+});
+
+test('lines that tell different numbers of tries stay apart: whether the router adds them up is not known, so they are not added together', () => {
+  const at = (min, n) => `Dec  9 22:${min}:01 HTTP login: Detect abnormal logins at ${n} times. The newest one was from 192.168.50.23.`;
+  assert.deepEqual(parseLog([at(10, 5), at(12, 10), at(14, 15)].join('\n'), { now }).events.map((e) => e.count), [5, 10, 15]);
+  const both = [at(10, 5), at(10, 10)].map((l) => parseLine(l, { now }).ts.getTime()); assert.deepEqual(parseLog([at(10, 5), at(10, 10)].join('\n'), { now }).events.map((e) => e.idTs), both); // two in one second keep the ids they had, not "#1"
 });
 
 test('whole log: noise is dropped, bursts are folded, names are learned from DHCP', () => {

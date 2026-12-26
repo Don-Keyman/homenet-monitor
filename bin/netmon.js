@@ -152,9 +152,12 @@ function lineAsker() {
 }
 /** The addresses a phone in the house can open the page at: the one it listens on, or every one when that cannot be told. */
 function phoneAddresses(cfg) {
+  if (cfg.bind !== '0.0.0.0' && cfg.bind !== '::') return [cfg.bind]; // the settings name one address: the page answers at no other
   if (cfg.bind === '0.0.0.0') { try { return [pageAddressFor(cfg)]; } catch { /* it listens on every address */ } }
   return ownAddresses();
 }
+/** The name this computer opens the page by: localhost, but the address itself when the settings name one, for the page answers at no other. */
+const hereAt = (cfg) => (onlyHere(selfHost(cfg.bind)) ? 'localhost' : cfg.bind);
 async function serve(app, cfg, autostart = null, parts = null) {
   const port = Number(flag('port', cfg.port));
   const auth = cfg.home ? createAuth({ home: cfg.home }) : null;
@@ -172,7 +175,7 @@ async function serve(app, cfg, autostart = null, parts = null) {
   const bound = await run.run();
   if (bound === null) return; // stopped while the port was being bound, or the keeper's licence was already gone; the stop is already exiting
   say(`Home network monitor is running${app.mode === 'demo' ? ' on made-up sample data' : ''}.`);
-  say(`  On this computer:   http://localhost:${bound}`);
+  say(`  On this computer:   http://${hereAt(cfg)}:${bound}`);
   if (app.mode === 'demo') say('  This is sample data and it opens on this computer only.');
   else if (onlyHere(cfg.bind)) say('  Only this computer can open it.');
   else if (auth && auth.isSet()) for (const a of phoneAddresses(cfg)) say(`  Around the house:   http://${a}:${bound}  (asks for the passcode)`);
@@ -188,14 +191,14 @@ async function serve(app, cfg, autostart = null, parts = null) {
 async function background(cfg) {
   const keep = carryArgs({ bind: given('bind'), port: given('port') }); // checked before anything is opened or started; only these two carry over
   const port = Number(flag('port', cfg.port));
-  if (await canConnect(selfHost(cfg.bind), port, { ms: 1500 })) { say(`Something already answers on port ${port}, most likely the monitor: http://localhost:${port}`); say('  If you changed an answer or a setting, it counts from the next start: netmon stop, then netmon start --background'); return; }
+  if (await canConnect(selfHost(cfg.bind), port, { ms: 1500 })) { say(`Something already answers on port ${port}, most likely the monitor: http://${hereAt(cfg)}:${port}`); say('  If you changed an answer or a setting, it counts from the next start: netmon stop, then netmon start --background'); return; }
   mkdirSync(cfg.home, { recursive: true });
   const out = openSync(join(cfg.home, 'netmon.out.log'), 'a'); const err = openSync(join(cfg.home, 'netmon.err.log'), 'a');
   // The licence is written here, before the keeper exists, so a stop typed at once finds it. The keeper takes the token from NETMON_KEPT.
   const child = launchKeeper({ home: cfg.home, script: SCRIPT, args: ['keep', ...keep], cwd: APP, stdio: ['ignore', out, err] });
   say(`Started in the background (keeper process ${child.pid}).`);
   say('  It starts again by itself if it stops unexpectedly. `netmon stop` stops it for good.');
-  say(`  Page:        http://localhost:${port}`);
+  say(`  Page:        http://${hereAt(cfg)}:${port}`);
   if (!onlyHere(cfg.bind) && loadPasscode(cfg.home)) for (const a of phoneAddresses(cfg)) say(`  On a phone:  http://${a}:${port}  (asks for the passcode)`);
   say(`  Error log:   ${join(cfg.home, 'netmon.err.log')}`);
   say('  To stop it:  netmon stop');
@@ -554,7 +557,7 @@ const commands = {
     say(`Node ${process.version} on ${process.platform}${process.platform === 'win32' ? '' : ' (the PC reader only runs on Windows)'}`);
     say(`This computer's house addresses: ${ownAddresses().join(', ') || 'none found'}`);
     const port = Number(flag('port', cfg.port));
-    say(await canConnect(selfHost(cfg.bind), port, { ms: 1500 }) ? `Something answers on port ${port}, most likely the monitor: http://localhost:${port}`
+    say(await canConnect(selfHost(cfg.bind), port, { ms: 1500 }) ? `Something answers on port ${port}, most likely the monitor: http://${hereAt(cfg)}:${port}`
       : `The monitor is not running (nothing answers on port ${port}). To start it: netmon start --background`);
     say(`  Its error log, if it has written one: ${join(cfg.home, 'netmon.err.log')}`);
     const asked = cfg.gateway.enabled !== false; const gw = asked ? gatewayHost(cfg) : null;

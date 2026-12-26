@@ -7,6 +7,11 @@ import { dialFrom, ownNetworks } from './config.js';
 import { isRouterAddress } from './util.js';
 
 export const RUNNING = 'The monitor is running and signed in to the router. Stop it first with netmon stop, then run this again.';
+// Saving a login clears the count of refused tries, so a wrong password saved again gets two more: the router's own page comes first.
+export const CHECK_FIRST = "Sign in to the router's own page in your browser with the same name and password, then sign out there. If that works, save them again with netmon router-login.";
+export const LOCKED = 'The router has locked its sign-in page after wrong tries. Sign in to the router yourself once it lets you, then save the login again.';
+/** What to do about the refusal the sign-in guard holds, from guard.state(), or null when it holds none. */
+export const afterRefusal = (s) => (s.stopped === 'locked' ? LOCKED : s.refused ? `The router did not accept the last sign-in. ${CHECK_FIRST}` : s.stopped ? `The record of router sign-ins says to stop. ${CHECK_FIRST}` : null);
 export const LEAK = 'Something private was still in the capture, so nothing was saved.';
 const GUARD_WORDS = 'The record of router sign-ins says to wait or to stop, so nothing was sent.';
 const FAILED = 'The capture did not work, so nothing was saved.';
@@ -29,7 +34,11 @@ export async function captureRouter({ config, getPassword, guard, monitorRunning
   const dial = dialFrom(config, { networks, houseAddress });
   if (dial.stop) { print(dial.stop); return { saved: false, why: 'stopped' }; }
   const may = guard.mayTry();
-  if (!may.ok) { print(may.note || (may.why === 'too-soon' ? 'The last sign-in was less than a minute ago. Wait a minute and run this again. Nothing was sent.' : GUARD_WORDS)); return { saved: false, why: 'guard' }; }
+  if (!may.ok) {
+    const refusal = afterRefusal(guard.state());
+    print(may.note || (refusal ? `Nothing was sent. ${refusal}` : may.why === 'too-soon' ? 'The last sign-in was less than a minute ago. Wait a minute and run this again. Nothing was sent.' : GUARD_WORDS));
+    return { saved: false, why: 'guard' };
+  }
 
   const web = config.router.web;
   const reader = new RouterWebSource({ host: config.router.host, port: web.port, user: web.user, pin: web.pin || null, getPassword, guard, from: () => dial.from });
@@ -40,6 +49,7 @@ export async function captureRouter({ config, getPassword, guard, monitorRunning
     else { print(GUARD_WORDS); return { saved: false, why: 'guard' }; }
   } catch (e) {
     print(String((e && e.message) || e).split('\n')[0]);
+    if (e && e.kind === 'refused') print(CHECK_FIRST);
     answer = null;
   } finally {
     await reader.logout(); // does nothing when there is no sign-in to end

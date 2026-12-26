@@ -302,6 +302,7 @@ test('the PC put to sleep in mid-session: the session ended then, not when the P
   assert.deepEqual(night([line(539.9, ...AGAIN), line(540.1, '192.0.2.9: Ping Timeout')]), [[at(0), at(60), 'lost', 2]]); // what the host stumbled over on waking is not a hiccup
   assert.deepEqual(night([line(61, '192.0.2.9: Ping Timeout')]), [[at(0), at(61), 'lost', 2]]); // cut off long before: it keeps its own end
   assert.deepEqual(night([line(540, 'CLIENT DISCONNECTED')]), [[at(0), at(540), 'left', 2]]); // the device was there to say goodbye, so it was no sleep
+  assert.deepEqual(night([line(300, ...AGAIN), line(540, '192.0.2.9: Ping Timeout')]), [[at(0), at(540), 'lost', 3]]); // the host wrote in the middle of it: the PC was awake, and only the card was switched off
   assert.deepEqual(night([line(300, ...AGAIN), line(539, 'Process terminated')]), [[at(0), at(539), 'host', 3]]); // only the card was switched off, and the game was closed as it came back on
 });
 

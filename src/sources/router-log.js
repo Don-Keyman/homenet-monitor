@@ -152,9 +152,10 @@ export function parseLine(line, ctx = {}) {
     const ip = (new RegExp(IP).exec(msg) || [])[1] || null;
     const count = (/at (\d+) times/i.exec(msg) || [])[1];
     const outside = ip && !isPrivateIp(ip);
-    return ev('login-fail', outside ? 'alert' : 'warn',
-      `Failed sign-in${count && count !== '1' ? 's' : ''} to the router's admin page from ${outside ? 'an outside address' : 'inside the house'}${ip ? ` (${ip})` : ''}`,
-      { ip, count: count ? Number(count) : 1, outside: !!outside });
+    const what = `sign-in${count && count !== '1' ? 's' : ''} to the router's admin page from ${outside ? 'an outside address' : 'inside the house'}${ip ? ` (${ip})` : ''}`;
+    // idTitle: the title held the number of tries until 2026-12-26, and the id is made from it, so a log saved again after that adds nothing.
+    return ev('login-fail', outside ? 'alert' : 'warn', `Failed ${what}`,
+      { idTitle: `${count ? count + ' failed' : 'Failed'} ${what}`, ip, count: count ? Number(count) : 1, outside: !!outside });
   }
   if (/^dropbear$/i.test(tag)) {
     if ((m = sshFailure(msg))) {
@@ -283,7 +284,7 @@ export function parseLog(text, ctx = {}) {
     const ms = e.ts instanceof Date ? e.ts.getTime() : null;
     if (ms === null) continue;
     const n = inSecond.get(ms) || 0; inSecond.set(ms, n + 1);
-    const same = `${ms}|${e.kind}|${e.title}|${e.mac || ''}`; const k = repeats.get(same) || 0; repeats.set(same, k + 1);
+    const same = `${ms}|${e.kind}|${e.idTitle || e.title}|${e.mac || ''}`; const k = repeats.get(same) || 0; repeats.set(same, k + 1);
     e.idTs = k ? `${ms}#${k}` : ms;
     if (n) e.ts = new Date(ms + n);
   }
@@ -347,7 +348,7 @@ export function collapse(events, windowMs = 10 * 60 * 1000) {
   const open = new Map();
   const linkKey = new Map(); // the open burst of each link or cable kind, by kind and cable
   for (const e of events) {
-    const key = `${e.kind}|${e.mac || ''}|${e.ip || ''}|${e.title}`;
+    const key = `${e.kind}|${e.mac || ''}|${e.ip || ''}|${e.idTitle || e.title}`; // idTitle: lines that tell different numbers of tries stay apart, as they were saved
     const cable = `${e.iface || ''}|${e.port ?? ''}`;
     if (OPPOSITE[e.kind]) { open.delete(linkKey.get(`${OPPOSITE[e.kind]}|${cable}`)); linkKey.set(`${e.kind}|${cable}`, key); }
     const prev = open.get(key);

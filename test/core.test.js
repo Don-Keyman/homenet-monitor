@@ -658,6 +658,18 @@ test('the monitor reports what it costs: memory, processor share across all core
   for (let i = 0; i < 20; i++) { clock.t += 10e3; cpu += 80; f.tick(); } // only about the last minute counts
   assert.ok(Math.abs(f.read().cpuPct - 0.1) < 0.01);
 
+  // How busy the whole computer was in each ten seconds, from every core's idle time, and the monitor's own part of that same stretch: the app and its reader.
+  const c2 = { t: 0 }; let mine = 0; let cores = { idle: 1000, total: 5000 };
+  const g = createFootprint({ now: () => c2.t, cores: 8, usage: () => ({ user: mine * 1000, system: 0 }), rss: () => 1, machine: () => cores });
+  const step = (idle, total, ms) => { c2.t += 10e3; mine += ms; cores = { idle: cores.idle + idle, total: cores.total + total }; g.tick(); };
+  g.start(); assert.deepEqual(g.busy(), []); // one look says nothing yet
+  g.onProbe({ ws: 1, cpuMs: 1000 }, 0); g.onProbe({ ws: 1, cpuMs: 1400 }, 5e3); g.onProbe({ ws: 1, cpuMs: 1800 }, 10e3); step(60e3, 80e3, 800);
+  assert.equal(g.busy().length, 1); assert.equal(g.busy()[0].ts, 10e3); assert.ok(Math.abs(g.busy()[0].pc - 25) < 1e-9); assert.ok(Math.abs(g.busy()[0].own - 2) < 1e-9); // 800 ms each, of 80 seconds of core time
+  g.onProbe({ ws: 1, cpuMs: 1800 }, 20e3); step(80e3, 80e3, 0); assert.ok(Math.abs(g.busy()[1].own) < 1e-9); assert.equal(g.busy()[1].pc, 0); // only that stretch counts, not the minute before it
+  step(0, 0, 0); assert.equal(g.busy().length, 2); step(-5, 80e3, 0); assert.equal(g.busy()[2].pc, 100); // a clock that did not move says nothing, one that slips stays within bounds
+  for (let i = 0; i < 20; i++) step(40e3, 80e3, 0); assert.equal(g.busy().length, 13); assert.equal(g.busy().at(-1).ts, c2.t); // two minutes are held for whoever keeps them
+  const real = createFootprint(); real.start(); const until = Date.now() + 250; while (Date.now() < until); real.tick(); assert.equal(real.busy().length, 1); assert.ok(real.busy()[0].pc > 0 && real.busy()[0].pc <= 100 && real.busy()[0].own > 0); // this computer's own cores, whatever system it runs
+
   const src = new PcSource(); let got = null; src.onSample = (x) => { got = x; };
   src.ingest({ ts: 5, host: 'PC', self: { ws: 123, cpuMs: 7 } }); assert.deepEqual(got.self, { ws: 123, cpuMs: 7 });
   src.ingest({ ts: 6, host: 'PC' }); assert.equal(got.self, null);

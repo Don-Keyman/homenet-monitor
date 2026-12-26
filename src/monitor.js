@@ -219,6 +219,7 @@ export class Monitor {
     this.acks = new Set(store.get('acks', []).slice(-ACK_MAX));
     this.kinds = new Map(Object.entries(store.get('kinds', {}))); // icons a person picked, by device id
     this.watch = new Set(store.get('watch', []).slice(-WATCH_MAX)); // the devices a person said the stream is watched on, by device id
+    this.watchers = new Map(Object.entries(store.get('watchers', {}))); // the same for one name the streaming host paired a device under: name -> device ids
     this.signIns = []; // sign-ins the admin-page reader made itself: { at, address, used }; memory only, so no address is saved
     this.look = loadLook(store, now()); // the router's devices as the last good read listed them: { at, devices, listed, names }
     this.lookSaved = 0; this.lookDirty = false;
@@ -828,7 +829,8 @@ export class Monitor {
   dropOldestUnseen(keep = null) {
     const extra = this.devices.size - MAX_DEVICES;
     if (extra <= 0) return;
-    const drop = [...this.devices.values()].filter((d) => d !== keep && !this.names.has(d.id) && !this.kinds.has(d.id) && !this.watch.has(d.id))
+    const linked = new Set([...this.watchers.values()].flat());
+    const drop = [...this.devices.values()].filter((d) => d !== keep && !this.names.has(d.id) && !this.kinds.has(d.id) && !this.watch.has(d.id) && !linked.has(d.id))
       .sort((a, b) => a.lastSeen - b.lastSeen).slice(0, extra);
     for (const d of drop) {
       const m = this.devMin.get(d.id); if (m) this.flushMinute(d.id, m);
@@ -1093,11 +1095,25 @@ export class Monitor {
     this.store.set('kinds', Object.fromEntries(this.kinds));
   }
 
-  /** Marks a device as one the stream is watched on, or takes the mark off. At most WATCH_MAX are kept; the oldest mark goes first. */
-  setWatch(id, on) {
-    const k = String(id); this.watch.delete(k); if (on) this.watch.add(k);
-    while (this.watch.size > WATCH_MAX) this.watch.delete(this.watch.values().next().value);
-    this.store.set('watch', [...this.watch]);
+  /**
+   * Marks a device as one the stream is watched on, or takes the mark off. At most WATCH_MAX are kept; the oldest mark goes first.
+   * The marks are for the sessions with no name in the host's log. With `who`, a name it paired a device under, the mark is for that name.
+   */
+  setWatch(id, on, who = null) {
+    const k = String(id); const ids = (who ? this.watchedOn(who) : [...this.watch]).filter((x) => x !== k).concat(on ? k : []).slice(-WATCH_MAX);
+    if (who) { this.watchers.set(who, ids); this.store.set('watchers', Object.fromEntries(this.watchers)); } else { this.watch = new Set(ids); this.store.set('watch', ids); }
+  }
+  /**
+   * The devices a stream was watched on, from the name the streaming host paired the watching one under: what a person said of
+   * that name, else the one device whose own name fits it ("TV" and "Den TV"), else none: the page then asks. Two devices that
+   * fit settle nothing, and neither does a part of a name that fits another device than the ones a person marked.
+   */
+  watchedOn(who) {
+    if (this.watchers.has(who)) return this.watchers.get(who);
+    const words = (s) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `; const name = words(who);
+    const all = [...this.devices.values()].filter((d) => !d.self && !this.ownMacs.has(d.mac)).map((d) => ({ id: d.id, name: this.nameOf(d) })).filter((d) => d.name !== 'Unnamed device').map((d) => ({ id: d.id, name: words(d.name) }));
+    const same = all.filter((d) => d.name === name); const fit = same.length ? same : all.filter((d) => d.name.includes(name) || name.includes(d.name));
+    return fit.length === 1 && (same.length || !this.watch.size || this.watch.has(fit[0].id)) ? [fit[0].id] : [];
   }
   /**
    * What the readers last said of each device that is online: when, and its signal and Wi-Fi link speed, or that it is on a cable.

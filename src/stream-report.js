@@ -1,14 +1,14 @@
 // The stream report card: how each game-streaming session went, read from the log the streaming host on this computer keeps.
 // Sunshine and the programs built from it all write the same kind of log: "[2026-01-31 20:25:11.123]: Info: CLIENT CONNECTED".
 // This file only READS that log, once a minute, from where it left off. It sends nothing, changes nothing in the streaming
-// host and never writes to, moves or closes the log. None of the log's words are kept or shown, so no device name or address
-// in it goes anywhere: only when a session began and ended, and when the picture stumbled. Off unless streamReport.log is set.
-// Each hiccup is then held against the ping log, and against what the monitor's own once-a-minute reading said of the devices
-// the owner marked as the ones the stream is watched on. That reading is the one already being taken: nothing more is asked.
+// host and never writes to, moves or closes the log. Kept from it: when a session began and ended, when the picture stumbled, and
+// the name the watching device was paired under. No address and no other words of it are kept. Off unless streamReport.log is set.
+// Each hiccup is then held against the ping log, against how busy this computer was, and against what the monitor's own
+// once-a-minute reading said of the device watching. That reading is the one already being taken: nothing more is asked.
 import { openSync, readSync, fstatSync, closeSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { createHash } from 'node:crypto';
-import { signalWord } from './util.js';
+import { cleanText, signalWord } from './util.js';
 
 const MIN = 60e3;
 export const SETTLE_MS = 15e3; // the device watching always asks for a whole picture as a session starts: that is not a hiccup
@@ -20,6 +20,10 @@ export const STALE_MS = 10 * MIN; // what an earlier run remembered is taken up 
 export const RETUNE_MS = 2e3; // the picture asked for again this soon after the device watching changed the stream's quality is part of that change
 export const READ_MS = 90e3; // the router is read once a minute: a reading this close to a hiccup is the one from that moment
 export const LEFT_MS = MIN; // a device leaving or joining Wi-Fi this long before a hiccup is told with it
+export const BUSY_MS = 12e3; // how busy this computer is, is read every 10 seconds: a reading this close to a hiccup covers it
+export const BUSIER = 20; // points above the session's usual that count as busier than usual
+const USUAL_MIN = 12; // fewer readings than this, two minutes' worth, do not make a "usual"
+const STATE = 2; // what the saved state holds. One from before the paired names is carried on from only with a session still open, whose beginning may be too far back to find again; else the logs still there are gone through again for the names.
 const SLOW_MS = 100; // the same line the internet report card draws
 const MAX_LINE = 2000; const MAX_HICCUPS = 40; const MAX_KEPT = 30; const MAX_FILES = 200;
 const BACKLOG = 2 * 1024 * 1024; // one read takes no more of a file than its last 2 MB; what is older is skipped, not caught up on
@@ -35,6 +39,10 @@ const STARTED = /^\w+ version: /; // the first thing the host writes each time i
 const TIMEOUT = /(^|: )Ping Timeout$/; // "Initial Ping Timeout" is a session that never began: it is left to end by itself, too short to list
 const LEFT = { 'wifi-leave': 'left', 'wifi-steer': 'steered', 'wifi-join': 'joined' }; // the saved events that say a device's Wi-Fi link broke or was made again
 const RETUNE = / set runtime bitrate to \d/; // the device watching asked for another quality: the whole picture it asks for with that is not a hiccup
+// The name the watching device was paired under: noted as its session is set up, just before CLIENT CONNECTED, and again when it changes the quality.
+const SETUP = / client_name='(?!')(.+?)'(?= \w+=|\.?$)/; const CLIENT = /^Client \[(.+)\] set runtime bitrate to \d/;
+const WHO_MS = MIN; // a name noted longer than this before a session began was for another one
+// shortcut: these are the words of one program built from Sunshine; a host that notes no name has its sessions listed without one. Add its words here if that host is ever used.
 const WHOLE = /IDX_REQUEST_IDR_FRAME/; // that request. Picture data reported lost, or the host slowing down, still counts just after a change
 // What counts as a hiccup, by the words the host uses. Only the kind is kept, never the line.
 const SIGNS = [
@@ -47,6 +55,9 @@ const SIGNS = [
 ];
 // shortcut: the wording was checked against Sunshine's source and one real log of a program built from it; add a line here when a host words a sign differently.
 
+/** An open session as it is listed once over. */
+const ended = (s, end, how) => ({ start: s.start, end, how, detail: Boolean(s.detail), hiccups: s.hiccups || [], more: s.more || 0, ...(s.who ? { who: s.who } : {}) });
+
 /**
  * Follows the host's lines and keeps the sessions. feed(line) is true for a line of the host's own shape.
  * A session runs from CLIENT CONNECTED to CLIENT DISCONNECTED ('left'). The other ends: the device watching stopped
@@ -55,8 +66,8 @@ const SIGNS = [
  * @param {{open?: object|null, last?: number}} [from]  where an earlier reader stopped
  */
 export function createSessionReader({ open = null, last = 0 } = {}) {
-  const done = [];
-  const close = (ts, how) => { const s = open; open = null; if (ts - s.start >= SHORT_MS) done.push({ start: s.start, end: ts, how, detail: s.detail, hiccups: s.hiccups, more: s.more }); };
+  const done = []; let named = null; let jumped = false; // the name last noted, and when; and whether lines were passed over
+  const close = (ts, how) => { const s = open; open = null; if (ts - s.start >= SHORT_MS) done.push(ended(s, ts, how)); };
   const hiccup = (ts, kind) => {
     const h = open.hiccups.findLast((x) => x.kind === kind);
     if (h && ts - h.to <= SAME_MS) { h.to = ts; h.n++; } else if (open.hiccups.length < MAX_HICCUPS) open.hiccups.push({ ts, to: ts, kind, n: 1 });
@@ -70,20 +81,24 @@ export function createSessionReader({ open = null, last = 0 } = {}) {
       const m = LINE.exec(line); if (!m) return false;
       const ts = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], +(m[7] || 0)).getTime(); const msg = m[9]; // the host writes its own local time
       // shortcut: the hour that comes twice the night the clocks go back is read as its first pass, so a session over it is told an hour short; add the hour when a line is earlier than the one before it, if that night matters.
+      if (jumped) { jumped = false; if (open && ts - last > STALE_MS) close(last, null); } // what ended it can be among the lines passed over: its end is not known
       if (STARTED.test(msg)) { if (open) close(last, 'host'); } // the host started with a session still open: it ended when the host did
-      else if (msg === 'CLIENT CONNECTED') { if (open) close(last, null); open = { start: ts, detail: false, hiccups: [], more: 0 }; }
+      else if (msg === 'CLIENT CONNECTED') { if (open) close(last, null); open = { start: ts, detail: false, hiccups: [], more: 0, ...(named && ts - named.ts <= WHO_MS ? { who: named.who } : {}) }; }
+      else if (SETUP.test(msg)) { const who = cleanText(SETUP.exec(msg)[1], 40); if (who) named = { who, ts }; } // while another session is still open this is the next one being set up
       else if (open) {
         if (m[8] === 'Debug' || m[8] === 'Verbose') open.detail = true; // only a log this wordy notes the picture being asked for again
         if (msg === 'CLIENT DISCONNECTED') close(ts, 'left');
         else if (TIMEOUT.test(msg)) close(ts, 'lost');
         else if (msg === 'Session ended' || msg === 'Process terminated') close(ts, 'host'); // reached only when the device did not leave first: the host ended it, or the game it was showing was closed
-        else if (RETUNE.test(msg)) open.tuned = ts;
+        else if (RETUNE.test(msg)) { open.tuned = ts; const who = CLIENT.test(msg) && !open.who ? cleanText(CLIENT.exec(msg)[1], 40) : null; if (who) open.who = who; }
         else if (ts - open.start >= SETTLE_MS) { const sign = SIGNS.find(([, re]) => re.test(msg)); if (sign && !(WHOLE.test(msg) && ts - open.tuned <= RETUNE_MS)) hiccup(ts, sign[0]); }
       }
       last = ts; return true;
     },
     /** The sessions finished since the last take. */
     take: () => done.splice(0),
+    /** Said before the first line after a stretch that was passed over. */
+    jump: () => { jumped = true; },
     open: () => open, last: () => last,
   };
 }
@@ -100,12 +115,12 @@ export function createSessionReader({ open = null, last = 0 } = {}) {
  */
 export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 30 * 86400e3, io = { openSync, readSync, fstatSync, closeSync, readdirSync, statSync } }) {
   // After a longer stop the files in between may be gone, so a session left open then cannot be trusted to still be the one going.
-  const fresh = Boolean(kept && now() - kept.at < STALE_MS && now() >= kept.at);
+  const fresh = Boolean(kept && (kept.v === STATE || kept.open) && now() - kept.at < STALE_MS && now() >= kept.at);
   let cur = fresh && kept.cur ? { ...kept.cur } : null;
   let reader = createSessionReader(fresh ? { open: kept.open, last: kept.last } : {});
   let done = kept && Array.isArray(kept.done) ? kept.done.slice() : [];
   // What was open before a long stop is listed with its end not known. Going through the files again replaces it when they still hold it.
-  const park = (open, last) => { if (open && last - open.start >= SHORT_MS) done = done.filter((d) => d.start !== open.start).concat({ start: open.start, end: last, how: null, detail: Boolean(open.detail), hiccups: open.hiccups || [], more: open.more || 0 }); };
+  const park = (open, last) => { if (open && last - open.start >= SHORT_MS) done = done.filter((d) => d.start !== open.start).concat(ended(open, last, null)); };
   if (kept && !fresh) park(kept.open, kept.last);
   let readAt = fresh ? kept.at : null; // a long gap between two reads (the card switched off, the PC asleep) is a long stop too
   const stale = () => readAt !== null && now() - readAt > STALE_MS;
@@ -134,7 +149,7 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
       const hb = Buffer.alloc(HEAD); // a log's first line carries the time to the millisecond, so no two logs begin alike; a file still shorter than this has no mark yet
       const first = io.readSync(fd, hb, 0, HEAD, 0) === HEAD ? createHash('sha256').update(hb).digest('hex').slice(0, 16) : null;
       let at = from > size || (from > 0 && head && first !== head) ? 0 : from;
-      const skipped = size - at > BACKLOG; if (skipped) at = size - BACKLOG;
+      const skipped = size - at > BACKLOG; if (skipped) { at = size - BACKLOG; reader.jump(); }
       if (size <= at) return { at, head: first };
       const buf = Buffer.alloc(size - at); const got = io.readSync(fd, buf, 0, buf.length, at);
       const cut = got > 0 ? buf.lastIndexOf(10, got - 1) : -1;
@@ -169,7 +184,7 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
       }
     },
     sessions() { const o = stale() ? null : reader.open(); return o ? [...done.filter((d) => d.start !== o.start), { ...o, end: null, how: null }] : done.slice(); },
-    state: () => ({ at: now(), cur, open: reader.open(), last: reader.last(), done }),
+    state: () => ({ v: STATE, at: now(), cur, open: reader.open(), last: reader.last(), done }),
   };
 }
 
@@ -183,18 +198,22 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
  * or the gateway's list at that moment: one entry for each such device, { id, wired: true } on a cable, else { id, rssi, signal,
  * linkMbps } with the lower of the readings on either side of it, and { left: 'left' | 'steered' | 'joined', leftAt } when the saved
  * events say it left or joined Wi-Fi just before, after the session began. The readers look once a minute, so a stumble shorter than that leaves no mark here.
- * @param {Array<{start, end, how, detail, hiccups: Array<{ts, to, kind, n}>, more}>} sessions
+ * Any hiccup also carries `busy` when this computer's processor was being read then: { pc, own, usual, high }, the busiest reading
+ * around it in percent (the middle one, when the hiccup went on for more than two minutes), the monitor's own share of that same reading, the middle reading of the whole session (null when it was too
+ * short to say), and whether pc was well above that. It is told beside the cause and never named as one.
+ * @param {Array<{start, end, how, detail, hiccups: Array<{ts, to, kind, n}>, more, who?: string, watch?: string[]}>} sessions  watch: the devices this one was watched on, when it has a name to tell by
  * @param {object} o
  * @param {Array<{ts, down, up}>} [o.ping]  one row a minute: down = pings answered, up = pings lost
  * @param {Array<{ts, down, up}>} [o.pingms]  one row a minute: down = average ms
- * @param {string[]} [o.watch]  the devices the stream is watched on, as the owner marked them
+ * @param {string[]} [o.watch]  the devices the stream is watched on, as the owner marked them, for the sessions that carry none of their own
  * @param {Array<{ts, id, wired, rssi, linkMbps}>} [o.readings]  what the readers said of those devices while a session ran
  * @param {Array<{ts, kind, device}>} [o.events]  saved events from around the hiccups
+ * @param {Array<{ts, down, up}>} [o.busy]  one row every 10 seconds of a session: down = how busy this computer was, up = the monitor's own share, both in percent
  */
-export function streamReport(sessions, { ping = [], pingms = [], watch = [], readings = [], events = [], now }) {
+export function streamReport(sessions, { ping = [], pingms = [], watch = [], readings = [], events = [], busy = [], now }) {
   const lostAt = new Map(ping.filter((r) => r.down + r.up > 0).map((r) => [r.ts, r.up])); const msAt = new Map(pingms.map((r) => [r.ts, r.down]));
   const low = (list) => (list.length ? Math.min(...list) : null);
-  const wifiAt = (h, to, start) => watch.flatMap((id) => {
+  const wifiAt = (h, to, start, ids) => ids.flatMap((id) => {
     const all = readings.filter((r) => r.id === id && r.ts >= h.ts - READ_MS && r.ts <= to + READ_MS).sort((a, b) => a.ts - b.ts)
       .filter((r, i, a) => !i || r.ts !== a[i - 1].ts); // two hiccups close together look up overlapping minutes, so a reading can come twice
     // The last reading before the hiccup, the first after it, and any in between: one older or later than those says nothing of that moment.
@@ -211,11 +230,21 @@ export function streamReport(sessions, { ping = [], pingms = [], watch = [], rea
     const to = h.to ?? h.ts; if (now - to < WAIT_MS) return { cause: null };
     let watched = false; let lost = 0; let slow = false;
     for (let t = Math.floor((h.ts - NEAR_MS) / MIN) * MIN; t <= to + NEAR_MS; t += MIN) { if (!lostAt.has(t)) continue; watched = true; lost += lostAt.get(t); if (msAt.get(t) >= SLOW_MS) slow = true; }
-    const wifi = wifiAt(h, to, s.start); const seen = wifi.length ? { wifi } : {};
+    const wifi = wifiAt(h, to, s.start, s.watch || watch); const seen = wifi.length ? { wifi } : {};
     if (lost || slow) return { cause: 'network', lost, slow, ...seen };
     // Only when every device it could have been watched on was in trouble: one weak device beside one on a cable settles nothing.
     if (wifi.length && wifi.every((w) => !w.wired && (w.left || w.signal === 'weak'))) return { cause: 'wifi', ...(watched ? {} : { unwatched: true }), ...seen };
     return { cause: watched ? 'unknown' : 'unwatched', ...seen };
   };
-  return { sessions: [...sessions].sort((a, b) => b.start - a.start).map((s) => ({ start: s.start, end: s.end ?? null, how: s.how || null, detail: Boolean(s.detail), more: s.more || 0, hiccups: (s.hiccups || []).map((h) => ({ ts: h.ts, kind: h.kind, n: h.n, ...judge(h, s) })) })) };
+  const busyIn = (s) => {
+    const mine = busy.filter((r) => r.ts >= s.start && r.ts <= (s.end ?? now) + BUSY_MS); const sorted = mine.map((r) => r.down).sort((a, b) => a - b);
+    const usual = sorted.length >= USUAL_MIN ? Math.round(sorted[sorted.length >> 1]) : null;
+    return (h) => {
+      const to = h.to ?? h.ts; const near = now - to < WAIT_MS ? [] : mine.filter((r) => r.ts >= h.ts - BUSY_MS && r.ts <= to + BUSY_MS); // like the rest, not told until its readings are all in
+      if (!near.length) return {};
+      near.sort((a, b) => a.down - b.down); const one = near[to - h.ts > 2 * MIN ? near.length >> 1 : near.length - 1]; // over a long run the busiest ten seconds say little of it
+      const pc = Math.round(one.down); return { busy: { pc, own: Math.round(one.up * 10) / 10, usual, high: usual !== null && pc - usual >= BUSIER } };
+    };
+  };
+  return { sessions: [...sessions].sort((a, b) => b.start - a.start).map((s) => { const busyAt = busyIn(s); return { start: s.start, end: s.end ?? null, how: s.how || null, detail: Boolean(s.detail), more: s.more || 0, ...(s.who ? { who: s.who, watch: s.watch || watch } : {}), hiccups: (s.hiccups || []).map((h) => ({ ts: h.ts, kind: h.kind, n: h.n, ...judge(h, s), ...busyAt(h) })) }; }) };
 }

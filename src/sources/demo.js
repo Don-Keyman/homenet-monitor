@@ -53,22 +53,23 @@ export function lineReportSample(now) {
 
 /**
  * A made-up stream report card for the sample page: one session going and four evenings before it, one of them bumpy.
- * `watch` is the devices marked as the ones the stream is watched on: with the living room TV among them, each hiccup the picture
- * was asked for again at says what the router saw of its Wi-Fi.
+ * Every one was watched under the paired name "Living room". `watch` is the devices that name stands for: with the living room TV
+ * among them, each hiccup the picture was asked for again at says what the router saw of its Wi-Fi.
  */
 export function streamReportSample(now, watch = []) {
   const at = (h) => Math.floor((now - h * 3600e3) / 60e3) * 60e3;
   const tv = watch.includes('d-tv');
   const saw = (rssi, linkMbps, left) => (tv ? { wifi: [{ id: 'd-tv', rssi, signal: rssi >= -55 ? 'strong' : rssi >= -67 ? 'good' : rssi >= -75 ? 'fair' : 'weak', linkMbps, ...left }] } : {});
-  const hic = (h, kind, cause, n = 1, lost = 0, seen = {}) => ({ ts: at(h), kind, n, cause: tv && seen.wifi && cause === 'unknown' && (seen.wifi[0].left || seen.wifi[0].signal === 'weak') ? 'wifi' : cause, ...(cause === 'network' ? { lost, slow: false } : {}), ...seen });
-  const row = (from, to, how, hiccups = []) => ({ start: at(from), end: to === null ? null : at(to), how, detail: true, more: 0, hiccups });
+  const ran = (pc, usual) => ({ pc, own: 0.3, usual, high: pc - usual >= 20 });
+  const hic = (h, kind, cause, busy, n = 1, lost = 0, seen = {}) => ({ ts: at(h), kind, n, busy, cause: tv && seen.wifi && cause === 'unknown' && (seen.wifi[0].left || seen.wifi[0].signal === 'weak') ? 'wifi' : cause, ...(cause === 'network' ? { lost, slow: false } : {}), ...seen });
+  const row = (from, to, how, hiccups = []) => ({ start: at(from), end: to === null ? null : at(to), how, detail: true, more: 0, who: 'Living room', watch, hiccups });
   return { sample: true, sessions: [
-    row(1.4, null, null, [hic(0.6, 'lost', 'unknown', 1, 0, saw(-52, 1201))]),
+    row(1.4, null, null, [hic(0.6, 'lost', 'unknown', ran(24, 19), 1, 0, saw(-52, 1201))]),
     row(27.5, 24.9, 'left'),
-    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', 4, 12, saw(-54, 1201)), hic(49.1, 'lost', 'unknown', 1, 0, saw(-79, 216)), hic(48.6, 'lost', 'unknown', 2, 0, saw(-61, 864, { left: 'left', leftAt: at(48.6) - 9e3 })), hic(48.3, 'screen', 'pc')]),
-    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', 2, 31, saw(-58, 866))]),
+    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', ran(23, 21), 4, 12, saw(-54, 1201)), hic(49.1, 'lost', 'unknown', ran(20, 21), 1, 0, saw(-79, 216)), hic(48.6, 'lost', 'unknown', ran(22, 21), 2, 0, saw(-61, 864, { left: 'left', leftAt: at(48.6) - 9e3 })), hic(48.3, 'screen', 'pc', ran(91, 21))]),
+    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', ran(18, 17), 2, 31, saw(-58, 866))]),
     row(99.6, 97, 'left'),
-    row(123.3, 121.9, 'host', [hic(122.6, 'send', 'pc')]),
+    row(123.3, 121.9, 'host', [hic(122.6, 'send', 'pc', ran(64, 22))]),
   ] };
 }
 

@@ -230,7 +230,7 @@ test('without --sign-in the check connects and looks at the certificate but send
   try {
     const out = await routerCheck(base(r));
     assert.equal(out.level, 2); assert.equal(r.requests.length, 0); assert.equal(r.loginAttempts, 0); assert.match(out.text, /can be reached from the PC/);
-    assert.match(out.text, /matches the one you trusted/);
+    assert.match(out.text, /\[yes\] The router's certificate is the one you trusted$/m);
     await pause(100); assert.equal(r.connections, 2); // one for the plain connection of level 1, one for the handshake of level 2
     assert.match(out.text, /Add --sign-in/);
     assert.equal(out.text.includes(r.fingerprint256.slice(0, 8)), false);

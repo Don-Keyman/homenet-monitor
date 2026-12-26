@@ -1,6 +1,7 @@
 {
   "title": "Home network",
   "port": 8787,
+  "look": "plain",
   "floors": {
     "up": "On the router",
     "down": "On the gateway"
@@ -75,6 +76,9 @@
   },
   "pingLog": {
     "file": ""
+  },
+  "streamReport": {
+    "log": ""
   },
   "names": {
     "reverseLookup": true,

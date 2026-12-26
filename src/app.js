@@ -21,6 +21,7 @@ import { askClaude, loadSdk } from './ask-claude.js';
 import { readClaudeUsage, createUsageKeeper } from './claude-usage.js';
 import { createPingTail, pingReport } from './ping-log.js';
 import { wifiDrops } from './wifi-drops.js';
+import { createStreamTail, streamReport } from './stream-report.js';
 import { whatThen, THEN_SPAN_MS } from './then.js';
 import { Limiter } from './auth.js';
 import { isPushKey, PUSH_KEY_NAME, gatewayProblem, webProblem, routerSide, routerSideProblem, NO_ROUTER_SIDE, TWO_ROUTER_SIDES, pickGateway, gatewayCandidates, ownNetworks, OLD_SYSLOG_BIND, pushOptions, senderProblem, senderOf, senderNote, listenAddressFor, pushPortProblem } from './config.js';
@@ -83,6 +84,7 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
   let webSource = null; // the router's admin-page reader, once it runs; pauseRouter lets go of its seat
   let linkTimer = null; let linking = false;
   let pingTail = null; let pingTimer = null; let lineKept = { at: 0, report: null }; // the internet report card, from a ping log this computer keeps
+  let streamTail = null; let streamTimer = null; let streamKept = { at: -Infinity, report: null }; // the stream report card, from the log the streaming host on this computer keeps
   let usage = null; let usageTimer = null; // this month's Claude API use, only when switched on and an admin key is saved
   let sshReader = null; // the SSH reader, once it runs; the only one stop() gives a time limit
   // The listeners the link timer looks after. bound is the address one listens on; closedAt is when it was closed for want of an address.
@@ -161,6 +163,27 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
     return dropsKept.report;
   };
   const pingStep = () => { if (!pingTail || stopped) return; for (const m of pingTail.read()) { db.putSample(m.ts, 'ping', m.ok, m.miss); db.putSample(m.ts, 'pingms', m.avgMs, m.maxMs); } };
+  // The stream report card: the streaming host's own log, read once a minute from where the last read stopped. A file on this computer;
+  // nothing is asked of the gateway, the router or the streaming host. The switch is looked at on every read, so off is off at once.
+  const STREAM_SHOWN = 10; // sessions sent to the page
+  const streamOn = () => !(config.streamReport && config.streamReport.enabled === false);
+  const streamStep = () => { if (!streamTail || stopped || !streamOn()) return; streamTail.read(); if (streamTail.state) db.set('streamReport', streamTail.state()); streamKept = { at: -Infinity, report: null }; };
+  // Each hiccup is held against the ping log's minutes already saved here, worked out again at most once a minute.
+  const streamCard = (ts) => {
+    if (!streamTail || !streamOn()) return null;
+    if (ts - streamKept.at >= 60e3 || ts < streamKept.at) {
+      let report = null;
+      try {
+        const list = streamTail.sessions().slice(-STREAM_SHOWN);
+        // Only the minutes from a session's first hiccup to its last are looked up: a session with none asks the history nothing.
+        const rows = (link) => list.flatMap((x) => { const t = (x.hiccups || []).flatMap((h) => [h.ts, h.to ?? h.ts]); return t.length ? db.samples(link, Math.min(...t) - 120e3, Math.max(...t) + 120e3) : []; });
+        report = streamReport(list, { ping: rows('ping'), pingms: rows('pingms'), now: ts });
+      } catch (e) { console.error(`[netmon] The stream report card could not be worked out: ${plain(e)}`); }
+      streamKept = { at: ts, report };
+    }
+    const note = streamTail.note && streamTail.note(); // why nothing can be read, when that is so
+    return streamKept.report ? (note ? { ...streamKept.report, note } : streamKept.report) : note ? { sessions: [], note } : null;
+  };
   // The morning line: one or two sentences about the night that just ended, first under the headline from 6 AM until noon.
   // It is worked out from the history kept on this computer, once for each night, and asks nothing of the gateway or the router.
   let nightKept = { to: 0, line: null };
@@ -188,7 +211,7 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
   };
   const api = {
     mode: 'live', monitor, config,
-    snapshot() { quietFeedNotes(); const s = monitor.snapshot(now()); morningLine(s); if (usage && usage.latest()) s.claudeUsage = usage.latest(); const lr = lineReport(s.ts); if (lr) s.lineReport = lr; const wd = dropsReport(s.ts); if (wd) s.wifiDrops = wd; s.coverage = coverage({ mode: 'live', names: s.names, config, on: { ...gates, run: monitor.sources.get('pc').status === 'ok' || monitor.sources.get('gateway').status === 'ok' } }); s.claude = gates.key; s.self = foot.read(); markPause(s); return s; },
+    snapshot() { quietFeedNotes(); const s = monitor.snapshot(now()); morningLine(s); if (usage && usage.latest()) s.claudeUsage = usage.latest(); const lr = lineReport(s.ts); if (lr) s.lineReport = lr; const wd = dropsReport(s.ts); if (wd) s.wifiDrops = wd; const sr = streamCard(s.ts); if (sr) s.streamReport = sr; s.coverage = coverage({ mode: 'live', names: s.names, config, on: { ...gates, run: monitor.sources.get('pc').status === 'ok' || monitor.sources.get('gateway').status === 'ok' } }); s.claude = gates.key; s.self = foot.read(); markPause(s); return s; },
     /** True for a device the monitor has actually seen. Names and kinds are only kept for those. */
     knows(id) { return monitor.knows(id); },
     rename(id, name) { monitor.rename(id, name); return { ok: true }; },
@@ -489,6 +512,12 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
         pingTail = sources.pingTail || createPingTail({ file: pl.file.trim(), now });
         pingStep(); pingTimer = setInterval(() => { try { pingStep(); } catch (e) { monitor.lastErr = plain(e); } }, 60e3); pingTimer.unref?.();
       }
+      // The streaming host's log, the same way. It is followed whenever its place is set, and read only while the part is switched on.
+      const st = c.streamReport || {};
+      if (sources.streamTail || (typeof st.log === 'string' && st.log.trim())) {
+        streamTail = sources.streamTail || createStreamTail({ path: st.log.trim(), now, kept: db.get('streamReport'), keepMs: c.history.keepDays * 86400e3 });
+        streamStep(); streamTimer = setInterval(() => { try { streamStep(); } catch (e) { monitor.lastErr = plain(e); } }, 60e3); streamTimer.unref?.();
+      }
       // Claude usage on the page: Anthropic is asked, not the house's network. First a minute after the start, then hourly.
       const cu = c.claude.usage || {};
       if (cu.enabled && (sources.claudeUsage || haveSecret('claude-admin'))) {
@@ -566,10 +595,11 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
     },
     /** One look at whether a Claude usage read is due; the minute timer calls the same thing. False when off or not due. */
     pingLogStep() { pingStep(); lineKept = { at: 0, report: null }; },
+    streamReportStep() { streamStep(); },
     claudeUsageTick() { return usage ? usage.tick() : Promise.resolve(false); },
     /** Stops the readers. The router's web reader signs out on the way, so the returned promise is worth waiting for. */
     async stop() {
-      stopped = true; clearTimeout(pushRetry); clearTimeout(logRetry); clearInterval(linkTimer); clearInterval(timer); clearInterval(namesTimer); clearInterval(usageTimer); clearInterval(pingTimer);
+      stopped = true; clearTimeout(pushRetry); clearTimeout(logRetry); clearInterval(linkTimer); clearInterval(timer); clearInterval(namesTimer); clearInterval(usageTimer); clearInterval(pingTimer); clearInterval(streamTimer);
       // Every reader is waited for in full, as before: the router's web reader finishes its read and signs out, and the exit timer in bin/netmon.js covers that.
       // Only the SSH reader gets a time limit, so a program that never ends cannot hold the app open. A session that ends after the limit
       // is already marked ended, so it drops its data and nothing reaches the closed store.

@@ -15,10 +15,10 @@ import { canConnect } from './net-probe.js';
  * @param {string[]} [o.args]
  * @param {string} [o.cwd]
  */
-export async function runKeep({ home, host, port, script, args = [], cwd, stdio, portBusy = () => canConnect(host, port, { ms: 1500 }), scaleWait = (ms) => ms, pollMs = 5000, exit = (code) => process.exit(code) }) {
+export async function runKeep({ home, host, port, script, args = [], cwd, stdio, portBusy = () => canConnect(host, port, { ms: 1500 }), scaleWait = (ms) => ms, pollMs = 5000, exit = (code) => process.exit(code), words = (s) => s }) {
   const handed = isToken(process.env.NETMON_KEPT) ? process.env.NETMON_KEPT : null; // start --background wrote the licence already and handed the token over
   const token = handed || makeToken();
-  const log = (line) => appendFileSync(join(home, 'netmon.err.log'), `${line}\n`);
+  const log = (line) => appendFileSync(join(home, 'netmon.err.log'), `${words(line)}\n`); // words: a command it names is written the way this copy is run
   const leave = (what) => { // an error nobody planned for: one line, the licence given up, and the keeper ends rather than sit there doing nothing
     logLine(home, `Home network monitor keeper: it hit an error it did not expect (${what}) and is ending.`);
     removeLicenceIf(home, token); exit(1);

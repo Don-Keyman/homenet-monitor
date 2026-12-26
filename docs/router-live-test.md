@@ -19,7 +19,7 @@ Some stages ask you to change a setting on the PC. They live in a file called `c
 
     { "router": { "host": "<the router's inside address>", "web": { "enabled": true } } }
 
-Every other setting keeps its default. If the file is not valid JSON the monitor says "config.json could not be read:" and does not start. **To clear a setting, delete its line or set it to `null`.** An empty string `""` is not the same: the monitor reads it as a value, and for `router.listenOn` the live log and push stay shut. `config.example.json` in the app folder shows every setting. **A settings change takes effect when the monitor is next started**, so stop it first with `node bin\netmon.js stop`, and start it again with `node bin\netmon.js start` when a stage says to. Changing a setting is a change on the PC: it needs your yes, and the way back is to put the old value back.
+Every other setting keeps its default, with one exception: a settings file made by hand is taken for an install from before the page had its quiet first look, so the page opens in "Lit house"; add `"look": "plain"` to it for the quiet one. If the file is not valid JSON the monitor says "config.json could not be read:" and does not start. **To clear a setting, delete its line or set it to `null`.** An empty string `""` is not the same: the monitor reads it as a value, and for `router.listenOn` the live log and push stay shut. `config.example.json` in the app folder shows every setting. **A settings change takes effect when the monitor is next started**, so stop it first with `node bin\netmon.js stop`, and start it again with `node bin\netmon.js start` when a stage says to. Changing a setting is a change on the PC: it needs your yes, and the way back is to put the old value back.
 
 `router.host` is the router's **inside** address: the address you use to open the router's own page from its own network. An empty `router.host` means "not set yet". It does not mean your house is a pass-through house, and nothing is read from it. Never put the house's outside address there; the monitor refuses it.
 
@@ -83,7 +83,7 @@ Before the certificate is trusted, the check stops at level 2 at the latest, wit
 - **Needs your yes:** you save the router's log from its own admin page yourself and give the file to the check.
 - **Changes on the router:** none.
 - **Changes on the PC:** `log-unmatched.txt` is written in the data folder, with every address, hardware address and name taken out first.
-- **Commands:** `node bin\netmon.js import-log <file> --report`. (`netmon help` lists `--report` under Options.)
+- **Commands:** `node bin\netmon.js import-log <file> --report`. (`netmon help --all` lists `--report` under Options.)
 - **Pass:** events are read in plain words, and fewer than one line in five is "not understood".
 - **Stop if:** the program says something private was still in the lines it did not understand (it then saves nothing).
 - **Undo (in this order):** delete `log-unmatched.txt` and your saved log file.
@@ -107,9 +107,9 @@ How the monitor behaves, so that you know what to watch:
 - **Changes on the PC:** the settings `router.host` and `router.web.enabled` (if stage 0 did not leave them as below); the saved login (kept encrypted for your Windows account); the trusted fingerprint in `config.json`; `router-capture.json` in the data folder.
 - **Commands, in order:**
   1. `node bin\netmon.js stop`. Then, in `config.json`, `router.host` is the router's inside address and `router.web.enabled` is true. The trust step needs the host; the check needs both.
-  2. `node bin\netmon.js router-login` (you type the password, hidden).
+  2. `node bin\netmon.js router-login` (it asks the router's admin name, then you type or paste the password, hidden).
   3. `node bin\netmon.js router-pin --trust`, comparing from a device on the router's own network. It says "Saved. Restart the monitor so it uses it."
-  4. `node bin\netmon.js router-check --sign-in`: one sign-in, two reads, a sign-out. It stops at once if the monitor is running with the reader on, which is why it was stopped in step 1. Level 2 now says whether the certificate matches the one you trusted.
+  4. `node bin\netmon.js router-check --sign-in`: one sign-in, two reads, a sign-out. It says the admin name it will sign in as and asks first; answer no if that is not the name you use on the router's own page, and save the right one with `node bin\netmon.js router-login`. It stops at once if the monitor is running with the reader on, which is why it was stopped in step 1. Level 2 now says whether the certificate matches the one you trusted.
   5. `node bin\netmon.js router-capture`: one sign-in, one read, a sign-out. The answer is scrubbed (every address, hardware address and name replaced by a made-up one), checked, and only then saved. If the check finds anything private it saves nothing. Read the file before giving it to anyone.
   6. `node bin\netmon.js start` so the monitor runs with the reader on.
 - **Pass:** the certificate is trusted by your comparison; the device count matches what the router's own page shows you; bands are readable; the traffic totals rise; the reader holds one session over 30 minutes; and `netmon router-release` (or the button) lets you sign in yourself within a minute. The router does not log successful sign-ins, so its log is not a pass check.

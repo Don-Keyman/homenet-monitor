@@ -4,7 +4,7 @@ Everything about how the page looks is in this folder. Change these files and th
 
 ## The files
 
-- **`tokens.css`**: the settings. Colours, type sizes, spacing, corner shapes, shadows. Change a value here and the whole page follows. It holds the styles ("Lit house", the default, "Plain" and "Dusk") and both themes (day and night) of each.
+- **`tokens.css`**: the settings. Colours, type sizes, spacing, corner shapes, shadows. Change a value here and the whole page follows. It holds the styles ("Lit house", whose colours the plain tokens are, "Plain", the one a new install opens in, and "Dusk") and both themes (day and night) of each.
 - **`page.css`**: the rules that use those settings, in sections with a banner each: base, frame, building blocks, now, charts, lists, activity, ask, settings rows, device sheet, wider screens, motion.
 - **`acid.css`**: the "Acid house" style: the lit house turned up loud, with colour drifting behind the page, paint dripping off the header and poured lettering. It holds its own colours too. The page keeps `data-style="house"` for it and adds `data-trip`, so each rule starts from `:root[data-trip]`. Its drip shapes come from `node scripts/make-drips.js`, with the numbers written beside each one. The page's script also sets `data-busy` (0 to 3) for it, by how much the main link is carrying, and the colours run hotter as it rises.
 - **`dusk.css`**: the few rules only the Dusk style uses (soft panels on a shadow, rounded buttons and pickers). Each starts from `:root[data-style="dusk"]`.

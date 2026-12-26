@@ -20,7 +20,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const PHONES = [[320, 568], [360, 780], [375, 667], [393, 852], [402, 874], [412, 915], [430, 932], [440, 956]].map(([w, h]) => [`phone-${w}`, w, h]);
 const SIZES = fit ? PHONES : [['desktop', 1440, 900], ['phone', 390, 844], ['small-phone', 320, 640]];
 const STYLES = ['house', 'acid', 'plain', 'dusk'], THEMES = ['light', 'dark'];
-const VIEWS = ['now', 'devices', 'network/gateway', 'network/router', 'network/pc', 'activity', 'ask', 'look', 'sees', 'alerts'];
+const VIEWS = ['now', 'devices', 'network/gateway', 'network/router', 'network/pc', 'activity', 'ask', 'look', 'sees', 'alerts', 'new'];
 const SLOW_MS = 200, JUMP_PX = 4;
 const found = [];
 const note = (where, what) => { const line = `${where}: ${what}`; if (!found.includes(line)) { found.push(line); console.log(line); } };

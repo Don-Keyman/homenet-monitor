@@ -167,7 +167,7 @@ test('a plain start with no record starts, and with a record refuses and says to
   writeLicence(home, makeToken());
   const refused = spawnSync(process.execPath, [NETMON, 'start', '--port', String(port)], { env: { ...process.env, NETMON_HOME: home }, encoding: 'utf8', timeout: 20000 });
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /set to be kept running hidden and could start during this\. Run netmon stop first\./);
+  assert.match(refused.stderr, /set to be kept running hidden and could start during this\. Run node \S*netmon\.js stop first\./);
   assert.ok(recordExists(home), 'it left the record alone');
   const stopped = spawnSync(process.execPath, [NETMON, 'stop', '--port', String(port)], { env: { ...process.env, NETMON_HOME: home }, encoding: 'utf8', timeout: 20000 });
   assert.match(stopped.stdout, /called off/);
@@ -185,7 +185,7 @@ test('router-check --sign-in and router-capture refuse while a record exists, to
     const before = readdirSync(home).sort();
     const r = spawnSync(process.execPath, [NETMON, ...args], { env, encoding: 'utf8', timeout: 20000 });
     assert.equal(r.status, 1, args.join(' '));
-    assert.match(r.stderr, /set to be kept running hidden and could start during this\. Run netmon stop first\./);
+    assert.match(r.stderr, /set to be kept running hidden and could start during this\. Run node \S*netmon\.js stop first\./);
     assert.deepEqual(readdirSync(home).sort(), before, 'nothing written');
     spawnSync(process.execPath, [NETMON, 'stop', '--port', port], { env, encoding: 'utf8', timeout: 20000 });
     const after = spawnSync(process.execPath, [NETMON, ...args, '--port', port], { env, encoding: 'utf8', timeout: 20000 });

@@ -49,12 +49,15 @@ function element() {
  * The page's timers do not run by themselves: a test moves them on with advance(ms).
  * open: the folds pressed open once the page has drawn ("More" under the headline, the chip for devices not seen now), so a test reads
  *   everything the page can say. Give [] to see the page as it first opens.
+ * saved: what else the browser already holds for the page, by its key ({ 'netmon.news': [...] }). saved(key) on the answer reads one back.
+ * look: the first look the monitor wrote into the page it served (the data-look on its top element), for a browser with nothing saved.
  */
-export async function loadPage(file, { answers = {}, hash = '#network/router', prefs = null, charts = [], open = ['brief', 'gone', 'nowall'] } = {}) {
+export async function loadPage(file, { answers = {}, hash = '#network/router', prefs = null, saved = {}, charts = [], open = ['brief', 'gone', 'nowall'], look = null } = {}) {
   const text = pageText(file).replace(/\r\n/g, '\n');
   const code = [...text.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
   const els = new Map(); const listeners = { click: [] }; const calls = [];
   const store = new Map(prefs ? [['netmon.prefs', JSON.stringify(prefs)]] : []);
+  for (const [key, value] of Object.entries(saved)) store.set(key, JSON.stringify(value));
   const chartEls = charts.map((name) => { const el = element(); el.setAttribute('data-chart', name); return el; });
   const doc = {
     getElementById: (id) => { if (!els.has(id)) els.set(id, element()); return els.get(id); },
@@ -63,6 +66,7 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
     querySelectorAll: (sel) => (sel === '[data-chart]' ? chartEls : []),
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
   };
+  if (look) doc.documentElement.setAttribute('data-look', look);
   const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   const answerFor = async (url, init) => {
     const key = String(url).replace(/\?.*$/, ''); const body = init.body ? JSON.parse(init.body) : null;
@@ -116,6 +120,10 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
     /** Runs a short expression in the page's own global scope, for checking what the page was given. Variables inside the page's own function are out of reach. */
     peek: (expression) => vm.runInContext(expression, ctx),
     html: () => doc.getElementById('view').innerHTML,
+    /** Goes to another screen in the same tab, as a link on the page or the back button does: the page keeps what it holds in memory. */
+    async go(to) { ctx.location.hash = to; for (const fn of listeners.hashchange || []) fn(); await settle(); },
+    /** What the page has saved in the browser under this key, or undefined. */
+    saved: (key) => (store.has(key) ? JSON.parse(store.get(key)) : undefined),
     /** The stand-in for the element with this id, and for the page's top element: read what the page wrote with getAttribute(name), .title or .href. */
     el: (id) => doc.getElementById(id),
     root: doc.documentElement,

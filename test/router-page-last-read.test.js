@@ -228,7 +228,7 @@ test('the line under the tabs is true in each state', async () => {
 test('the router\'s own facts show with the look\'s time while it is not read, and plain while it is', async () => {
   try {
     const m = restarted(); const t = at(T0);
-    for (const style of ['plain', 'lit']) {
+    for (const style of ['plain', 'house']) {
       const html = await pageOf(m, T0 + 10 * MIN, '#network/router', { style }); const text = sentence(html);
       assert.match(text, new RegExp('Firmware 3\\.0\\.0\\.6\\.102_made_up at ' + t.replace(/\\\\s/g, '\\s') + ' Running'), style); // firmware is marked with when it was read
       assert.match(text, new RegExp('Running for 12 days at ' + t + ' Its internet link Up at ' + t + ' Memory in use 41% at ' + t), style);
@@ -271,7 +271,7 @@ test('the ways card says when each way was last heard, after a restart', async (
 test('radios and cabled ports: remembered devices counted by connection, dimmed, with the look\'s time; no speeds', async () => {
   try {
     const m = restarted();
-    for (const style of ['plain', 'lit']) {
+    for (const style of ['plain', 'house']) {
       const html = await pageOf(m, T0 + 10 * MIN, '#network/router', { style });
       const card = html.slice(html.indexOf('Radios and cabled ports')); const text = sentence(card.slice(0, card.indexOf('Devices on the router')));
       assert.match(text, new RegExp('As of the last full look, ' + at(T0)), style);

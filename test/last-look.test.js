@@ -238,7 +238,7 @@ test('a router that listed more than the look keeps says both numbers', async (t
   const m2 = new Monitor({ config: cfg(), store: s2, now: () => T0 + 10 * MIN });
   const snap = m2.snapshot(T0 + 10 * MIN);
   assert.equal(snap.router.lastLookDevices, 500); assert.equal(snap.router.lastLookShown, 200); assert.equal(snap.devices.filter((d) => d.stale).length, 200);
-  for (const style of ['plain', 'lit']) assert.match(sentence(await pageOf(m2, T0 + 10 * MIN, '#now', { style })), /Last full look [^:]*:[^:]*: 500 devices, 200 shown\./, style);
+  for (const style of ['plain', 'house']) assert.match(sentence(await pageOf(m2, T0 + 10 * MIN, '#now', { style })), /Last full look [^:]*:[^:]*: 500 devices, 200 shown\./, style);
   assert.match(sentence(await pageOf(m2, T0 + 10 * MIN, '#network/router', { style: 'plain' })), /Last full look [^:]*:[^:]*: 500 devices, 200 shown/);
   assert.match(answer('tell me about the router', snap).text, /it had 500 devices on it/);
   const small = restarted(); t.after(small.cleanup);
@@ -308,7 +308,7 @@ const sentence = (text) => text.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').
 
 test('the house picture says what it knows about the router in each state, in both looks', async (t) => {
   const m = restarted(); t.after(m.cleanup); gatewayDown(m, T0 + 10 * MIN);
-  for (const style of ['plain', 'lit']) {
+  for (const style of ['plain', 'house']) {
     const html = await pageOf(m, T0 + 10 * MIN, '#now', { style });
     assert.match(sentence(html), new RegExp('Not being read right now\\. Last full look ' + clock(T0).replace(/\s/g, '\\s') + ': 3 devices\\.'), style);
     assert.doesNotMatch(html, /0 devices on it/, style);
@@ -319,7 +319,7 @@ test('the house picture says what it knows about the router in each state, in bo
     assert.doesNotMatch(html.match(/class="[^"]*\bstale\b[^"]*"[^>]*>[\s\S]{0,400}/g).join(''), />offline</); // not worded as offline
   }
   const never = new Monitor({ config: cfg(), store: new Store(), now: () => T0 });
-  for (const style of ['plain', 'lit']) {
+  for (const style of ['plain', 'house']) {
     const html = sentence(await pageOf(never, T0, '#now', { style }));
     assert.match(html, /Not being read right now\. Never read yet\./, style); assert.doesNotMatch(html, /0 devices on it/, style);
   }
@@ -334,7 +334,7 @@ test('the Devices tile and the Devices view do not call remembered devices offli
   assert.match(now, /Devices online 1 0 offline/); assert.match(now, new RegExp('3 on the router as of ' + clock(T0).replace(/\s/g, '\\s')));
   const view = await pageOf(m, T0 + 10 * MIN, '#devices', { style: 'plain' });
   const text = sentence(view);
-  assert.match(sentence(await pageOf(m, T0 + 10 * MIN, '#devices', { style: 'lit' })), /1 of 1 online, 3 not read now/);
+  assert.match(sentence(await pageOf(m, T0 + 10 * MIN, '#devices', { style: 'house' })), /1 of 1 online, 3 not read now/);
   assert.match(text, /Made Up TV Last seen at the last full look/);
   assert.match(text, new RegExp('Last seen at the last full look, ' + clock(T0).replace(/\s/g, '\\s')));
   assert.doesNotMatch(text, /Offline, last seen/);
@@ -350,7 +350,7 @@ test('the router page, the sheet and the source badge', async (t) => {
 test('a name from the router reaches the page escaped, in every place it is shown', async (t) => {
   const list = [{ mac: mac(1), name: '<img src=x onerror=alert(1)>', conn: '5 GHz', rssi: -50, online: true }];
   const m = restarted(10 * MIN, list); t.after(m.cleanup);
-  for (const hash of ['#now', '#devices', '#network/router']) for (const style of ['plain', 'lit']) {
+  for (const hash of ['#now', '#devices', '#network/router']) for (const style of ['plain', 'house']) {
     const html = await pageOf(m, T0 + 10 * MIN, hash, { style });
     assert.doesNotMatch(html, /<img src=x/, hash + style); assert.match(html, /&lt;img src=x/, hash + style);
   }
@@ -408,11 +408,11 @@ test('a join or leave heard in the live log after the look shows on the remember
   assert.match(home, new RegExp('Made Up TV joined ' + clock(T0 + 5 * MIN).replace(/\s/g, '\\s') + ' log'));
   assert.match(home, new RegExp('Made Up Phone left ' + clock(T0 + 6 * MIN).replace(/\s/g, '\\s') + ' log'));
   assert.doesNotMatch(home, /heard joining/); // the long sentence is not under a narrow tile
-  for (const style of ['plain', 'lit']) {
+  for (const style of ['plain', 'house']) {
     const html = await pageOf(m, T0 + 10 * MIN, '#now', { style });
     assert.match(html, /title="Made Up TV, as of [^"]*, heard joining 5 GHz at [^"]*\(live log, not checked\)"/, style); // on hover
   }
-  assert.match(await pageOf(m, T0 + 10 * MIN, '#now', { style: 'lit' }), /aria-label="Made Up TV, as of [^"]*, heard joining 5 GHz at [^"]*\(live log, not checked\)"/);
+  assert.match(await pageOf(m, T0 + 10 * MIN, '#now', { style: 'house' }), /aria-label="Made Up TV, as of [^"]*, heard joining 5 GHz at [^"]*\(live log, not checked\)"/);
 });
 
 test('only live-log lines are used, a join for a device that is not remembered is shown only as heard, and a reader that is ok hides it all', (t) => {

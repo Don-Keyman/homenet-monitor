@@ -86,7 +86,7 @@ test('the trust command stops with words, and opens nothing, when the settings o
     const config = cfg({ router: { host: r.host, web: { port: r.port } } });
     const ok = await trustRouter({ config, print: (l) => out2.push(l), ask: async () => { out2.push('<ASKED>'); return r.fingerprint256.replace(/:/g, '').slice(0); }, save: (p) => { pin = p; }, networks: () => [LOOPBACK_NET], houseAddress: () => true });
     assert.equal(ok.saved, true); assert.equal(pin, r.fingerprint256.replace(/:/g, ''));
-    const text = out2.join('\n'); assert.ok(text.includes(r.fingerprint256)); assert.match(text, /look at its certificate there/); assert.match(text, /whole fingerprint/); assert.match(text, /matches it/);
+    const text = out2.join('\n'); assert.ok(text.includes(r.fingerprint256)); assert.ok(text.includes(`https://${r.host}:${r.port}`)); assert.match(text, /No page of the router does/); assert.match(text, /the line named "Certificate",\s+not the one named "Public Key"/); assert.match(text, /whole fingerprint/); assert.match(text, /matches it/);
     // the words come before the ask, and the fingerprint only after it
     assert.ok(out2.findIndex((l) => /whole fingerprint/.test(l)) < out2.indexOf('<ASKED>'));
     assert.ok(out2.slice(0, out2.indexOf('<ASKED>')).every((l) => !l.includes(r.fingerprint256.slice(0, 11))));

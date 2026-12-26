@@ -34,3 +34,5 @@ To get the shape of a real answer without its contents, save one page from your 
 ## Sending a change
 
 Open a pull request that says what changed and what you tried it on. If you ran it against a real box, say which make and model, and how long it ran.
+
+If someone using the page would notice your change, add one line for it to the `NEWS` list near the top of the script in `web/index.html`, then rebuild the sample page. The page shows that list under "What's new", so people who update see what changed.

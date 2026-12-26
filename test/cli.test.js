@@ -18,28 +18,58 @@ const run = (t, ...args) => {
   });
 };
 
-test('a command netmon does not know is a mistake: named on standard error, help there too, exit 1', (t) => {
+test('a command netmon does not know is a mistake: named on standard error, the short help there too, exit 1', (t) => {
   for (const name of ['made-up-command', 'toString']) {
     const r = run(t, name);
     assert.equal(r.status, 1, name);
-    assert.match(r.stderr, new RegExp(`^netmon does not know the command "${name}"\\.\\n`));
-    assert.match(r.stderr, /router-login/);
+    assert.match(r.stderr, new RegExp(`^There is no command called "${name}"\\.\\n`));
+    assert.match(r.stderr, /\n {2}setup {2,}set it up for your house/);
     assert.equal(r.stdout, '');
   }
 });
 
-test('help, --help and no command print the help to standard output and exit 0', (t) => {
+// What a new person meets first: the few commands they need, each on one line, and where the rest is.
+test('help, --help and no command print the short help to standard output and exit 0', (t) => {
   for (const args of [['help'], ['--help'], []]) {
     const r = run(t, ...args);
     assert.equal(r.status, 0, args.join(' '));
-    assert.match(r.stdout, /^netmon <command>/);
-    assert.match(r.stdout, /router-login/);
+    const lines = r.stdout.trimEnd().split('\n');
+    assert.ok(lines.length <= 25, `${lines.length} lines`);
+    for (const name of ['demo', 'supported', 'setup', 'start --background', 'stop', 'parts', 'check', 'passcode', 'setup router']) assert.ok(lines.some((l) => l.startsWith(`  ${name}  `)), name);
+    assert.doesNotMatch(r.stdout, /router-login|push-key|--bind/, 'the rest is behind help --all');
+    assert.match(lines.at(-1), /^Every command and option: {2}node \S*netmon\.js help --all$/);
     assert.equal(r.stderr, '');
   }
 });
 
+test('help --all prints every command and option, and every command netmon has is in it', (t) => {
+  for (const args of [['help', '--all'], ['help', 'all']]) {
+    const r = run(t, ...args);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /^node \S*netmon\.js <command>\n/);
+    assert.match(r.stdout, /router-login/); assert.match(r.stdout, /\nOptions\n/);
+  }
+  const src = readFileSync(SCRIPT, 'utf8').replace(/\r\n/g, '\n');
+  const names = [...src.slice(src.indexOf('const commands = {'), src.indexOf('function startHelp()')).matchAll(/^ {2}async (?:'([a-z-]+)'|([a-z]+))\(\)/gm)].map((m) => m[1] || m[2]);
+  assert.ok(names.includes('router-login') && names.includes('help') && names.length > 25, 'the search found the commands');
+  const all = run(t, 'help', '--all').stdout;
+  for (const n of names) assert.ok(new RegExp(`^ {2}${n}[ \\n]`, 'm').test(all), `${n} is not in help --all`);
+});
+
+// The messages are written as "netmon stop". A downloaded copy has no "netmon" to type, so what is printed says it the way
+// this copy was run. Every test here runs it as "node <the whole path>" from the folder the tests were started in.
+test('what is printed names a command the way this copy is run, and leaves file names alone', (t) => {
+  const r = run(t, 'help', '--all');
+  assert.doesNotMatch(r.stdout, /(?<![\w./\\-])netmon (stop|setup|start|passcode|demo)\b/, 'no bare "netmon <command>" is left');
+  assert.match(r.stdout, /node \S*netmon\.js stop stops it for good/);
+  assert.match(r.stdout, /netmon\.err\.log/); assert.match(r.stdout, /NETMON_HOME/);
+  const home = mkdtempSync(join(tmpdir(), 'netmon-cli-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const far = spawnSync(process.execPath, [SCRIPT, 'help'], { cwd: home, env: { ...process.env, NETMON_HOME: home }, encoding: 'utf8', timeout: 20000 });
+  assert.ok(far.stdout.includes(`node ${/\s/.test(SCRIPT) ? `"${SCRIPT}"` : SCRIPT} help --all`), 'from another folder it is the whole path');
+});
+
 test('the help names every flag a command accepts', (t) => {
-  const r = run(t, 'help');
+  const r = run(t, 'help', '--all');
   const line = (name) => r.stdout.split('\n').find((l) => l.trimStart().startsWith(`${name} `));
   const options = r.stdout.slice(r.stdout.indexOf('\nOptions\n'));
   assert.match(line('import-log'), /\[--report\]/);
@@ -55,11 +85,11 @@ test('the help names every flag a command accepts', (t) => {
 });
 
 test('the help says a background monitor comes back by itself, how often, and that stop is for good', (t) => {
-  const r = run(t, 'help');
+  const r = run(t, 'help', '--all');
   assert.match(r.stdout.split('\n').find((l) => l.trimStart().startsWith('keep ')), /used by start --background; not for typing/);
   const options = r.stdout.slice(r.stdout.indexOf('\nOptions\n')).replace(/\s+/g, ' ');
   assert.match(options, /starts it again after 5 minutes, then 5, 10, 15 and 15 minutes, at most 5 times, and then gives up and writes a line to netmon\.err\.log/);
-  assert.match(options, /netmon stop stops it for good, the keeper too/);
+  assert.match(options, /node \S*netmon\.js stop stops it for good, the keeper too/);
 });
 
 // Reads the text of bin/netmon.js; it starts nothing. The lines background() prints. What it does is checked below with made-up parts.
@@ -90,13 +120,17 @@ test('start --background and keep refuse a bad address or port before anything i
   }
 });
 
-test('no line of the help is longer than 100 characters', (t) => {
-  const r = run(t, 'help');
-  for (const l of r.stdout.split('\n')) if (!l.startsWith('Data folder:')) assert.ok(l.length <= 100, `${l.length}: ${l}`);
+// Counted as the lines are written, with "netmon" for the command: what is put in its place depends on where this copy is.
+test('no line of the help, short or whole, is longer than 100 characters', () => {
+  const src = readFileSync(SCRIPT, 'utf8').replace(/\r\n/g, '\n');
+  for (const name of ['startHelp', 'helpText']) {
+    const m = new RegExp(`^function ${name}\\(\\) \\{\\n {2}return \`([\\s\\S]*?)\`;\\n\\}`, 'm').exec(src); assert.ok(m, `found ${name}()`);
+    for (const l of m[1].split('\n')) if (!l.startsWith('Data folder:') && !l.startsWith('${')) assert.ok(l.length <= 100, `${l.length}: ${l}`);
+  }
 });
 
 test('the help says truly who can open the page', (t) => {
-  const r = run(t, 'help');
+  const r = run(t, 'help', '--all');
   const options = r.stdout.slice(r.stdout.indexOf('\nOptions\n')).replace(/\s+/g, ' ');
   assert.match(options, /Without it, start uses what setup saved: this computer only until you choose house there/);
   assert.match(options, /0\.0\.0\.0 lets other devices in the house sign in with the passcode/);
@@ -134,5 +168,5 @@ test('supported says what will work, ends with what it did not do, and exits 0',
   const r = run(t, 'supported');
   assert.equal(r.status, 0);
   assert.equal(r.stderr, '');
-  assert.match(r.stdout, process.platform === 'win32' ? /What can work here: .*\n\nNothing was sent to any box and nothing was changed\./s : /not running Windows.*netmon demo\n$/);
+  assert.match(r.stdout, process.platform === 'win32' ? /What can work here: .*\n\nNothing was sent to any box and nothing was changed\./s : /not running Windows.*node \S*netmon\.js demo\n$/);
 });

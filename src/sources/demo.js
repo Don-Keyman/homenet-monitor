@@ -51,6 +51,21 @@ export function lineReportSample(now) {
     troubles: [[2.2 * 24, 'slow', 7, 180], [9 * 24 + 3, 'out', 1020], [13.4 * 24, 'slow', 22, 412], [21.3 * 24, 'out', 120], [26.1 * 24, 'slow', 9, 240]].map(([h, kind, n, worstMs]) => (kind === 'out' ? { ts: Math.floor((now - h * 3600e3) / 60e3) * 60e3, kind, seconds: n } : { ts: Math.floor((now - h * 3600e3) / 60e3) * 60e3, kind, minutes: n, worstMs })) };
 }
 
+/** A made-up stream report card for the sample page: one session going and four evenings before it, one of them bumpy. */
+export function streamReportSample(now) {
+  const at = (h) => Math.floor((now - h * 3600e3) / 60e3) * 60e3;
+  const hic = (h, kind, cause, n = 1, lost = 0) => ({ ts: at(h), kind, n, cause, ...(cause === 'network' ? { lost, slow: false } : {}) });
+  const row = (from, to, how, hiccups = []) => ({ start: at(from), end: to === null ? null : at(to), how, detail: true, more: 0, hiccups });
+  return { sample: true, sessions: [
+    row(1.4, null, null, [hic(0.6, 'lost', 'unknown')]),
+    row(27.5, 24.9, 'left'),
+    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', 4, 12), hic(49.1, 'lost', 'unknown'), hic(48.3, 'screen', 'pc')]),
+    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', 2, 31)]),
+    row(99.6, 97, 'left'),
+    row(123.3, 121.9, 'host', [hic(122.6, 'send', 'pc')]),
+  ] };
+}
+
 /** A made-up list of devices that keep dropping off Wi-Fi, for the sample page: the last 7 days. */
 export function wifiDropsSample(now) {
   const at = (hours) => hours.map((h) => Math.floor((now - h * 3600e3) / 60e3) * 60e3);
@@ -317,7 +332,7 @@ export function createDemo({ start = Date.now() } = {}) {
       events, alerts, settings: { ...settings, rules: { ...settings.rules } },
       totals: { todayDown: Math.round(tot[0]), todayUp: Math.max(0, Math.round(tot[1] - 0.85 * per.get('d-pc')[1])), todayInside: Math.round(0.85 * per.get('d-pc')[1]), peakDown, peakAt, counted: 'internet' },
       internet: { measured: true, upWorkedOut: true, inside: { known: true, rate: inside, from: 'pc', to: 'router' } },
-      claudeUsage: claudeUsageSample(now), lineReport: lineReportSample(now), wifiDrops: wifiDropsSample(now),
+      claudeUsage: claudeUsageSample(now), lineReport: lineReportSample(now), wifiDrops: wifiDropsSample(now), streamReport: streamReportSample(now),
     };
     if (boxes === 1) oneBox(snap);
     snap.routerGap = routerGap(snap);
@@ -334,7 +349,7 @@ export function createDemo({ start = Date.now() } = {}) {
     Object.assign(pc, { floor: 'up', via: 'router', ip: '192.168.50.67' });
     snap.programs.forEach((p) => { p.remotes = p.remotes.filter((r) => r.port !== 80); }); // no gateway to ask in this house
     Object.assign(snap, {
-      boxes: 1, parts: { pc: 'on', gateway: 'none', router: 'unread' }, devices: [pc], gatewayPorts: [], internet: undefined, claudeUsage: undefined, lineReport: undefined, wifiDrops: undefined,
+      boxes: 1, parts: { pc: 'on', gateway: 'none', router: 'unread' }, devices: [pc], gatewayPorts: [], internet: undefined, claudeUsage: undefined, lineReport: undefined, wifiDrops: undefined, streamReport: undefined,
       links: [{ id: 'internet', label: 'Internet', ...off }, { ...snap.links.find((l) => l.id === 'pc'), label: 'Router to the PC' }, { id: 'router', label: 'Router', ...off }],
       history: { ...snap.history, series: { pc: h } },
       sources: [snap.sources[0], { id: 'router', label: 'Router', status: 'off', note: 'A make the monitor cannot read yet, so only this computer is measured' }],

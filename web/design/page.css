@@ -656,5 +656,7 @@ dialog::backdrop{background:rgba(0,0,0,.45);animation:fade var(--slow) ease}
 :root[data-motion="off"] .rw.flow::before,:root[data-motion="off"] .ln::before,:root[data-motion="off"] .ln::after,:root[data-motion="off"] .lx::before,:root[data-motion="off"] .lx::after,:root[data-motion="off"] .sk,:root[data-motion="off"] #view.enter .win .pane,:root[data-motion="off"] .win.l3 .pane,:root[data-motion="off"] .ship,:root[data-motion="off"] .ship .sl,:root[data-motion="off"] .beam,:root[data-motion="off"] .beam .bx{animation:none!important}
 
 .lostline{margin:2px 0 10px}.lostline p{margin:0 0 8px}
-.streamtimes{margin:0 0 10px;line-height:1.5}
+.streamtimes{margin:0 0 10px;line-height:1.5;overflow-wrap:anywhere} /* a long device name with no space in it stays inside the card */
 .stream .suggest{flex-wrap:wrap;overflow:visible} /* the devices to pick from: every one in view at any width, not a row to slide through */
+.stream .suggest .fchip{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left} /* a long name wraps inside the card instead of running off a narrow screen */
+.stream .suggest .fchip .c{flex:none;white-space:nowrap}

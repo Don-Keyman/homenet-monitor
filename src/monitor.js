@@ -536,6 +536,7 @@ export class Monitor {
       }
       // Extras the web reader can give on newer firmware. Link speed is what the radio link could carry, not what is in use.
       for (const k of ['linkDownMbps', 'linkUpMbps', 'connectedSec']) if (k in c) d[k] = Number.isFinite(c[k]) && c[k] >= 0 ? c[k] : null;
+      if ('linkDownMbps' in c) d.linkAt = ts;
       if (way === 'web') d.wifiNumber = isWifiNumber(c.wifiNumber) ? c.wifiNumber : null; // the router's own number for the Wi-Fi it sorted this device under; which band that is, is the owner's to say
       if ('guest' in c) d.guest = c.guest === true;
       if ('multiLink' in c) d.multiLink = c.multiLink === true;
@@ -854,7 +855,7 @@ export class Monitor {
     // Names and labels come from the devices themselves, so they are trimmed and stripped of hidden characters before they are kept.
     if (f.via && ts) d.via = f.via; // only a device actually seen by that reader: a "known but not connected" row does not say how it was seen
     if (f.ip != null && looksLikeIp(f.ip)) d.ip = String(f.ip);
-    if (Number.isFinite(Number(f.rssi)) && f.rssi != null && f.rssi !== '') d.rssi = Number(f.rssi);
+    if (Number.isFinite(Number(f.rssi)) && f.rssi != null && f.rssi !== '') { d.rssi = Number(f.rssi); d.rssiAt = ts; }
     for (const [k, max] of [['conn', 24], ['hostname', 64], ['routerName', 64]]) { const v = cleanText(f[k], max); if (v) d[k] = v; }
     if (ts) { d.lastSeen = ts; d.online = true; }
     d.dirty = true;
@@ -1101,10 +1102,11 @@ export class Monitor {
   /**
    * What the readers last said of each device that is online: when, and its signal and Wi-Fi link speed, or that it is on a cable.
    * Nothing is asked for this: it is what the last reading of the router or the gateway already held.
+   * A figure that reading did not give is null: the device list keeps showing the last one given, but here an old figure would be told as a new reading.
    */
   signals() {
     return [...this.devices.values()].filter((d) => d.online && d.lastSeen > 0 && !d.self && !this.ownMacs.has(d.mac)).slice(0, MAX_LOOK)
-      .map((d) => ({ id: d.id, at: d.lastSeen, wired: d.conn === 'Wired', rssi: d.rssi ?? null, linkMbps: d.linkDownMbps ?? null }));
+      .map((d) => ({ id: d.id, at: d.lastSeen, wired: d.conn === 'Wired', rssi: d.rssiAt === d.lastSeen ? d.rssi ?? null : null, linkMbps: d.linkAt === d.lastSeen ? d.linkDownMbps ?? null : null }));
   }
 
   flushMinute(id, m) {

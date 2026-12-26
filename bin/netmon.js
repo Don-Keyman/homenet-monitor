@@ -37,7 +37,7 @@ import { recordExists, removeLicence, launchKeeper, isToken, keeperRefusal, carr
 import { keepPingLog, askPingLog, pingTargetOk } from '../src/ping-keep.js';
 import { guessBox, whatWorks } from '../src/box-guess.js';
 import { autostartStatus, setAutostart, applySwitch, shortcutCommand, shortcutLine, startupDir, SHORTCUT } from '../src/autostart.js';
-import { takeHome, homeToCarry } from '../src/home-flag.js';
+import { takeHome, cleanHome, homeToCarry } from '../src/home-flag.js';
 import { createAuth, loadPasscode, savePasscode, removePasscode, passcodeProblem, MIN_PASSCODE } from '../src/auth.js';
 import { typedFrom, typedWords } from '../src/typed.js';
 
@@ -48,6 +48,7 @@ try {
   const t = takeHome(process.argv.slice(2));
   argv = t.rest; homeFlag = t.home;
   if (t.home) process.env.NETMON_HOME = t.home;
+  else if (process.env.NETMON_HOME) process.env.NETMON_HOME = cleanHome(process.env.NETMON_HOME); // a folder named without its full path is read from here, once: what this command starts works from other folders
 } catch (e) { process.stderr.write(`${e.message}\n`); process.exit(1); }
 const [cmd = 'help', ...rest] = argv;
 const flag = (name, def = null) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? (rest[i + 1] ?? true) : def; };

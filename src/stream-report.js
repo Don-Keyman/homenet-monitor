@@ -195,7 +195,8 @@ export function streamReport(sessions, { ping = [], pingms = [], watch = [], rea
   const lostAt = new Map(ping.filter((r) => r.down + r.up > 0).map((r) => [r.ts, r.up])); const msAt = new Map(pingms.map((r) => [r.ts, r.down]));
   const low = (list) => (list.length ? Math.min(...list) : null);
   const wifiAt = (h, to, start) => watch.flatMap((id) => {
-    const all = readings.filter((r) => r.id === id && r.ts >= h.ts - READ_MS && r.ts <= to + READ_MS).sort((a, b) => a.ts - b.ts);
+    const all = readings.filter((r) => r.id === id && r.ts >= h.ts - READ_MS && r.ts <= to + READ_MS).sort((a, b) => a.ts - b.ts)
+      .filter((r, i, a) => !i || r.ts !== a[i - 1].ts); // two hiccups close together look up overlapping minutes, so a reading can come twice
     // The last reading before the hiccup, the first after it, and any in between: one older or later than those says nothing of that moment.
     const near = all.filter((r, i) => !(all[i + 1] && all[i + 1].ts <= h.ts) && !(all[i - 1] && all[i - 1].ts >= to));
     // What it did before the session began (waking up and joining, say) is not part of the session.

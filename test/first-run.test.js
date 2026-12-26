@@ -62,6 +62,7 @@ test('a command is written the way this copy is typed', () => {
   assert.equal(typedFrom(script, resolve('/somewhere/else')), `node ${script}`);
   assert.equal(typedFrom(resolve('/my apps/bin/netmon.js'), resolve('/x')), `node "${resolve('/my apps/bin/netmon.js')}"`);
   assert.equal(typedFrom(script, resolve('/apps/monitor'), resolve('/usr/bin/netmon')), 'netmon'); // installed as a command of its own
+  const odd = resolve("/apps/O'Brien (home)/bin/netmon.js"); assert.equal(typedFrom(odd, resolve('/elsewhere')), `node "${odd}"`); // an apostrophe or a bracket is quoted too
   const words = typedWords('node bin\\netmon.js', ['stop', 'setup', 'router-check', 'parts']);
   assert.equal(words('Run netmon stop first.'), 'Run node bin\\netmon.js stop first.');
   assert.equal(words('netmon setup router, then netmon router-check --sign-in'), 'node bin\\netmon.js setup router, then node bin\\netmon.js router-check --sign-in');
@@ -75,12 +76,13 @@ test('a command is written the way this copy is typed', () => {
 test('the page is told its commands in the short form, in every text it is sent', async () => {
   const app = createDemoApp();
   const web = createServer(app, { port: 0, bind: '127.0.0.1', words: typedWords('node bin\\netmon.js', ['parts', 'stop']),
-    parts: { list: () => [{ id: 'gateway', title: 'Reading the gateway', on: false, running: false, canOn: false, how: 'To switch it on: netmon parts on gateway' }], set: () => ({ error: 'Use netmon parts on gateway' }) } });
+    parts: { list: () => [{ id: 'gateway', name: 'netmon stop', title: 'Reading the gateway', on: false, running: false, canOn: false, how: 'To switch it on: netmon parts on gateway' }], set: () => ({ error: 'Use netmon parts on gateway' }) } });
   const port = await web.listen();
   try {
     const got = await (await fetch(`http://127.0.0.1:${port}/api/parts`)).json();
     assert.equal(got.parts[0].how, 'To switch it on: node bin\\netmon.js parts on gateway');
     assert.equal(got.parts[0].id, 'gateway');
+    assert.equal(got.parts[0].name, 'netmon stop'); // a name goes out as it is saved, even one that reads like a command
     // an answer to a change, and a plain text answer
     const no = await fetch(`http://127.0.0.1:${port}/api/parts`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ id: 'gateway', on: true }) });
     assert.equal(no.status, 400); assert.equal((await no.json()).error, 'Use node bin\\netmon.js parts on gateway');

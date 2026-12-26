@@ -14,7 +14,8 @@ export function typedFrom(script, from, ranAs = script) {
   if (basename(String(ranAs)) !== basename(script)) return 'netmon';
   const rel = relative(from, script);
   const path = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : script;
-  return `node ${/\s/.test(path) ? `"${path}"` : path}`;
+  // shortcut: quoted whenever it holds more than plain path characters, which covers spaces, apostrophes, brackets and ampersands; a folder with a dollar sign or a backtick in its name would still need the shell's own escaping.
+  return `node ${/[^\w.:\\/-]/.test(path) ? `"${path}"` : path}`;
 }
 
 /**

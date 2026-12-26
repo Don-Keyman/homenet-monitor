@@ -137,7 +137,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
     // On every answer: no frame, no reading by another site. The page's own answer adds its fuller policy over this one.
     const base = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
     const send = (status, body, type = 'application/json; charset=utf-8', extra = {}) => {
-      const data = typeof body !== 'string' ? JSON.stringify(body, words ? (k, v) => (typeof v === 'string' ? words(v) : v) : undefined)
+      const data = typeof body !== 'string' ? JSON.stringify(body, words ? (k, v) => (typeof v === 'string' && k !== 'name' ? words(v) : v) : undefined) // a name is what someone typed or a device calls itself, and goes out as it is saved
         : words && type.startsWith('text/plain') ? words(body) : body;
       res.writeHead(status, { 'Content-Type': type, ...base, ...extra });
       res.end(data);

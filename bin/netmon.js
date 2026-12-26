@@ -608,7 +608,7 @@ const commands = {
     const r = await routerCheck({ config: cfg, hasLogin, getPassword: () => readSecret(cfg.home, 'router-login'), guard: openGuard(cfg.home), signIn, monitorRunning });
     say(r.text);
     mkdirSync(cfg.home, { recursive: true });
-    writeFileSync(file, `${typed(r.text)}\n`, { mode: 0o600 });
+    writeFileSync(file, `${r.text}\n`, { mode: 0o600 }); // the text that was checked, with "netmon" for the command: written as typed it could hold this computer's folder, and with it an account name
     say(`  File: ${file}`);
   },
 
@@ -622,8 +622,9 @@ const commands = {
       if (user.length > 64 || /[\u0000-\u001f\u007f]/.test(user)) throw new Error('That is not a name a router signs in with (64 characters at most, and only ones a key types). Nothing was saved.');
       // A monitor that is running keeps the name it started with and reads the password anew at each sign-in. With a new name saved
       // under it, it would sign in with the old name and the new password, and the router counts that as a wrong try.
-      if (user !== cfg.router.web.user && (await canConnect(selfHost(given('bind') || cfg.bind), Number(flag('port', cfg.port)), { ms: 1500 }))) {
-        throw new Error(`The monitor is running, and it keeps the admin name it started with ("${clean(cfg.router.web.user)}") until it starts again. Nothing was saved. Stop it first with netmon stop, run netmon router-login again, then start it.`);
+      // shortcut: a monitor started in a window on a port other than the saved one is not seen here, a record of its port would be needed for that.
+      if (user !== cfg.router.web.user && (recordExists(cfg.home) || (await canConnect(selfHost(given('bind') || cfg.bind), Number(flag('port', cfg.port)), { ms: 1500 })))) {
+        throw new Error(`The monitor is running or set to be kept running, and it keeps the admin name it started with ("${clean(cfg.router.web.user)}") until it starts again. Nothing was saved. Stop it first with netmon stop, run netmon router-login again, then start it.`);
       }
       say("Now the router's admin password. It is not shown while you type or paste it.");
       say(`  ${HOW_TO_PASTE}`);

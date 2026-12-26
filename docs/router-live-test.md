@@ -15,11 +15,11 @@ Some stages ask you to change a setting on the PC. They live in a file called `c
 - If the `NETMON_HOME` variable is set, in that folder instead.
 - `node bin\netmon.js check` prints the folder it is using, on its first line.
 
-**If `config.json` is already there, edit that file. Do not replace it.** Setup may already have written settings into it, and the trust step writes the router's certificate fingerprint into it. Add or change only the lines you need. Only if it is not there, create it. In Notepad, choose "All files" as the type when you save, so that the name does not become `config.json.txt`, and save it as plain "UTF-8" ("ANSI" also works for these plain characters), not "UTF-8 with BOM". A byte-order mark makes the monitor stop with a message that begins "config.json could not be read:"; if you see that, save the file again without it. The file only needs the settings you want to change, written as JSON, for example for the two settings the first stages use:
+**If `config.json` is already there, edit that file. Do not replace it.** Setup may already have written settings into it, and the trust step writes the router's certificate fingerprint into it. Add or change only the lines you need. Only if it is not there, create it. In Notepad, choose "All files" as the type when you save, so that the name does not become `config.json.txt`, and save it as plain "UTF-8". The file only needs the settings you want to change, written as JSON, for example for the two settings the first stages use:
 
     { "router": { "host": "<the router's inside address>", "web": { "enabled": true } } }
 
-Every other setting keeps its default, with one exception: a settings file made by hand is taken for an install from before the page had its quiet first look, so the page opens in "Lit house"; add `"look": "plain"` to it for the quiet one. If the file is not valid JSON the monitor says "config.json could not be read:" and does not start. **To clear a setting, delete its line or set it to `null`.** An empty string `""` is not the same: the monitor reads it as a value, and for `router.listenOn` the live log and push stay shut. `config.example.json` in the app folder shows every setting. **A settings change takes effect when the monitor is next started**, so stop it first with `node bin\netmon.js stop`, and start it again with `node bin\netmon.js start` when a stage says to. Changing a setting is a change on the PC: it needs your yes, and the way back is to put the old value back.
+Every other setting keeps its default, with one exception: a settings file made by hand is taken for an install from before the page had its quiet first look, so the page opens in "Lit house"; add `"look": "plain"` to it for the quiet one. The page also flags a cable to this PC slower than 2.5 Gbps then; add `"pc": { "expectedLinkMbps": 0 }` if yours is. If the file is not valid JSON the monitor says "config.json could not be read:" and does not start. **To clear a setting, delete its line.** An empty string `""` is not the same: the monitor reads it as a value, and for `router.listenOn` the live log and push stay shut. `config.example.json` in the app folder shows the common settings, and `DEFAULTS` in `src/config.js` has every one. **A settings change takes effect when the monitor is next started**, so stop it first with `node bin\netmon.js stop`, and start it again with `node bin\netmon.js start` when a stage says to. Changing a setting is a change on the PC: it needs your yes, and the way back is to put the old value back.
 
 `router.host` is the router's **inside** address: the address you use to open the router's own page from its own network. An empty `router.host` means "not set yet". It does not mean your house is a pass-through house, and nothing is read from it. Never put the house's outside address there; the monitor refuses it.
 
@@ -49,15 +49,15 @@ From how the monitor starts its readers (`src/app.js`):
 
 ## Stage 0 decides the path
 
-Stage 0 looks and changes nothing on the router. It does need two settings first, with the monitor stopped, because `netmon router-check` stops at once at level 0 without them. What it prints tells you the path:
+Stage 0 looks and changes nothing on the router. It does need two settings first, with the monitor stopped, because `node bin\netmon.js router-check` stops at once at level 0 without them. What it prints tells you the path:
 
 | What the report says at level 0 | What it means | Path |
 |---|---|---|
 | "The router's address is a house address" stopped, with words about a house where the gateway passes its outside address through | `router.host` is empty ("not set yet") or is not an inside address | Set it to the router's inside address and run it again. If you cannot, go to stage 1, then stage 3 (stage 4 is not offered yet). |
 | "The router sign-in is switched on": no, "Switched off in the settings" | `router.host` is set but `router.web.enabled` is not true | Set it true for the check, and run it again. |
-| "This computer has an address on the router's network": no, with the words "no address on the router's network" | the PC is not on the router's own network right now. This is the pass-through house, or the PC has left the router's Wi-Fi | Stage 2 is closed while that stays so. Go to stage 1, then stage 3 (stage 4 is not offered yet). Before stage 3 you save the address the router sends from with `netmon router-sender`. The check cannot tell you whether the admin page is open to the outside, because it will not connect there. Look-up 5 is how you find out. |
+| "This computer has an address on the router's network": no, with the words "no address on the router's network" | the PC is not on the router's own network right now. This is the pass-through house, or the PC has left the router's Wi-Fi | Stage 2 is closed while that stays so. Go to stage 1, then stage 3 (stage 4 is not offered yet). Before stage 3 you save the address the router sends from with `node bin\netmon.js router-sender`. The check cannot tell you whether the admin page is open to the outside, because it will not connect there. Look-up 5 is how you find out. |
 | The same line says "two connections on the router's network" | Two of the PC's connections are on that network, so the monitor will not choose | Disconnect one and run it again. |
-| The same line says yes, and level 1 says the secure sign-in page answers | the PC is on the router's own network and can reach the page | Stage 2 is open. Stages 3 and 4 then run inside the router's network, and no separate sender address is set. If one was saved earlier, clear it with `netmon router-sender --clear`. If you typed `router.listenOn` earlier, clear that setting too, since it would be on the wrong network. |
+| The same line says yes, and level 1 says the secure sign-in page answers | the PC is on the router's own network and can reach the page | Stage 2 is open. Stages 3 and 4 then run inside the router's network, and no separate sender address is set. If one was saved earlier, clear it with `node bin\netmon.js router-sender --clear`. If you typed `router.listenOn` earlier, clear that setting too, since it would be on the wrong network. |
 | Level 1 says the sign-in page did not answer | The page is not reachable from the PC | Stage 2 stays closed. Stage 1, then stage 3 (stage 4 is not offered yet). |
 
 Before the certificate is trusted, the check stops at level 2 at the latest, with "none trusted yet" (it can stop earlier, at level 0 or 1, for the reasons in the table). That is expected in stage 0. It is the sign that nothing was sent.
@@ -83,7 +83,7 @@ Before the certificate is trusted, the check stops at level 2 at the latest, wit
 - **Needs your yes:** you save the router's log from its own admin page yourself and give the file to the check.
 - **Changes on the router:** none.
 - **Changes on the PC:** `log-unmatched.txt` is written in the data folder, with every address, hardware address and name taken out first.
-- **Commands:** `node bin\netmon.js import-log <file> --report`. (`netmon help --all` lists `--report` under Options.)
+- **Commands:** `node bin\netmon.js import-log <file> --report`. (`node bin\netmon.js help --all` lists `--report` under Options.)
 - **Pass:** events are read in plain words, and fewer than one line in five is "not understood".
 - **Stop if:** the program says something private was still in the lines it did not understand (it then saves nothing).
 - **Undo (in this order):** delete `log-unmatched.txt` and your saved log file.
@@ -96,11 +96,11 @@ Read this first. If the PC can reach the router's sign-in page, so can every oth
 
 How the monitor behaves, so that you know what to watch:
 
-- **The certificate is trusted by you, not by the monitor.** `router-pin --trust` asks first. You open the router's page on another computer, look at its certificate there, and type or paste the whole fingerprint you see, all 64 characters (colons, spaces and capitals do not matter). It shows the fingerprint the router offers only after yours matched; on a mismatch it shows none of it. Only an exact match is saved. With none saved, nothing is sent to the router at all.
-- **The sign-in guard.** The router locks its sign-in page after wrong tries, so the monitor keeps a small record. After two refused tries it stops, and stays stopped, even across restarts, until you save the login again with `netmon router-login`. If the router's refusal is one the monitor does not recognise, it stops after the first. A lock-out the router reports stops it at once. A record it cannot read or save also means stop. After a refused try, stop and check the saved login yourself before anything runs again.
+- **The certificate is trusted by you, not by the monitor.** `router-pin --trust` asks first. You open the router's address in Chrome or Edge on a computer on the router's own network (the PC itself will do), look at the certificate there, and type or paste the whole fingerprint you see, all 64 characters (colons, spaces and capitals do not matter). It shows the fingerprint the router offers only after yours matched; on a mismatch it shows none of it. Only an exact match is saved. With none saved, nothing is sent to the router at all.
+- **The sign-in guard.** The router locks its sign-in page after wrong tries, so the monitor keeps a small record. After two refused tries it stops, and stays stopped, even across restarts, until you save the login again with `node bin\netmon.js router-login`. If the router's refusal is one the monitor does not recognise, it stops after the first. A lock-out the router reports stops it at once. A record it cannot read or save also means stop. After a refused try, stop and check the saved login yourself before anything runs again.
 - **Once a minute at most.** Whatever the settings say, the admin-page reader never reads more often than once a minute, one pass at a time. After a pass that fails or is slow it waits twice as long, up to five minutes, and three good passes bring it back.
 - **One sign-in, kept.** It signs in once and reuses that session for the whole run, and signs out when the monitor stops. The router allows one admin seat at a time.
-- **Freeing the seat.** To sign in to the router yourself, press "Free the router sign-in for 15 minutes" on the Router page (it shows only on the PC itself), or run `netmon router-release` on the PC. The monitor signs out and stays away for 15 minutes (`netmon router-release 30` for longer, up to 240; `netmon router-release 0` takes the sign-in up again, never sooner than a minute after its last sign-in).
+- **Freeing the seat.** To sign in to the router yourself, press "Free the router sign-in for 15 minutes" on the Router page (it shows only on the PC itself), or run `node bin\netmon.js router-release` on the PC. The monitor signs out and stays away for 15 minutes (`node bin\netmon.js router-release 30` for longer, up to 240; `node bin\netmon.js router-release 0` takes the sign-in up again, never sooner than a minute after its last sign-in).
 
 - **Needs your yes:** to the sign-in on the router; to typing the login on the PC; to switching the reader on. Also the answers to look-ups 1 to 3 and 6.
 - **Changes on the router:** none from the monitor. Its sign-in shows as one admin session.
@@ -108,14 +108,14 @@ How the monitor behaves, so that you know what to watch:
 - **Commands, in order:**
   1. `node bin\netmon.js stop`. Then, in `config.json`, `router.host` is the router's inside address and `router.web.enabled` is true. The trust step needs the host; the check needs both.
   2. `node bin\netmon.js router-login` (it asks the router's admin name, then you type or paste the password, hidden).
-  3. `node bin\netmon.js router-pin --trust`, comparing from a device on the router's own network. It says "Saved. Restart the monitor so it uses it."
+  3. `node bin\netmon.js router-pin --trust`, comparing from a device on the router's own network. It says "Saved. The monitor uses it the next time it starts."
   4. `node bin\netmon.js router-check --sign-in`: one sign-in, two reads, a sign-out. It says the admin name it will sign in as and asks first; answer no if that is not the name you use on the router's own page, and save the right one with `node bin\netmon.js router-login`. It stops at once if the monitor is running with the reader on, which is why it was stopped in step 1. Level 2 now says whether the certificate matches the one you trusted.
   5. `node bin\netmon.js router-capture`: one sign-in, one read, a sign-out. The answer is scrubbed (every address, hardware address and name replaced by a made-up one), checked, and only then saved. If the check finds anything private it saves nothing. Read the file before giving it to anyone.
   6. `node bin\netmon.js start` so the monitor runs with the reader on.
-- **Pass:** the certificate is trusted by your comparison; the device count matches what the router's own page shows you; bands are readable; the traffic totals rise; the reader holds one session over 30 minutes; and `netmon router-release` (or the button) lets you sign in yourself within a minute. The router does not log successful sign-ins, so its log is not a pass check.
+- **Pass:** the certificate is trusted by your comparison; the device count matches what the router's own page shows you; bands are readable; the traffic totals rise; the reader holds one session over 30 minutes; and `node bin\netmon.js router-release` (or the button) lets you sign in yourself within a minute. The router does not log successful sign-ins, so its log is not a pass check.
 - **Stop if:** the router refuses the sign-in even once. Do not try again until you have checked the saved login. Also stop if the Router page says the router locked the sign-in page, or if the check says the certificate has changed.
 - **What Claude on the PC checks, not you:** that sign-ins are never closer than a minute apart, from the sign-in record's last-try time and the monitor's own pace.
-- **Undo (in this order):** `node bin\netmon.js stop` (it signs out and saves history); set `router.web.enabled` to false in `config.json`; `node bin\netmon.js forget-router-login`; `node bin\netmon.js router-pin --reset`; delete `router-capture.json`. Leave `router.host` set. Stage 0's router check (its third command) accepts that, and says "Switched off in the settings" until you set `router.web.enabled` true again. Start the monitor again with `node bin\netmon.js start` if you want it running.
+- **Undo (in this order):** `node bin\netmon.js stop` (it signs out and saves history); `node bin\netmon.js parts off router-list`; `node bin\netmon.js forget-router-login`; `node bin\netmon.js router-pin --reset`; delete `router-capture.json`. Leave `router.host` set. Stage 0's router check (its third command) accepts that, and says "Switched off in the settings" until you set `router.web.enabled` true again. Start the monitor again with `node bin\netmon.js start` if you want it running.
 - **Found:**
 
 ## Stage 3. Live log
@@ -136,7 +136,7 @@ In the pass-through house with `gateway.host` left as "auto" and no `pc.adapter`
   1. `node bin\netmon.js stop`.
   2. In a pass-through house, `node bin\netmon.js router-sender` (you type the address twice; it is never shown back). `node bin\netmon.js router-sender --check` compares one you type later with the saved one.
   3. If the paragraph above says this house needs it, set `router.listenOn` in `config.json` now. `firewall-rule syslog` below stops with "Set router.listenOn to it" without it.
-  4. `node bin\netmon.js firewall-rule list`. It does not show the rules. It prints three commands, two for the Command Prompt and one for PowerShell. You run them yourself, and they should show no program-wide rule for the monitor.
+  4. `node bin\netmon.js firewall-rule list`. It does not show the rules. It prints four commands, three for the Command Prompt and one for PowerShell. You run them yourself, and they should show no program-wide rule for the monitor.
   5. `node bin\netmon.js firewall-rule syslog`. It only **prints** the one command. You run it yourself in an administrator window. In a pass-through house the command holds the router's outside address, on purpose, so that you can run it; Windows keeps that rule.
   6. Run the `firewall-rule list` commands again. They should show exactly the one new rule and no program-wide rule.
   7. Set `router.syslog.enabled` to true in `config.json` (the monitor is still stopped from step 1), then `node bin\netmon.js start`.
@@ -156,11 +156,11 @@ The router runs a small read-only script and sends its numbers to the PC. Each p
 
 **How the key may and may not travel to the router.**
 
-- `netmon push-key` makes the key on the PC and shows it once, on the PC's screen.
+- `node bin\netmon.js push-key` makes the key on the PC and shows it once, on the PC's screen.
 - The script does not contain the key and the settings file does not hold it. The script asks for it at a hidden prompt on the router when it starts.
 - You read it from the PC's screen and type it yourself at that prompt.
 - It does not go through a chat, an issue, a comment, an email, a message to yourself, a note or the clipboard, or anything that keeps a copy. Nobody asks you for it.
-- If it was seen or kept anywhere by mistake, run `netmon forget-push-key` and make a new one.
+- If it was seen or kept anywhere by mistake, run `node bin\netmon.js forget-push-key` and make a new one.
 
 - **Needs your yes:** to SSH on the router for the inside only, to running the script, to one Windows Firewall rule, and to the setting changes on the PC.
 - **Changes on the router:** SSH switched on for the inside only, for the minutes this needs; a read-only script running from memory. A router restart stops the script, and it has to be started again. If the router has no `openssl` that can do `enc -aes-256-ctr`, `dgst -mac HMAC` and `rand`, the script stops and the router does not send; there is no unprotected way.

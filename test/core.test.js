@@ -668,6 +668,10 @@ test('the monitor reports what it costs: memory, processor share across all core
   g.onProbe({ ws: 1, cpuMs: 1800 }, 20e3); step(80e3, 80e3, 0); assert.ok(Math.abs(g.busy()[1].own) < 1e-9); assert.equal(g.busy()[1].pc, 0); // only that stretch counts, not the minute before it
   step(0, 0, 0); assert.equal(g.busy().length, 2); step(-5, 80e3, 0); assert.equal(g.busy()[2].pc, 100); // a clock that did not move says nothing, one that slips stays within bounds
   for (let i = 0; i < 20; i++) step(40e3, 80e3, 0); assert.equal(g.busy().length, 13); assert.equal(g.busy().at(-1).ts, c2.t); // two minutes are held for whoever keeps them
+  // A reader that reports only now and then is told at its last known share, not as nothing.
+  const c3 = { t: 0 }; let n3 = 0; const slow = createFootprint({ now: () => c3.t, cores: 8, usage: () => ({ user: 0, system: 0 }), rss: () => 1, machine: () => ({ idle: n3 * 60e3, total: n3 * 80e3 }) }); slow.start();
+  for (let i = 1; i <= 12; i++) { c3.t += 10e3; n3++; if (i % 3 === 0) slow.onProbe({ ws: 1, cpuMs: i * 1600 }, c3.t); slow.tick(); }
+  assert.deepEqual(slow.busy().map((b) => Math.round(b.own * 100) / 100), [0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2]); // from its second report on
   const real = createFootprint(); real.start(); const until = Date.now() + 250; while (Date.now() < until); real.tick(); assert.equal(real.busy().length, 1); assert.ok(real.busy()[0].pc > 0 && real.busy()[0].pc <= 100 && real.busy()[0].own > 0); // this computer's own cores, whatever system it runs
 
   const src = new PcSource(); let got = null; src.onSample = (x) => { got = x; };

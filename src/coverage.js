@@ -11,7 +11,7 @@ import { inHouseWords } from './util.js';
 
 export const COVERAGE = [
   { area: 'PC', gate: 'run', what: 'How fast the PC is pulling data in and sending it out', how: "Read from the PC's wired adapter every 5 seconds." },
-  { area: 'PC', gate: 'run', what: "The PC's cable speed, errors and dropped packets", how: 'Flags a cable that connects slower than it should.' },
+  { area: 'PC', gate: 'run', what: "The PC's cable speed, errors and dropped packets", how: 'Flags a cable that connects slower than the speed you set under "What it flags" on the page. Until you set one, any speed is fine.' },
   { area: 'PC', gate: 'run', what: 'Which programs on the PC have connections open, and to where', how: 'Program name, how many connections, the site or address, and the kind of traffic. Site names come from what Windows has looked up recently. Otherwise you see who runs the address or who holds its address block, such as Cloudflare or Amazon, and failing that the address itself.' },
   { area: 'PC', gate: 'run', what: 'Which programs on the PC accept incoming connections', how: 'Lists every listening port that is not local-only.' },
   { area: 'PC', gate: 'later', what: 'How much data each program on the PC moves', how: 'Windows only gives this to an administrator-level tracer. It is the next stage, not in this version.' },

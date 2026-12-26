@@ -61,7 +61,7 @@ jobs:
           pid=$!
           up=""
           for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8787/api/health > /dev/null 2>&1; then up=1; break; fi
+            if curl -fsS http://127.0.0.1:8790/api/health > /dev/null 2>&1; then up=1; break; fi
             sleep 1
           done
           if [ -z "$up" ]; then
@@ -70,10 +70,10 @@ jobs:
             kill "$pid" 2> /dev/null || true
             exit 1
           fi
-          curl -fsS http://127.0.0.1:8787/api/health
+          curl -fsS http://127.0.0.1:8790/api/health
           echo
-          curl -fsS http://127.0.0.1:8787/ | grep -q '<title>'
-          curl -fsS http://127.0.0.1:8787/api/snapshot > "$RUNNER_TEMP/snapshot.json"
+          curl -fsS http://127.0.0.1:8790/ | grep -q '<title>'
+          curl -fsS http://127.0.0.1:8790/api/snapshot > "$RUNNER_TEMP/snapshot.json"
           node -e "const s = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')); if (!s || typeof s !== 'object') process.exit(1); console.log('Snapshot keys:', Object.keys(s).join(', '));" "$RUNNER_TEMP/snapshot.json"
           kill "$pid"
 

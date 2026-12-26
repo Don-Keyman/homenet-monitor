@@ -100,6 +100,8 @@ const KINDS = [
   [/thermo|nest|ecobee|plug|bulb|hue|vacuum|roomba|esp[_-]?\w+|tasmota|shelly/i, 'iot'],
 ];
 export function guessKind(name) { for (const [re, k] of KINDS) if (re.test(name || '')) return k; return 'unknown'; }
+const cabledPort = (conn) => Number((/^Ethernet\b.*\bLAN[- ]?(\d{1,2})\b/i.exec(conn || '') || [])[1]) || null; // "Ethernet LAN-3" in the gateway's device list is "Port 3" on its counters page
+const portNumber = (name) => Number((/^Port (\d{1,2})$/i.exec(name || '') || [])[1]) || null;
 const idOf = (mac) => `m-${mac.replace(/:/g, '')}`;
 export const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 
@@ -214,7 +216,7 @@ export class Monitor {
     this.rates = new RateTracker({ wrapBits: 32 }); // gateway counters roll over at 4 GB
     this.rates64 = new RateTracker();
     this.devices = new Map();
-    this.gwNames = new Map();
+    this.gwNames = new Map(); this.gwCabled = []; // { mac, name, port }: what the gateway lists on its cabled ports
     this.names = store.names();
     this.acks = new Set(store.get('acks', []).slice(-ACK_MAX));
     this.kinds = new Map(Object.entries(store.get('kinds', {}))); // icons a person picked, by device id
@@ -250,10 +252,11 @@ export class Monitor {
     this.learnedBands = store.get('routerBands', {}) || {};
     this.gatewayPorts = []; this.heavySince = new Map(); this.heavyBasis = new Map();
     this.hn = houseNames(config.house); // what this house calls its computer, gateway and router
+    this.noRouterNote = partsOf(config).router === 'unread' ? 'A make the monitor cannot read yet' : 'Not set up yet';
     this.sources = new Map([
       ['pc', { id: 'pc', label: nameLabel(config.house, 'pc'), status: 'off', note: config.pc && config.pc.enabled === false ? 'Switched off' : 'Not started', last: 0, chosen: Boolean(config.pc) && config.pc.enabled === false }],
       ['gateway', { id: 'gateway', label: nameLabel(config.house, 'gateway'), status: 'off', note: config.gateway && config.gateway.enabled === false ? 'Switched off' : 'Not started', last: 0, chosen: Boolean(config.gateway) && config.gateway.enabled === false }],
-      ['router', { id: 'router', label: nameLabel(config.house, 'router'), status: 'off', note: 'Not set up yet', last: 0, derived: true }],
+      ['router', { id: 'router', label: nameLabel(config.house, 'router'), status: 'off', note: this.noRouterNote, last: 0, derived: true }],
     ]);
     this.wayExpect = new Map();
     this.closedWays = new Set(); // ways that said they are shut for want of an address, so not listening
@@ -336,7 +339,7 @@ export class Monitor {
     const liveOnly = WAYS.every((id) => id === 'syslog' || this.ways.get(id).state === 'off') && (log.state === 'ok' || (log.state === 'waiting' && !this.closedWays.has('syslog')));
     if (liveOnly) s.mode = 'live-log'; else delete s.mode; // a label for the page only; the status stays what it is
     if (status === 'error' && decider.id === 'push' && decider.by) s.by = decider.by; else delete s.by; // the card names the PC that went quiet
-    s.status = status; s.note = liveOnly ? (log.state === 'ok' ? LIVE_ONLY_NOTE : LIVE_WAITING_NOTE) : from ? from.note : 'Not set up yet';
+    s.status = status; s.note = liveOnly ? (log.state === 'ok' ? LIVE_ONLY_NOTE : LIVE_WAITING_NOTE) : from ? from.note : this.noRouterNote;
     s.last = Math.max(0, ...ws.filter((w) => w.state === 'ok').map((w) => w.lastAt || 0));
   }
 
@@ -410,6 +413,7 @@ export class Monitor {
     const portKeys = new Set(data.ports.flatMap((p) => [`gwp:${p.name}:tx`, `gwp:${p.name}:rx`]));
     for (const k of this.gwPortKeys) if (!portKeys.has(k)) this.rates.forget(k); // a port no longer listed leaves nothing behind
     this.gwPortKeys = portKeys;
+    this.gwCabled = this.gwCabled.filter((c) => up.some((p) => portNumber(p.name) === c.port)); // shortcut: a cable swapped between two readings keeps the old name until the next device list, about five minutes; only a port seen empty forgets it at once
     this.gatewayPorts = data.ports.map((p) => ({ name: p.name, up: p.up, linkMbps: p.linkBps ? p.linkBps / 1e6 : null, role: p === pcPort ? 'pc' : p === routerPort ? 'router' : null }));
     const portRate = (p) => ({ down: this.rates.update(`gwp:${p.name}:tx`, p.txBytes, ts), up: this.rates.update(`gwp:${p.name}:rx`, p.rxBytes, ts) });
     const gw = { pc: null, router: null }; // each port's rates from this read: the split uses these, so every figure in it is from the same reading
@@ -511,6 +515,7 @@ export class Monitor {
     const named = [];
     for (const x of list) { const name = x.mac ? cleanText(x.name, 40) : null; if (name) named.push([x.mac, name]); }
     this.gwNames = new Map(named);
+    this.gwCabled = list.flatMap((x) => { const port = x.on && x.mac ? cabledPort(x.conn) : null; return port ? [{ mac: x.mac, name: this.gwNames.get(x.mac) || null, port }] : []; });
     for (const [mac, name] of this.gwNames) {
       const d = this.devices.get(mac);
       if (d && d.via === 'gateway' && d.hostname !== name) { d.hostname = name; d.dirty = true; }
@@ -864,15 +869,21 @@ export class Monitor {
     return d;
   }
 
+  /** A gateway port as the page gets it: one that is neither the PC's nor the router's says what the gateway lists on it, the first two by name and how many more. */
+  portView(p) {
+    const on = p.role || !p.up ? [] : this.gwCabled.filter((c) => c.port === portNumber(p.name)).map((c) => { const d = this.devices.get(c.mac); return this.nameOf({ ...d, id: idOf(c.mac), hostname: d?.hostname || c.name }); });
+    return on.length ? { ...p, holds: on.slice(0, 2), more: Math.max(0, on.length - 2) } : p;
+  }
+
   nameOf(d, own = true) {
     return (own && this.names.get(d.id)) || d.routerName || (d.hostname && d.hostname !== '*' ? d.hostname.replace(/[-_]+/g, ' ') : null) || 'Unnamed device';
   }
 
-  /** Today's totals as the page gets them: counted from the internet, from the gateway's ports, or both during the day. */
+  /** Today's totals as the page gets them: counted from the internet, from the gateway's ports, or both during the day, or 'pc' in a house where only this computer is measured. */
   totalsView() {
     const t = this.totals;
     // 'none': nothing was counted today (no gateway is read), so the page shows a dash, never a zero.
-    const counted = t.measuredSec > 0 && t.portsSec === 0 ? 'internet' : t.measuredSec > 0 ? 'part' : t.portsSec > 0 ? 'ports' : 'none';
+    const counted = t.measuredSec > 0 && t.portsSec === 0 ? 'internet' : t.measuredSec > 0 ? 'part' : t.portsSec > 0 ? (partsOf(this.cfg).gateway !== 'on' && !this.routerWanSeen ? 'pc' : 'ports') : 'none';
     return { todayDown: Math.round(t.todayDown), todayUp: Math.round(t.todayUp), todayInside: Math.round(t.todayInside), peakDown: t.peakDown, peakAt: t.peakAt, counted };
   }
   /** Whether the internet figure is the gateway's own count, and the traffic that stayed inside the house. */
@@ -1110,7 +1121,7 @@ export class Monitor {
    */
   watchedOn(who) {
     if (this.watchers.has(who)) return this.watchers.get(who);
-    const words = (s) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `; const name = words(who);
+    const words = (s) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `; const name = words(who); if (!name.trim()) return []; // nothing but signs: every name like it would look the same
     const all = [...this.devices.values()].filter((d) => !d.self && !this.ownMacs.has(d.mac)).map((d) => ({ id: d.id, name: this.nameOf(d) })).filter((d) => d.name !== 'Unnamed device').map((d) => ({ id: d.id, name: words(d.name) }));
     const same = all.filter((d) => d.name === name); const fit = same.length ? same : all.filter((d) => d.name.includes(name) || name.includes(d.name));
     return fit.length === 1 && (same.length || !this.watch.size || this.watch.has(fit[0].id)) ? [fit[0].id] : [];
@@ -1233,7 +1244,7 @@ export class Monitor {
       const u = this.usage.get('d-pc') || { down: 0, up: 0 };
       const top = this.programs[0];
       devices.push({
-        id: 'd-pc', mac: null, name: this.names.get('d-pc') || this.pc?.host || nameLabel(this.cfg.house, 'pc'), kind: this.kinds.get('d-pc') || 'pc', floor: 'down', via: 'gateway', conn: 'Wired', rssi: null, signal: null,
+        id: 'd-pc', mac: null, name: this.names.get('d-pc') || (this.hn.pc === houseNames().pc && this.pc?.host) || nameLabel(this.cfg.house, 'pc'), kind: this.kinds.get('d-pc') || 'pc', floor: 'down', via: 'gateway', conn: 'Wired', rssi: null, signal: null,
         ip: this.pc?.nic?.ip || null, online: true, ...(this.quiet('pc') ? { quiet: true } : {}), down: this.link.pc.down, up: this.link.pc.up, hasRate: this.link.pc.known,
         todayDown: Math.round(u.down), todayUp: Math.round(u.up), spark: (this.pcSpark || []).slice(), firstSeen: this.store.get('firstStart'), lastSeen: now, isNew: false, privateMac: false,
         linkBps: this.link.pc.linkBps, topProgram: top ? top.label : null,
@@ -1293,7 +1304,7 @@ export class Monitor {
     const snap = {
       ts: now, mode: 'live', title: cfg.title, floors: { up: cfg.floors.up.toLowerCase(), down: cfg.floors.down.toLowerCase() }, names: { ...this.hn }, watch: [...this.watch],
       sources, links, history: { stepSec: STEP_MS / 1000, end: this.histEnd, series: this.hist },
-      devices: shown, programs: this.namer ? this.programs.map((p) => ({ ...p, remotes: p.remotes.map((r) => (r.inside ? r : { ...r, host: this.namer.name(r.host) || r.host })) })) : this.programs, pc, router: { ...routerNow, ...(lastFacts ? { lastFacts } : {}), listing, heardDevices: shown.filter((d) => d.heardOnly).length, lastLook: this.look ? this.look.at : null, lastLookDevices: this.look ? this.look.listed - lookOwn : null, lastLookShown: this.look ? this.look.devices.length - lookOwn : null, wifiNumbers: this.wifiNumbersSeen(), bands: this.bands(), ways: [...this.ways.values()].map((w) => ({ ...w, lastAt: this.heardOf(w, now) })) }, gatewayPorts: this.gatewayPorts,
+      devices: shown, programs: this.namer ? this.programs.map((p) => ({ ...p, remotes: p.remotes.map((r) => (r.inside ? r : { ...r, host: this.namer.name(r.host) || r.host })) })) : this.programs, pc, router: { ...routerNow, ...(lastFacts ? { lastFacts } : {}), listing, heardDevices: shown.filter((d) => d.heardOnly).length, lastLook: this.look ? this.look.at : null, lastLookDevices: this.look ? this.look.listed - lookOwn : null, lastLookShown: this.look ? this.look.devices.length - lookOwn : null, wifiNumbers: this.wifiNumbersSeen(), bands: this.bands(), ways: [...this.ways.values()].map((w) => ({ ...w, lastAt: this.heardOf(w, now) })) }, gatewayPorts: this.gatewayPorts.map((p) => this.portView(p)),
       events, alerts, settings: { ...this.settings, rules: { ...this.settings.rules } }, totals: this.totalsView(),
       internet: this.internetView(), parts: partsOf(cfg),
       features: { ask: !(cfg.features && cfg.features.ask === false), savedLog: !(cfg.features && cfg.features.savedLog === false) },

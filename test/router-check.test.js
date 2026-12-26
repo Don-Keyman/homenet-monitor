@@ -371,6 +371,9 @@ test('a refused sign-in is tried once, the words follow the guard, and the reade
     assert.equal(r.loginAttempts, 1); assert.equal(guard.state().refused, 1); assert.equal(guard.state().stopped, null); assert.equal(r.signOuts, 0); // nothing was signed in, so nothing to sign out
     assert.match(out.text, /did not accept the sign-in/); assert.match(out.text, /One more wrong try and the monitor stops/); assert.match(out.text, /router-login/);
     assert.doesNotMatch(out.text, /stopped trying/); assert.match(out.text, /The check stopped at level 3/); assert.doesNotMatch(out.text, /went as far/);
+    // a look after it does not send the person back to the same login; a clean record does
+    const look = (await routerCheck(base(r, { guard }))).text; assert.match(look, /went as far as level 2\.$/m); assert.doesNotMatch(look, /To try the login once/);
+    assert.match((await routerCheck(base(r))).text, /went as far as level 2\. To try the login once/);
   } finally { await r.stop(); }
   const r2 = await startFakeRouter(); const g2 = memoryGuard(); r2.set({ code: '2' }); // an answer the router does not explain stops the guard after one
   try {

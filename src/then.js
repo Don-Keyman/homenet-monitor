@@ -1,7 +1,7 @@
 // "What was wrong then?": what the saved history says about the ten minutes around one moment. Pure: it reads rows
 // already on this computer and asks nothing of the gateway or the router. The page puts the facts into words.
 const MIN = 60e3;
-const OUTAGE_MISSES = 10; // the same lines the internet report card draws: a minute that lost ten pings is an outage,
+const OUTAGE_MISSES = 10; // the same lines the internet report card draws: a minute with ten seconds of lost pings is an outage,
 const SLOW_MS = 100; // and a minute that averaged 100 ms is slow
 export const THEN_SPAN_MS = 5 * MIN; // looked at on each side of the moment
 

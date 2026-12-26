@@ -29,7 +29,7 @@ export async function captureRouter({ config, getPassword, guard, monitorRunning
   const dial = dialFrom(config, { networks, houseAddress });
   if (dial.stop) { print(dial.stop); return { saved: false, why: 'stopped' }; }
   const may = guard.mayTry();
-  if (!may.ok) { print(may.note || GUARD_WORDS); return { saved: false, why: 'guard' }; }
+  if (!may.ok) { print(may.note || (may.why === 'too-soon' ? 'The last sign-in was less than a minute ago. Wait a minute and run this again. Nothing was sent.' : GUARD_WORDS)); return { saved: false, why: 'guard' }; }
 
   const web = config.router.web;
   const reader = new RouterWebSource({ host: config.router.host, port: web.port, user: web.user, pin: web.pin || null, getPassword, guard, from: () => dial.from });

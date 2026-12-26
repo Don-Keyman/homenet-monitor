@@ -1,0 +1,2 @@
+# Windows runs a .cmd file line by line, and wants its own line ends in it, also in the zip GitHub makes.
+*.cmd -text

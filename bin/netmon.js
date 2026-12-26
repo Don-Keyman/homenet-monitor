@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { loadConfig, saveConfig, dataHome, gatewayProblem, pickGateway, parseRouteList, ownAddresses, isPushKey, PUSH_KEY_NAME, demoListen, pageAlsoFrom, listenAddressFor } from '../src/config.js';
+import { loadConfig, saveConfig, dataHome, gatewayProblem, pickGateway, parseRouteList, ownAddresses, isPushKey, PUSH_KEY_NAME, demoListen, pageAlsoFrom, pageAddressFor, dialFrom, NO_ROUTER_SIDE, merge, DEFAULTS } from '../src/config.js';
 import { createApp, createDemoApp } from '../src/app.js';
 import { createServer } from '../src/server.js';
 import { keptRun } from '../src/kept.js';
@@ -30,7 +30,7 @@ import { scrubLog, leaks } from '../src/scrub.js';
 import { coverage } from '../src/coverage.js';
 import { loadSdk } from '../src/ask-claude.js';
 import { cleanText, houseNames, isRouterAddress, nameLabel } from '../src/util.js';
-import { setupSteps, renderSteps, routerWalk, restartWaitMs, layoutOf, PARTS, partIsOn, partPatch, renderParts, pageSwitches } from '../src/setup-steps.js';
+import { setupSteps, renderSteps, routerWalk, restartWaitMs, layoutOf, bareAddress, routerAddressProblem, PARTS, partIsOn, partPatch, renderParts, pageSwitches } from '../src/setup-steps.js';
 import { runKeep } from '../src/keep-run.js';
 import { MIN_WAIT_MS } from '../src/keeper.js';
 import { recordExists, removeLicence, launchKeeper, isToken, keeperRefusal, carryArgs, logLine, KEEPER_RECORD } from '../src/keeper-files.js';
@@ -150,6 +150,11 @@ function lineAsker() {
   });
   return async () => { if (!lines) lines = await readAll(); return lines.shift() ?? ''; };
 }
+/** The addresses a phone in the house can open the page at: the one it listens on, or every one when that cannot be told. */
+function phoneAddresses(cfg) {
+  if (cfg.bind === '0.0.0.0') { try { return [pageAddressFor(cfg)]; } catch { /* it listens on every address */ } }
+  return ownAddresses();
+}
 async function serve(app, cfg, autostart = null, parts = null) {
   const port = Number(flag('port', cfg.port));
   const auth = cfg.home ? createAuth({ home: cfg.home }) : null;
@@ -162,7 +167,7 @@ async function serve(app, cfg, autostart = null, parts = null) {
   // Open to the house: the page listens on this computer and on its one house address, not on every address. Windows asks about a program
   // that listens on every address, and that question leaves rules that block the page. With no house address found it listens as before.
   let houseSide = null;
-  if (app.mode !== 'demo' && cfg.bind === '0.0.0.0') { try { listenAddressFor(cfg); houseSide = () => { try { return listenAddressFor(cfg); } catch { return null; } }; } catch { /* no house address: every address, as before */ } }
+  if (app.mode !== 'demo' && cfg.bind === '0.0.0.0') { try { pageAddressFor(cfg); houseSide = () => { try { return pageAddressFor(cfg); } catch { return null; } }; } catch { /* no house address: every address, as before */ } }
   const run = keptRun({ app, home: cfg.home, token, buildWeb: (onStop) => createServer(app, { port, bind: houseSide ? '127.0.0.1' : cfg.bind, houseSide, auth, allowHosts: cfg.allowHosts || [], alsoFrom, autostart, parts, onStop, look: cfg.look, words: pageWords }) });
   const bound = await run.run();
   if (bound === null) return; // stopped while the port was being bound, or the keeper's licence was already gone; the stop is already exiting
@@ -170,7 +175,7 @@ async function serve(app, cfg, autostart = null, parts = null) {
   say(`  On this computer:   http://localhost:${bound}`);
   if (app.mode === 'demo') say('  This is sample data and it opens on this computer only.');
   else if (onlyHere(cfg.bind)) say('  Only this computer can open it.');
-  else if (auth && auth.isSet()) for (const a of ownAddresses()) say(`  Around the house:   http://${a}:${bound}  (asks for the passcode)`);
+  else if (auth && auth.isSet()) for (const a of phoneAddresses(cfg)) say(`  Around the house:   http://${a}:${bound}  (asks for the passcode)`);
   else say('  Other devices are refused until a passcode is set: netmon passcode');
   if (alsoFrom) say('  Devices on the router\'s Wi-Fi can open it too, through the router, with the passcode.');
   say('Press Ctrl+C to stop.');
@@ -183,7 +188,7 @@ async function serve(app, cfg, autostart = null, parts = null) {
 async function background(cfg) {
   const keep = carryArgs({ bind: given('bind'), port: given('port') }); // checked before anything is opened or started; only these two carry over
   const port = Number(flag('port', cfg.port));
-  if (await canConnect(selfHost(cfg.bind), port, { ms: 1500 })) { say(`Something already answers on port ${port}, most likely the monitor: http://localhost:${port}`); return; }
+  if (await canConnect(selfHost(cfg.bind), port, { ms: 1500 })) { say(`Something already answers on port ${port}, most likely the monitor: http://localhost:${port}`); say('  If you changed an answer or a setting, it counts from the next start: netmon stop, then netmon start --background'); return; }
   mkdirSync(cfg.home, { recursive: true });
   const out = openSync(join(cfg.home, 'netmon.out.log'), 'a'); const err = openSync(join(cfg.home, 'netmon.err.log'), 'a');
   // The licence is written here, before the keeper exists, so a stop typed at once finds it. The keeper takes the token from NETMON_KEPT.
@@ -191,6 +196,7 @@ async function background(cfg) {
   say(`Started in the background (keeper process ${child.pid}).`);
   say('  It starts again by itself if it stops unexpectedly. `netmon stop` stops it for good.');
   say(`  Page:        http://localhost:${port}`);
+  if (!onlyHere(cfg.bind) && loadPasscode(cfg.home)) for (const a of phoneAddresses(cfg)) say(`  On a phone:  http://${a}:${port}  (asks for the passcode)`);
   say(`  Error log:   ${join(cfg.home, 'netmon.err.log')}`);
   say('  To stop it:  netmon stop');
 }
@@ -209,10 +215,11 @@ function saveUnmatched(r) {
 
 // Setup asks where the gateway is only while its reader is on, so the way back to that question starts with the switch.
 const ASK_AGAIN = 'To be asked this again: netmon parts on gateway, then netmon setup';
+const NOT_WINDOWS = 'This computer is not running Windows, so the monitor cannot read it. The sample page still works here: netmon demo';
 const autostartLine = (st) => (!st.supported ? 'Start at sign-in: only offered on Windows.' : `Start at sign-in: ${st.on ? `on (shortcut "${SHORTCUT}" in ${startupDir()})` : 'off'}`);
 
 async function yesNo(rl, question, def) {
-  const a = (await rl.question(typed(`${question} [${def ? 'Y/n' : 'y/N'}] `))).trim().toLowerCase();
+  const a = (await rl.question(typed(`${question} [y or n, Enter for ${def ? 'yes' : 'no'}] `))).trim().toLowerCase();
   return a ? a.startsWith('y') : def;
 }
 
@@ -244,12 +251,13 @@ async function routerSetup(standing, seenBox) {
     say();
   }
   let lastLive = 0; // when the walk itself last connected to the router
+  let signs = false; let asked = false;
   try { await routerSteps(cfg, n, seenBox, () => { lastLive = Date.now(); }); } finally {
     // A monitor with the whole hookup in place signs in to the router when it starts, so that start is asked for, with the name it uses.
-    const c = loadConfig(); const signs = c.router.web.enabled === true && Boolean(c.router.host && c.router.web.pin) && hasSecret(c.home, 'router-login');
+    const c = loadConfig(); signs = c.router.web.enabled === true && Boolean(c.router.host && c.router.web.pin) && hasSecret(c.home, 'router-login');
     if (again && signs) {
-      say(); const rl = createInterface({ input: process.stdin, output: process.stdout });
-      try { again = await yesNo(rl, `The monitor signs in to the router when it starts, as "${clean(c.router.web.user)}". Start it again now?`, true); } finally { rl.close(); }
+      asked = true; say(); const rl = createInterface({ input: process.stdin, output: process.stdout });
+      try { again = await yesNo(rl, `The monitor signs in to the router when it starts, as "${clean(c.router.web.user)}". Is that the name you sign in to the router's own page with, and shall it start now?`, false); } finally { rl.close(); }
       if (!again) say('  It stays stopped. To try one sign-in by itself first: netmon router-check --sign-in. To start the monitor: netmon start --background');
     }
     if (again) {
@@ -266,6 +274,8 @@ async function routerSetup(standing, seenBox) {
     }
   }
   say(); for (const l of standing({ short: true })) say(l);
+  const g = openGuard(cfg.home).state(); // after a refusal the login is checked first, not tried again
+  if (signs && !again && !asked && !g.stopped && !g.refused) say("To try the login once: netmon router-check --sign-in. When it says 'Signed in to the router', start the monitor: netmon start --background. The devices are then on the page, under Network, Router.");
 }
 
 /**
@@ -287,47 +297,56 @@ async function stopForWalk(cfg, host, port, { kept, up }) {
 }
 
 async function routerSteps(cfg, n, seenBox, wasLive = () => {}) {
-  const facts = () => ({ routerLogin: hasSecret(loadConfig().home, 'router-login') });
+  const facts = () => ({ routerLogin: hasSecret(loadConfig().home, 'router-login'), routerStopped: Boolean(openGuard(cfg.home).state().stopped) });
   const todo = routerWalk(cfg, facts());
   say(`Setting up the reading of the ${n.router}'s device list`);
   say('  It changes nothing on the router. It saves settings, a login and a certificate fingerprint on this computer.');
   say(`  ${todo.length === 1 ? 'Everything is in place, so there is one step: a look.' : `${todo.length} steps. Each one asks first, and answering no stops here with nothing more changed.`}`);
   say('  It never signs in to the router. A first sign-in is its own command: netmon router-check --sign-in');
+  const AGAIN = 'Run netmon setup router again to carry on.';
   let i = 0;
   for (const step of todo) {
+    // Told before anything more is asked for, a long password above all. It looks at this computer's own addresses only and sends nothing.
+    const stop = step.id === 'address' ? null : dialFrom(loadConfig()).stop;
+    if (stop) {
+      say(); say(`  ${stop === NO_ROUTER_SIDE ? `This computer is not on the network of the router's saved address, ${loadConfig().router.host}, so it cannot read the device list yet. If that address is right, connect this computer to the router, by its cable or its Wi-Fi. If it is wrong, correct router.host in config.json, in ${cfg.home}` : stop}`);
+      say(`  ${AGAIN}`); break;
+    }
     i++; say(); say(`Step ${i} of ${todo.length}: ${step.title}`); say(`  ${step.why}`);
-    if (step.live) say('  This step connects to the router once.');
+    if (step.live) say(step.id === 'check' ? '  This step opens up to three short connections to the router, one after the other, and sends no login.' : '  This step connects to the router once.');
     let rl = createInterface({ input: process.stdin, output: process.stdout });
     try {
-      if (!(await yesNo(rl, '  Do this now?', false))) { say('  Stopped here. Run netmon setup router again to carry on.'); break; }
+      if (!(await yesNo(rl, '  Do this now?', false))) { say(`  Stopped here. ${AGAIN}`); break; }
       if (step.id === 'address') {
         // In a house where this computer sits behind the router, the first box it reaches is the router, and Windows already knows its address.
         const box = seenBox(); const offer = box && (box.kind === 'asus' || layoutOf(cfg).box === 'asus') && isRouterAddress(box.ip) && String(cfg.gateway.host).trim() !== box.ip ? box.ip : null;
         if (!offer) say("  If you do not know it: a phone on the router's Wi-Fi shows it in the Wi-Fi details, as Router or Gateway.");
-        const typed = (await rl.question(offer ? `  The router's inside address. This computer reaches the internet through ${offer}${box.kind === 'asus' ? ', which looks like an ASUS router' : ''}.\n  Press Enter to use that, or type another [${offer}] `
-          : "  The router's inside address (four numbers, such as the one in your browser's bar when you open its page): ")).trim() || offer || '';
-        if (!isRouterAddress(typed)) { say('  That is not an address inside a house (four plain numbers in a private range). Nothing was saved.'); break; }
-        if (String(cfg.gateway.host).trim() === typed) { say("  That is the gateway's address, not the router's. Nothing was saved."); break; }
+        const typed = bareAddress(await rl.question(offer ? `  The router's inside address. This computer reaches the internet through ${offer}${box.kind === 'asus' ? ', which looks like an ASUS router' : ''}.\n  Press Enter to use that, or type another [${offer}] `
+          : "  The router's inside address (four numbers, such as the one in your browser's bar when you open its page): ")) || offer || '';
+        const wrong = routerAddressProblem(typed, cfg, box); if (wrong) { say(`  ${wrong} Nothing was saved.`); say(`  ${AGAIN}`); break; }
         saveConfig(cfg.home, { router: { host: typed } }); say('  Saved.');
-      } else if (step.id === 'switch') { saveConfig(cfg.home, { router: { web: { enabled: true } } }); say('  Switched on. To undo: set router.web.enabled back to false in config.json.'); }
+      } else if (step.id === 'switch') { saveConfig(cfg.home, { router: { web: { enabled: true } } }); say('  Switched on. To undo: netmon parts off router-list'); }
     } finally { rl.close(); rl = null; }
     if (step.command) {
       // its own process, with this terminal: the hidden prompt and the command's own questions work as they do when typed
       await keyboardFree();
       const r = spawnSync(process.execPath, [SCRIPT, ...step.command.split(' ')], { stdio: 'inherit' }); // the data folder goes with it: --home became NETMON_HOME before anything else ran
       if (step.live) wasLive();
-      if (r.status !== 0) { say(`  "netmon ${step.command}" did not finish, so the walk stops here. Nothing after it was done.`); break; }
+      if (r.status !== 0) { say(`  "netmon ${step.command}" did not finish, so the walk stops here. Nothing after it was done.`); say(`  ${AGAIN}`); break; }
       // a step that ran without doing its job (a fingerprint that did not match) leaves the next one waiting
-      if (routerWalk(loadConfig(), facts()).some((x) => x.id === step.id && step.id !== 'check')) { say('  That step is not done yet, so the walk stops here.'); break; }
+      if (routerWalk(loadConfig(), facts()).some((x) => x.id === step.id && step.id !== 'check')) { say(`  That step is not done yet, so the walk stops here. ${AGAIN}`); break; }
     }
   }
 }
+
+// The sample page has a port of its own. On the monitor's port, the file that is double-clicked would find the sample there and never run setup.
+const DEMO_PORT = 8790;
 
 const commands = {
   async demo() {
     const { bind, note } = demoListen(flag('bind'));
     if (note) say(note);
-    await serve(createDemoApp(), { port: 8787, bind });
+    await serve(createDemoApp(), { port: DEMO_PORT, bind });
   },
 
   async start() {
@@ -336,7 +355,7 @@ const commands = {
     if (!isToken(process.env.NETMON_KEPT) && recordExists(cfg.home)) throw new Error(keeperRefusal('The monitor is set to be kept running hidden and could start during this.'));
     // The page's start-at-sign-in switch. A shortcut made from here starts the monitor the way this one was started.
     const auto = { status: () => autostartStatus(), set: (on) => setAutostart(on, { bind: given('bind'), port: given('port'), home: homeToCarry() }) };
-    await serve(createApp({ config: cfg }), cfg, auto, pageSwitches({ config: cfg, load: () => loadConfig({ home: cfg.home }), save: (patch) => saveConfig(cfg.home, patch) }));
+    await serve(createApp({ config: cfg, autostart: auto }), cfg, auto, pageSwitches({ config: cfg, load: () => loadConfig({ home: cfg.home }), save: (patch) => saveConfig(cfg.home, patch) }));
   },
 
   /** Used by start --background. Starts the monitor, and starts it again after an unexpected stop. A stop that was asked for ends the keeper. */
@@ -349,7 +368,9 @@ const commands = {
 
   /** Asks the running monitor to save its history and stop. */
   async stop() {
-    const cfg = loadConfig(); const port = Number(flag('port', cfg.port));
+    // A slip in a hand-edited settings file never keeps a monitor from being stopped.
+    let cfg; try { cfg = loadConfig(); } catch (e) { sayErr(e.message); cfg = { ...DEFAULTS, home: dataHome() }; }
+    const port = Number(flag('port', cfg.port));
     const kept = recordExists(cfg.home); const cleared = removeLicence(cfg.home); // always, whether or not anything answers: a keeper that is waiting to start the monitor again ends at its next look, and a kept monitor at its next look (within a minute)
     const stuck = (what) => { say(`${what} It is in ${cfg.home}`); process.exitCode = 1; };
     let r;
@@ -394,19 +415,22 @@ const commands = {
    * setup --status prints the whole list and nothing else: it asks nothing and changes nothing.
    */
   async setup() {
+    // The answers are saved together, once the questions about the house are done: setup that is broken off leaves nothing behind, so the double-click file runs it again.
+    let answers = {}; const save = (p) => { answers = merge(answers, p); }; const soFar = () => loadConfig({ overrides: answers });
     const cfg = loadConfig(); const st = autostartStatus();
     // The first box on this computer's way out, as Windows already holds it (nothing is sent): looked up once, and only when it is needed.
     let box; const seenBox = () => { if (box === undefined) { const f = firstBox(); box = f ? { ip: f.ip, kind: guessBox(f) } : null; } return box; };
-    const standing = (o) => { const c = loadConfig(); return renderSteps(setupSteps(c, { passcode: Boolean(loadPasscode(c.home)), autostart: autostartStatus(), routerLogin: hasSecret(c.home, 'router-login'), pushKey: hasSecret(c.home, PUSH_KEY_NAME), claudeKey: hasSecret(c.home, 'claude-admin'), firstBox: seenBox() }), o); };
+    const standing = (o) => { const c = loadConfig(); return renderSteps(setupSteps(c, { passcode: Boolean(loadPasscode(c.home)), autostart: autostartStatus(), routerLogin: hasSecret(c.home, 'router-login'), routerStopped: Boolean(openGuard(c.home).state().stopped), pushKey: hasSecret(c.home, PUSH_KEY_NAME), claudeKey: hasSecret(c.home, 'claude-admin'), firstBox: seenBox() }), o); };
     if (flag('status')) { for (const l of standing()) say(l); return; }
     if (rest[0] === 'router') { await routerSetup(standing, seenBox); return; }
     const ask = () => createInterface({ input: process.stdin, output: process.stdout });
     let rl = process.stdin.isTTY ? ask() : null;
     const pick = async (name, yes, no, question, def) => { const v = given(name); if (v === yes) return true; if (v === no) return false; return rl ? yesNo(rl, question, def) : def; };
-    // A new install gets the page's own switches for each part. One that already has settings keeps its page as it is.
-    // (The plain first look of a new install comes with the settings file itself: see saveConfig.)
-    if (!existsSync(cfg.file)) saveConfig(cfg.home, { pageSwitches: true });
-    say('Home network monitor setup'); say(`  App folder:           ${APP}`); say(`  Settings and history: ${cfg.home}`); say();
+    const wasUp = await canConnect(selfHost(cfg.bind), Number(flag('port', cfg.port)), { ms: 1500 });
+    say('Home network monitor setup'); say(`  App folder:           ${APP}`); say(`  Settings and history: ${cfg.home}`);
+    if (process.platform !== 'win32') say(`  ${NOT_WINDOWS}`);
+    say();
+    if (rl) { say('Not sure of an answer? Press Enter. It takes the one in brackets, and you can change it later.'); say(); }
     try {
       // How the internet reaches this computer. It decides which names are asked for and which steps the list below shows.
       const lay = layoutOf(cfg); let boxes = { one: 1, two: 2 }[given('boxes')] ?? null; let box = ['att', 'asus', 'other'].includes(given('box')) ? given('box') : null;
@@ -435,54 +459,63 @@ const commands = {
         // switched off there, and back on when the answer changes to a house that has one. The same answer again leaves the setting alone.
         if (next.boxes !== lay.boxes || next.box !== lay.box) {
           const gatewayOn = next.boxes === 2 || next.box === 'att';
-          saveConfig(cfg.home, { layout: next, gateway: { enabled: gatewayOn } });
+          save({ layout: next, gateway: { enabled: gatewayOn } });
           // said only where nothing more is asked about the gateway below
-          const asksNext = rl && gatewayOn && next.boxes === 2 && first && guess !== 'att' && loadConfig().gateway.host === 'auto';
+          const asksNext = rl && gatewayOn && next.boxes === 2 && first && guess !== 'att' && soFar().gateway.host === 'auto';
           if (!asksNext) say(gatewayOn ? '  The gateway reader is on.' : '  The gateway reader is switched off: this house has no gateway of a kind the monitor reads.');
         }
       }
-      const here = layoutOf(loadConfig());
+      const here = layoutOf(soFar());
       // Two boxes, and the first one this computer reaches does not look like an AT&T gateway: left to find the gateway by itself, the
       // reader would ask that box. Nothing is sent to find this out, so the person is asked where the gateway is, or the reader goes off.
-      const gwNow = loadConfig().gateway;
+      const gwNow = soFar().gateway;
       if (rl && here.boxes === 2 && first && guess !== 'att' && gwNow.enabled !== false && gwNow.host === 'auto') {
         say(`The first box this computer reaches (at ${first.ip}) ${guess === 'asus' ? 'looks like an ASUS router' : 'does not look like an AT&T gateway'}, so the monitor cannot find the gateway by itself.`);
         if (!(await yesNo(rl, 'Is the box from your internet company an AT&T fiber gateway? It is the only make of gateway the monitor can read so far.', false))) {
-          saveConfig(cfg.home, { gateway: { enabled: false } }); say('  The gateway reader is switched off: the monitor has no reader for that box yet.'); say(`  ${ASK_AGAIN}`);
+          save({ gateway: { enabled: false } }); say('  The gateway reader is switched off: the monitor has no reader for that box yet.'); say(`  ${ASK_AGAIN}`);
         } else {
-          const at = (await rl.question("The gateway's own address. An AT&T gateway uses 192.168.1.254 unless someone changed it. Press Enter for that, or type another [192.168.1.254] ")).trim() || '192.168.1.254';
-          const wrong = !isRouterAddress(at) ? 'That is not an address inside a house (four plain numbers in a private range).' : (guess === 'asus' && at === first.ip) || at === String(loadConfig().router.host || '').trim() ? "That is the router's address, not the gateway's." : null;
-          if (wrong) { saveConfig(cfg.home, { gateway: { enabled: false } }); say(`  ${wrong} The gateway reader is switched off for now.`); say(`  ${ASK_AGAIN}`); }
-          else { saveConfig(cfg.home, { gateway: { host: at } }); say(`  The gateway reader will ask ${at}, once a minute at most. The gateway line on the page says whether it answers.`); }
+          const at = bareAddress(await rl.question("The gateway's own address. An AT&T gateway uses 192.168.1.254 unless someone changed it. Press Enter for that, or type another [192.168.1.254] ")) || '192.168.1.254';
+          const wrong = !isRouterAddress(at) ? 'That is not an address inside a house (four plain numbers in a private range).' : (guess === 'asus' && at === first.ip) || at === String(cfg.router.host || '').trim() ? "That is the router's address, not the gateway's." : null;
+          if (wrong) { save({ gateway: { enabled: false } }); say(`  ${wrong} The gateway reader is switched off for now.`); say(`  ${ASK_AGAIN}`); }
+          else { save({ gateway: { host: at } }); say(`  The gateway reader will ask ${at}, once a minute at most. The gateway line on the page says whether it answers.`); }
         }
       }
       say(`  House: ${here.boxes === 2 ? 'two boxes, a gateway and a router' : here.box === 'att' ? 'one box, an AT&T fiber gateway' : here.box === 'asus' ? 'one box, an ASUS router' : 'one box, of a make the monitor cannot read yet'}.`);
       // What this house calls things. Enter keeps the name shown. The page and its sentences use these names.
       const was = houseNames(cfg.house); const now = { ...was };
       const has = { pc: true, gateway: here.boxes === 2 || here.box === 'att', router: here.box !== 'att' }; // a box this house does not have is not asked about
-      const NAME_ASKS = [['pc', 'pc-name', 'What do you call this computer?'], ['gateway', 'gateway-name', 'What do you call the box the internet comes in through (the gateway)?'], ['router', 'router-name', 'What do you call your own router, if you have one?']];
-      for (const [k, flagName, question] of NAME_ASKS) {
+      const NAME_ASKS = [['pc', 'pc-name', 'What do you call this computer?'], ['gateway', 'gateway-name', 'What do you call the box the internet comes in through (the gateway)?'], ['router', 'router-name', 'What do you call your router?']];
+      for (const [k, flagName, question] of NAME_ASKS) { // a yes or no is not a name: it keeps the one shown, like Enter
         const typed = given(flagName) ?? (rl && has[k] ? await rl.question(`${question} [${nameLabel(was, k)}] `) : '');
-        if (String(typed).trim()) now[k] = houseNames({ [k]: typed })[k];
+        if (!/^\s*(y|yes|n|no)?\s*$/i.test(typed)) now[k] = houseNames({ [k]: typed })[k];
       }
-      if (NAME_ASKS.some(([k]) => now[k] !== was[k])) saveConfig(cfg.home, { house: now });
+      if (NAME_ASKS.some(([k]) => now[k] !== was[k])) save({ house: now });
       say(`  Names: ${['pc', 'gateway', 'router'].filter((k) => has[k]).map((k) => nameLabel(now, k)).join(', ')}.`);
       const wasHouse = !onlyHere(cfg.bind);
-      let house = await pick('page', 'house', 'this', 'Let phones and tablets in the house open the page? They sign in with a passcode you choose. If Windows asks whether to allow access, choose Cancel. The monitor\'s page needs no rule, and the router ways need only the one narrow rule that netmon firewall-rule prints.', wasHouse);
+      let house = await pick('page', 'house', 'this', 'Let phones and tablets in the house open the page? They sign in with a passcode you choose.', wasHouse);
       // The page is never opened to the house without a passcode. Only the owner can choose one, by typing it here.
       if (house && !loadPasscode(cfg.home)) {
         if (rl) { rl.close(); try { await choosePasscode(cfg.home); say('  Passcode saved.'); } catch (e) { say(`  ${e.message}`); house = false; } finally { rl = ask(); } } // the question reader is put away first, so nothing echoes the typing
         else house = false;
         if (!house) say('  No passcode is set, so the page stays on this computer. Run "netmon passcode" first, then setup again.');
       }
-      if (house !== wasHouse) saveConfig(cfg.home, { bind: house ? '0.0.0.0' : '127.0.0.1' });
+      if (house !== wasHouse) save({ bind: house ? '0.0.0.0' : '127.0.0.1' });
       say(house ? '  Page: open to devices in the house, with the passcode.' : '  Page: this computer only.');
+      if (house && process.platform === 'win32') {
+        say('  One thing is left before a phone can open it: Windows Firewall has to let phones in. This prints the one line to run: netmon firewall-rule page');
+        say('  If Windows asks whether to allow access, choose Cancel: that box would open every port of the program.');
+      }
+      const changed = Object.keys(answers).length > 0; if (changed || !existsSync(cfg.file)) saveConfig(cfg.home, answers);
       if (st.supported) {
         const on = await pick('autostart', 'on', 'off', 'Start the monitor when you sign in to this computer?', st.on);
-        applySwitch(on, st, { bind: given('bind'), port: given('port'), home: homeToCarry() });
+        let failed = null; try { applySwitch(on, st, { bind: given('bind'), port: given('port'), home: homeToCarry() }); } catch (e) { failed = e; }
         say(`  ${autostartLine(autostartStatus())}`);
+        // the program that writes the shortcut says only that its command failed; a folder that cannot go in one says why
+        if (failed) say(`  The start-at-sign-in shortcut could not be ${on ? 'made' : 'removed'}${/^Command failed|ETIMEDOUT/.test(failed.message) ? '' : `: ${failed.message}`}. The rest of setup is saved. To try it again: netmon autostart ${on ? 'on' : 'off'}`);
       } else say(`  ${autostartLine(st)}`);
-      if (await pick('start', 'yes', 'no', 'Start the monitor now?', Boolean(rl))) { say(); await background(loadConfig()); }
+      if (await pick('start', 'yes', 'no', 'Start the monitor now?', Boolean(rl))) { say(); await background(loadConfig()); } // it says itself when one is already running
+      else if (!wasUp) say('  To start it later: netmon start --background');
+      else if (changed) say('  The monitor that is running keeps the settings it started with. For what you changed here: netmon stop, then netmon start --background');
     } finally { if (rl) rl.close(); }
     say(); for (const l of standing({ short: true })) say(l);
     say('Change any of this later: run netmon setup again.');
@@ -498,7 +531,7 @@ const commands = {
     const part = PARTS.find((p) => p.id === name);
     if ((word !== 'on' && word !== 'off') || !part) throw new Error(`Say on or off and a name from the list: netmon parts off ask. Names: ${PARTS.map((p) => p.id).join(', ')}.`);
     const on = word === 'on';
-    if (partIsOn(cfg, part) === on) { say(`${part.title}: already ${word}.`); return; }
+    if (partIsOn(cfg, part) === on) { say(`${part.title}: already ${word}.${on && part.note ? ` ${part.note}` : ''}`); return; }
     if (on && part.on) { say(`${part.title}: not switched on. ${part.on}`); return; }
     saveConfig(cfg.home, partPatch(part, on));
     say(`${part.title}: ${word}.${on && part.note ? ` ${part.note}` : ''}`);
@@ -508,7 +541,7 @@ const commands = {
   /** Looks, changes nothing: what this computer can reach and what is set up. */
   /** What will work in this house, from what this computer already holds. Nothing is sent and nothing is changed. */
   async supported() {
-    if (process.platform !== 'win32') { say('This computer is not running Windows, so the monitor cannot read it. The sample page still works here: netmon demo'); return; }
+    if (process.platform !== 'win32') { say(NOT_WINDOWS); return; }
     const first = firstBox();
     if (first) sayFirstBox(first, guessBox(first));
     else { say('Windows shows no box that this computer reaches the internet through. Is its cable or Wi-Fi connected?'); say("  What can work here: this computer's own numbers."); }
@@ -520,10 +553,15 @@ const commands = {
     say(`Settings and history folder: ${cfg.home}`);
     say(`Node ${process.version} on ${process.platform}${process.platform === 'win32' ? '' : ' (the PC reader only runs on Windows)'}`);
     say(`This computer's house addresses: ${ownAddresses().join(', ') || 'none found'}`);
-    const gw = gatewayHost(cfg);
+    const port = Number(flag('port', cfg.port));
+    say(await canConnect(selfHost(cfg.bind), port, { ms: 1500 }) ? `Something answers on port ${port}, most likely the monitor: http://localhost:${port}`
+      : `The monitor is not running (nothing answers on port ${port}). To start it: netmon start --background`);
+    say(`  Its error log, if it has written one: ${join(cfg.home, 'netmon.err.log')}`);
+    const asked = cfg.gateway.enabled !== false; const gw = asked ? gatewayHost(cfg) : null;
     // One request at most, and none at all when the address set as the gateway is the router's.
     const gwProblem = gw ? gatewayProblem({ ...cfg, gateway: { ...cfg.gateway, host: gw } }) : null;
-    if (!gw) say("Gateway status page: could not work out the gateway's address from this computer.");
+    if (!asked) say('Gateway status page: not asked, because the reading of the gateway is switched off.');
+    else if (!gw) say("Gateway status page: could not work out the gateway's address from this computer.");
     else if (gwProblem) say(`Gateway status page: not read. ${gwProblem}`);
     else try {
       const g = await fetchGateway({ host: gw });
@@ -531,9 +569,12 @@ const commands = {
     } catch (e) { say(`Gateway status page: could not be read at ${gw} (${clean(String(e.message).split('\n')[0])}).`); }
     // The router: levels 0 and 1 of the router check, which opens a connection to each port at most and sends nothing.
     // It has no sign-in and no certificate handshake here; netmon router-check goes further.
-    const router = await routerCheck({ config: cfg, hasLogin: hasSecret(cfg.home, 'router-login'), guard: openGuard(cfg.home), upTo: 1 });
-    say('Router:');
-    for (const l of router.lines.filter((x) => x.level <= 1)) say(renderLine(l));
+    if (!cfg.router.host && !cfg.router.sendsFrom && !cfg.router.web.enabled) say('Router: not set up, so nothing is asked of it. If it is an ASUS router: netmon setup router');
+    else {
+      const router = await routerCheck({ config: cfg, hasLogin: hasSecret(cfg.home, 'router-login'), guard: openGuard(cfg.home), upTo: 1 });
+      say('Router:');
+      for (const l of router.lines.filter((x) => x.level <= 1)) say(renderLine(l));
+    }
     const code = Boolean(loadPasscode(cfg.home));
     say(`Page can be opened by: ${onlyHere(cfg.bind) ? 'this computer only' : code ? 'devices in the house, with the passcode' : 'this computer only (set to the house, but no passcode is set, so other devices are refused)'}`);
     say(`Page passcode: ${code ? 'set' : 'not set'}`);
@@ -560,6 +601,7 @@ const commands = {
       return;
     }
     for (const e of r.events) { say(`${when(e)}  ${e.severity === 'info' ? ' ' : '!'} ${c(e.title)}${e.count > 1 ? ` (x${e.count})` : ''}`); if (e.detail) say(`      ${c(e.detail)}`); }
+    if (!r.events.length) say('No router events were found in that file. Give the .txt or .log file you saved from the router.');
   },
 
   async brief() {
@@ -636,8 +678,8 @@ const commands = {
     if (user !== cfg.router.web.user) saveConfig(cfg.home, { router: { web: { user } } });
     say(`Saved: the router login for the admin name "${clean(user)}", on this computer for this Windows user only. To remove it: netmon forget-router-login`);
     // Only after the password was stored: the record of wrong sign-ins starts again from nothing.
-    openGuard(cfg.home).clear();
-    say('The monitor may try the router sign-in again.');
+    const guard = openGuard(cfg.home); const before = guard.state(); guard.clear();
+    if (before.refused || before.stopped) say('The monitor may try the router sign-in again.');
   },
   async 'forget-router-login'() { forgetSecret(loadConfig().home, 'router-login'); say('Removed.'); },
 
@@ -662,13 +704,14 @@ const commands = {
     else if (what === 'set') {
       await choosePasscode(cfg.home);
       say('Passcode saved. Only a scrambled form is kept, in the settings folder. Devices that were signed in stay signed in until the monitor restarts.');
+      if (onlyHere(cfg.bind)) say('The page still opens on this computer only. To let phones and tablets in: netmon setup');
     } else throw new Error('Say: netmon passcode, netmon passcode status, or netmon passcode remove');
   },
 
   /** The router's security certificate. --trust shows it and saves it only after the owner types the match; --reset forgets it, for after a router reset or update. */
   async 'router-pin'() {
     const cfg = loadConfig();
-    if (rest.includes('--reset')) { saveConfig(cfg.home, { router: { web: { pin: null } } }); say('Forgotten. The reader is stopped until you run netmon router-pin --trust. Restart the monitor for this to take effect.'); return; }
+    if (rest.includes('--reset')) { saveConfig(cfg.home, { router: { web: { pin: null } } }); say('Forgotten. The router is not read until you trust its certificate again: netmon router-pin --trust. If the monitor is running, stop it and start it again.'); return; }
     if (rest.includes('--trust')) {
       const rl = createInterface({ input: process.stdin, output: process.stdout });
       try { await trustRouter({ config: cfg, print: say, ask: () => rl.question('Whole fingerprint: '), save: (pin) => saveConfig(cfg.home, { router: { web: { pin } } }) }); } finally { rl.close(); }
@@ -755,7 +798,7 @@ const commands = {
     if (word === 'status') { say(await askPingLog({ home: cfg.home }) ? 'The ping log is being kept.' : 'No ping log is being kept by this program.'); return; }
     if (word === 'stop') {
       if (!await askPingLog({ home: cfg.home, word: 'stop' })) { say('No ping log was being kept by this program.'); return; }
-      say(`The ping log has stopped.${pingTargetOk(pl.ping) ? ' A running monitor starts it again within a few minutes, for as long as pingLog.ping is set.' : ''}`);
+      say(`The ping log has stopped.${pl.enabled !== false && pl.file && pingTargetOk(pl.ping) ? ' A running monitor starts it again within a few minutes, for as long as pingLog.ping is set.' : ''}`);
       return;
     }
     if (word) throw new Error('ping-log takes stop, status or nothing.');
@@ -908,7 +951,7 @@ Options
                                 --bind.
   --port <number> (demo, start, keep, stop, autostart, router-check, router-capture, router-release)
                                 Which port to use. Without it, these use the port saved in the
-                                settings, 8787 if none is saved; demo uses 8787 unless --port is
+                                settings, 8787 if none is saved; demo uses 8790 unless --port is
                                 given, whatever port is saved. router-check (with --sign-in) and
                                 router-capture use it only to see whether the monitor is already
                                 running. autostart keeps it in the shortcut when switched on. brief
@@ -945,8 +988,11 @@ if (!Object.hasOwn(commands, chosen)) {
 
 /** The few mistakes a first run makes, in plain words. Anything else keeps its own message. */
 function plainError(e) {
-  if (e && e.code === 'EADDRINUSE') return 'That port is already in use on this computer. If the monitor or the sample page is already running, stop it first (Ctrl+C in its window, or netmon stop), or pick another port with --port.';
+  if (e && e.code === 'EADDRINUSE' && cmd === 'demo') return 'That port is already in use on this computer. If the sample page is already running, press Ctrl+C in its window, or pick another port with --port.';
+  if (e && e.code === 'EADDRINUSE') return 'That port is already in use on this computer. If the monitor is already running, stop it first (Ctrl+C in its window, or netmon stop), or pick another port with --port.';
   if (e && e.code === 'ERR_SOCKET_BAD_PORT') return '--port needs a number from 1 to 65535.';
   if (e && e.code === 'ENOENT' && e.path) return `There is no file called "${e.path}".`;
+  if (e && e.code === 'EISDIR') return 'That is a folder. Give the file inside it.';
+  if (e && e.message === 'fetch failed') return 'The monitor is not running, or not on the port in the settings. Start it with: netmon start --background';
   return e.message;
 }

@@ -59,3 +59,22 @@ jobs:
           if ($page -notmatch '<title>') { throw 'The page has no title.' }
           if (-not $s.pc.nic) { throw "The reader for this computer found no adapter: $(($s.sources | Where-Object id -eq 'pc').note)" }
           if ($still) { throw 'The page still answers after netmon stop.' }
+
+      - name: The file you double-click, on a new folder and then on the one set up above
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\launcher.txt" # a file, not a pipe: the hidden monitor would hold a pipe open
+          function Use-Launcher { cmd /c "`"Home network monitor.cmd`" < nul > `"$out`" 2>&1"; $script:said = Get-Content $out -Raw; "---"; $said }
+          # Nobody types here, so setup asks nothing and starts nothing. The file has to say so, and how to go on.
+          $env:NETMON_HOME = "$env:RUNNER_TEMP\new folder"
+          Use-Launcher
+          if (-not (Test-Path "$env:NETMON_HOME\config.json")) { throw 'Setup did not run.' }
+          if ($said -notmatch 'To start it, double-click this file again') { throw 'It did not say that the monitor is not running.' }
+          Remove-Item Env:NETMON_HOME
+          # Set up already: it starts the monitor and opens the page. The second time it only opens the page.
+          Use-Launcher
+          if ($said -match 'not running') { throw 'It did not start the monitor.' }
+          Invoke-RestMethod http://localhost:8787/api/health | Out-Null
+          Use-Launcher
+          if ("$said".Trim()) { throw 'It should have opened the page and said nothing.' }
+          node bin\netmon.js stop

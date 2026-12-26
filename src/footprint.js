@@ -23,7 +23,8 @@ export function createFootprint({ now = Date.now, cores = availableParallelism()
       const t = now(); const u = usage(); own.push({ t, ms: (u.user + u.system) / 1000 }); if (own.length > 7) own.shift();
       const c = machine(); const last = was; was = c; if (!last || !(c.total > last.total)) return;
       // The monitor's own share is of the same ten seconds: the app since the last tick, and the reader since its last report from before that.
-      const reader = probe.slice(Math.max(0, probe.findLastIndex((p) => p.t <= own[own.length - 2].t)));
+      // With nothing newer from it, its last two reports: its share as last known, not none.
+      const reader = probe.slice(Math.max(0, Math.min(probe.length - 2, probe.findLastIndex((p) => p.t <= own[own.length - 2].t))));
       busy.push({ ts: t, pc: Math.min(100, Math.max(0, 100 * (1 - (c.idle - last.idle) / (c.total - last.total)))), own: (share(own.slice(-2)) || 0) + (share(reader) || 0) }); if (busy.length > 13) busy.shift();
     },
     /** How busy the whole computer was over each of the last ten-second stretches, and how much of that was the monitor, in percent of every core together. */

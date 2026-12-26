@@ -137,7 +137,7 @@ test('the help says truly who can open the page', (t) => {
   assert.match(options, /with no passcode set they are refused/);
   assert.match(options, /demo always stays on this computer and does not use --bind/);
   assert.match(options, /router-check \(with --sign-in\)/);
-  assert.match(options, /use the port saved in the settings, 8787 if none is saved; demo uses 8787 unless --port is given, whatever port is saved/);
+  assert.match(options, /use the port saved in the settings, 8787 if none is saved; demo uses 8790 unless --port is given, whatever port is saved/);
   assert.match(options, /Nothing is saved if every line was understood \(an older log-unmatched\.txt is left as it was\)/);
   assert.match(options, /at most 200 lines, each cut to 300 characters\. They are shown with real addresses and names, so do not paste the screen anywhere/);
   assert.doesNotMatch(options, /Without it the page opens on this computer only/);
@@ -151,7 +151,8 @@ test('the demo command takes its address from demoListen alone, and only start a
   const span = (name) => { const m = new RegExp(`^  async ${name}\\(\\) \\{\\n[\\s\\S]*?^  \\},?\\n`, 'm').exec(src); assert.ok(m, `found ${name}() in bin/netmon.js`); return [m.index, m.index + m[0].length, m[0]]; };
   const [dFrom, dTo, demo] = span('demo'); const [sFrom, sTo] = span('start');
   const bindLines = demo.split('\n').filter((l) => /bind/.test(l)).map((l) => l.trim());
-  assert.deepEqual(bindLines, ["const { bind, note } = demoListen(flag('bind'));", 'await serve(createDemoApp(), { port: 8787, bind });']);
+  assert.deepEqual(bindLines, ["const { bind, note } = demoListen(flag('bind'));", 'await serve(createDemoApp(), { port: DEMO_PORT, bind });']);
+  assert.match(src, /^const DEMO_PORT = 8790;$/m); // not the monitor's port: the double-click file would take the sample for the monitor and skip setup
   assert.doesNotMatch(demo, /loadConfig|cfg\b/, 'demo() does not read the saved settings');
   const calls = [...src.matchAll(/\bserve\(/g)].map((m) => m.index);
   const owner = (at) => (/async function $/.test(src.slice(Math.max(0, at - 16), at)) ? 'definition' : at > dFrom && at < dTo ? 'demo' : at > sFrom && at < sTo ? 'start' : 'elsewhere');

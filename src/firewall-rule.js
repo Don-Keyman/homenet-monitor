@@ -1,7 +1,7 @@
 // The one Windows Firewall command the monitor can need, as a line of text for the owner to run himself. This file only builds
 // and returns text. Nothing in the app starts the program the line is for, and no test may either.
 import { isRouterAddress, isSenderAddress, isHouseAddress } from './util.js';
-import { senderOf, listenAddressFor, ownAddresses, pageAlsoFrom } from './config.js';
+import { senderOf, listenAddressFor, pageAddressFor, ownAddresses, pageAlsoFrom } from './config.js';
 
 const RULES = { syslog: { protocol: 'UDP', setting: 'syslog', fallback: 5514 }, push: { protocol: 'TCP', setting: 'push', fallback: 8788 }, page: { protocol: 'TCP', fallback: 8787 } };
 const ruleOf = (which) => { if (typeof which !== 'string' || !Object.hasOwn(RULES, which)) throw new Error('Say syslog, push or page.'); return RULES[which]; };
@@ -54,7 +54,7 @@ export const firewallListLines = () => [
  * @param {{config: object, remove?: boolean, listen?: Function, own?: Function}} o  listen and own are there so a test reads no adapter list
  * @returns {string[]}
  */
-export function firewallAdvice(which, { config, remove = false, listen = listenAddressFor, own = ownAddresses } = {}) {
+export function firewallAdvice(which, { config, remove = false, listen = which === 'page' ? pageAddressFor : listenAddressFor, own = ownAddresses } = {}) {
   if (which === 'list') return firewallListLines();
   if (typeof which !== 'string' || !Object.hasOwn(RULES, which)) throw new Error(SAY_WHICH);
   if (remove) return [RUN_YOURSELF, firewallRule(which, { remove: true })];
@@ -65,7 +65,7 @@ export function firewallAdvice(which, { config, remove = false, listen = listenA
       through ? "This rule lets in devices on this computer's own network and devices on the router's Wi-Fi, which arrive from the router's one address. Nothing else on the internet can use it: what comes in from outside goes to the router, not to this computer."
         : "This rule lets in devices on this computer's own network only."];
     if (through) out.push(OUTSIDE_WORDS);
-    out.push(RUN_YOURSELF, line, 'The page still asks every device but this computer for the passcode.');
+    out.push(RUN_YOURSELF, line, 'The page still asks every device but this computer for the passcode.', 'If a phone still cannot open it after this, run netmon firewall-rule list and look for a Block line.');
     return out;
   }
   const from = senderOf(config, { own });

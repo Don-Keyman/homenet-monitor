@@ -44,6 +44,17 @@ test('finding 1: the page only answers to its own name, so a look-alike name poi
   });
 });
 
+test('a passcode is counted the way a person counts it: a picture character is one character', () => {
+  const face = '\u{1F600}', family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'; // one picture each on screen, stored as two and eight pieces
+  assert.match(passcodeProblem(face.repeat(3)), /at least/); assert.match(passcodeProblem(family.repeat(2)), /at least/);
+  assert.match(passcodeProblem('\u{1F600}\u{1F601}\u{1F602}'), /at least/);
+  assert.match(passcodeProblem(face.repeat(6)), /repeated/); assert.match(passcodeProblem(family.repeat(6)), /repeated/);
+  assert.equal(passcodeProblem('\u{1F600}\u{1F601}\u{1F602}\u{1F603}\u{1F604}\u{1F605}'), null); assert.equal(passcodeProblem('caf\u00e9-' + face), null);
+  // The rule is for choosing one. A passcode chosen before it still signs in.
+  const old = createAuth({ record: hashPasscode(face.repeat(3)) });
+  assert.equal(old.login(face.repeat(3), 'a phone').ok, true); assert.equal(old.login(face.repeat(4), 'a phone').ok, false);
+});
+
 test('finding 2: passcodes are checked, scrambled before saving, and wrong tries are slowed down', () => {
   assert.match(passcodeProblem('abc'), /at least/); assert.match(passcodeProblem('aaaaaaaa'), /repeated/); assert.equal(passcodeProblem('made-up-code-1'), null); assert.match(passcodeProblem(null), /at least/);
   const rec = hashPasscode('made-up-code-1');

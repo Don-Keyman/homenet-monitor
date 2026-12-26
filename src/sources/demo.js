@@ -323,7 +323,7 @@ export function createDemo({ start = Date.now() } = {}) {
       gatewayPorts: [
         { name: 'Port 1', up: true, linkMbps: 2500, role: 'pc' },
         { name: 'Port 2', up: true, linkMbps: 5000, role: 'router' },
-        { name: 'Port 3', up: false, linkMbps: null, role: null },
+        { name: 'Port 3', up: true, linkMbps: 100, role: null, holds: ['Office printer'], more: 0 },
         { name: 'Port 4', up: false, linkMbps: null, role: null },
       ],
       router: { model: 'ASUS GT-BE98 Pro', reportedModel: 'GT-BE98_PRO', firmware: '3.0.0.6.102_00000', cpuPct: Math.round(6 + 9 * noise(3, now / 30e3)), memPct: 41, uptimeDays: 12, wan: 'up',
@@ -336,7 +336,7 @@ export function createDemo({ start = Date.now() } = {}) {
           { id: 'push', state: 'off', note: 'Not switched on', lastAt: null },
           { id: 'ssh', state: 'off', note: 'Not switched on', lastAt: null },
         ] },
-      self: { since: start - 3 * 86400e3, memBytes: 262e6, appBytes: 74e6, readerBytes: 188e6, cpuPct: 0.3 + 0.2 * noise(4, now / 30e3), cores: 8, diskBytes: 96e6, keepDays: 30 },
+      self: { since: start - 3 * 86400e3, memBytes: 262e6, appBytes: 74e6, readerBytes: 188e6, cpuPct: 0.3 + 0.2 * noise(4, now / 30e3), cores: 8, diskBytes: 96e6, keepDays: 30, days: 27 },
       events, alerts, settings: { ...settings, rules: { ...settings.rules } },
       totals: { todayDown: Math.round(tot[0]), todayUp: Math.max(0, Math.round(tot[1] - 0.85 * per.get('d-pc')[1])), todayInside: Math.round(0.85 * per.get('d-pc')[1]), peakDown, peakAt, counted: 'internet' },
       internet: { measured: true, upWorkedOut: true, inside: { known: true, rate: inside, from: 'pc', to: 'router' } },

@@ -15,9 +15,11 @@ const SAID = NEWS.map((n) => n[1]);
 const AS_TEXT = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => s.replace(/[&<>"']/g, (c) => AS_TEXT[c]);
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => Object.keys(AS_TEXT).find((c) => AS_TEXT[c] === e));
-const line = (html) => (/<a class="newsline" href="#new">(.*?)<\/a>/.exec(html) || [])[1];
-const tagged = (html) => [...html.matchAll(/<b>([^<]*) <span class="tag new">New<\/span><\/b>/g)].map((m) => unesc(m[1]));
-const listed = (html) => [...html.matchAll(/<div class="li"><span class="tx"><b>([^<]*?)(?: <span class="tag new">New<\/span>)?<\/b>/g)].map((m) => unesc(m[1]));
+// "Wi-Fi" is kept on one line by a span around it: read past it here.
+const flat = (html) => html.replaceAll('<span class="nb">Wi-Fi</span>', 'Wi-Fi');
+const line = (html) => (/<a class="newsline" href="#new">(.*?)<\/a>/.exec(flat(html)) || [])[1];
+const tagged = (html) => [...flat(html).matchAll(/<b>([^<]*) <span class="tag new">New<\/span><\/b>/g)].map((m) => unesc(m[1]));
+const listed = (html) => [...flat(html).matchAll(/<div class="li"><span class="tx"><b>([^<]*?)(?: <span class="tag new">New<\/span>)?<\/b>/g)].map((m) => unesc(m[1]));
 // The sample page offers its first-time card until Done is pressed there; these browsers have pressed it.
 const DONE = { style: 'plain', partsSeen: 'yes' };
 
@@ -42,7 +44,8 @@ test("what's new: a browser that has never opened the page is told nothing is ne
   const list = await loadPage(SAMPLE, { hash: '#new', open: ['oldnews'] });
   assert.deepEqual(tagged(list.html()), []);
   assert.deepEqual(listed(list.html()), SAID);
-  for (const [, what, sentence] of NEWS) assert.ok(list.html().includes(`<small>${esc(sentence)}</small>`), what);
+  assert.ok(!list.html().replaceAll('<span class="nb">Wi-Fi</span>', '').includes('Wi-Fi'), '"Wi-Fi" can be split over two lines');
+  for (const [, what, sentence] of NEWS) assert.ok(flat(list.html()).includes(`<small>${esc(sentence)}</small>`), what);
   assert.match((await loadPage(SAMPLE, { hash: '#look' })).html(), /<h2>What's new<\/h2>.*href="#new"/);
 });
 

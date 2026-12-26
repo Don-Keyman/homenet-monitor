@@ -17,7 +17,7 @@ On the main PC (monitor stopped for the settings change):
 
 1. _owner_ `node bin\netmon.js push-key`. It shows the key once. Write it down on paper for step 6; do not send it through a chat.
 2. _owner_ In the settings file: `router.push.enabled` true and `router.web.enabled` false.
-3. `router.sendsFrom` must be the address the router side sends from. In a pass-through house that is already typed in for the live log (`netmon router-sender --check` compares).
+3. `router.sendsFrom` must be the address the router side sends from. In a pass-through house that is already typed in for the live log (`node bin\netmon.js router-sender --check` compares).
 4. _owner_ `node bin\netmon.js firewall-rule push` prints one Windows Firewall command. Run it in an administrator window.
 5. Start the monitor again.
 

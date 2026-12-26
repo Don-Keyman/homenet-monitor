@@ -1,8 +1,13 @@
 // History on disk, in one SQLite file, using the database that ships inside Node (no install).
-import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { dayKey } from './alerts.js';
+
+let DatabaseSync;
+try { ({ DatabaseSync } = await import('node:sqlite')); } catch {
+  process.stderr.write(`This needs Node.js 22.13 or newer, and this computer has ${process.versions.node}. Get it from https://nodejs.org and try again.\n`);
+  process.exit(1);
+}
 
 export class Store {
   /** @param {string} file path of the database file, or ':memory:' for tests and the demo */
@@ -52,6 +57,7 @@ export class Store {
       prune4: this.db.prepare('DELETE FROM usage WHERE day < ?'),
       // each day's own rows: totals:2026-01-31, liveLog:..., gatewayNew:...
       prune5: this.db.prepare("DELETE FROM kv WHERE substr(k, 1, instr(k, ':')) IN ('totals:', 'liveLog:', 'gatewayNew:') AND substr(k, instr(k, ':') + 1) < ?"),
+      dayCount: this.db.prepare("SELECT COUNT(*) AS n FROM kv WHERE k > 'totals:' || ? AND k < 'totals;'"),
       newestDev: this.db.prepare('SELECT MAX(last_seen) AS t FROM devices'),
     };
   }
@@ -111,6 +117,8 @@ export class Store {
   busiest(from, to, limit = 3) { return this.q.devTop.all(from, to, limit); }
   ranMinutes(from, to) { return this.q.ranMin.all(from, to); }
 
+  /** How many of the last keepDays days, today among them, have something saved. A day the monitor ran keeps one row of totals; a day it was off has none. */
+  daysKept(keepDays, now = Date.now()) { return this.q.dayCount.get(dayKey(now - keepDays * 86400e3)).n; }
   putUsage(day, id, down, up) { this.q.usePut.run(day, id, down, up); }
   usage(day) { return new Map(this.q.useDay.all(day).map((r) => [r.id, { down: r.down, up: r.up }])); }
   usageSince(day) { return this.q.useRange.all(day); }

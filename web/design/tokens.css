@@ -36,6 +36,8 @@
   /* motion */
   --ease:cubic-bezier(.2,.7,.2,1);--fast:.14s;--slow:.26s;
 }
+/* the browser's own parts (the calendar button in a date box, scroll bars) follow the theme picked here, not the device's */
+:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --page:#170a33;--surface:#2a1457;--sunk:#1d0d40;--ink:#fff1d0;--ink2:#c9b6ea;--line:#45288a;--edge:#9478d6;--axis:#5a3aa6;
   --down:#2f9dea;--up:#ee6c2c;--good:#3ee07a;--crit:#ff7a7a;--on-crit:#2a0710;--on-good:#062b12;--knob:#1f0d3f;

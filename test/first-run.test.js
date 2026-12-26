@@ -30,10 +30,12 @@ test('the first look: Plain for a new install, the look it had for an install fr
   const home = tmp();
   try {
     assert.equal(loadConfig({ home }).look, 'plain'); // no settings file: a new install
+    assert.equal(loadConfig({ home }).pc.expectedLinkMbps, 0); // and any cable speed is fine there: a 1 gig port is not a fault
     saveConfig(home, { port: 8790 }); // whichever command saves first, the file it makes is a new install's
-    assert.equal(loadConfig({ home }).look, 'plain'); assert.equal(loadConfig({ home }).port, 8790);
+    assert.equal(loadConfig({ home }).look, 'plain'); assert.equal(loadConfig({ home }).port, 8790); assert.equal(loadConfig({ home }).pc.expectedLinkMbps, 0);
     writeFileSync(join(home, 'config.json'), JSON.stringify({ title: 'Home network' }));
     assert.equal(loadConfig({ home }).look, 'house'); // a settings file from before the setting: nothing changes for it
+    assert.equal(loadConfig({ home }).pc.expectedLinkMbps, 2500);
     saveConfig(home, { port: 8791 }); assert.equal(loadConfig({ home }).look, 'house'); // and a later save does not turn it into a new one
     for (const look of LOOKS) { writeFileSync(join(home, 'config.json'), JSON.stringify({ look })); assert.equal(loadConfig({ home }).look, look); }
     writeFileSync(join(home, 'config.json'), JSON.stringify({ look: 'neon"><script>' }));
@@ -76,13 +78,13 @@ test('a command is written the way this copy is typed', () => {
 test('the page is told its commands in the short form, in every text it is sent', async () => {
   const app = createDemoApp();
   const web = createServer(app, { port: 0, bind: '127.0.0.1', words: typedWords('node bin\\netmon.js', ['parts', 'stop']),
-    parts: { list: () => [{ id: 'gateway', name: 'netmon stop', title: 'Reading the gateway', on: false, running: false, canOn: false, how: 'To switch it on: netmon parts on gateway' }], set: () => ({ error: 'Use netmon parts on gateway' }) } });
+    parts: { list: () => [{ id: 'gateway', name: 'netmon stop', who: 'netmon stop', title: 'Reading the gateway', on: false, running: false, canOn: false, how: 'To switch it on: netmon parts on gateway' }], set: () => ({ error: 'Use netmon parts on gateway' }) } });
   const port = await web.listen();
   try {
     const got = await (await fetch(`http://127.0.0.1:${port}/api/parts`)).json();
     assert.equal(got.parts[0].how, 'To switch it on: node bin\\netmon.js parts on gateway');
     assert.equal(got.parts[0].id, 'gateway');
-    assert.equal(got.parts[0].name, 'netmon stop'); // a name goes out as it is saved, even one that reads like a command
+    assert.equal(got.parts[0].name, 'netmon stop'); assert.equal(got.parts[0].who, 'netmon stop'); // a name goes out as it is saved, even one that reads like a command
     // an answer to a change, and a plain text answer
     const no = await fetch(`http://127.0.0.1:${port}/api/parts`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ id: 'gateway', on: true }) });
     assert.equal(no.status, 400); assert.equal((await no.json()).error, 'Use node bin\\netmon.js parts on gateway');
@@ -132,14 +134,14 @@ test('the welcome card offers what can be switched, and says Off for a part that
   assert.match(first, /These parts are running\. Switch off any you do not want/);
   for (const id of ['ask', 'savedLog', 'pc']) assert.ok(first.includes(`data-partsw="${id}"`), id); // the first three that can be switched
   assert.doesNotMatch(first, /Reading the gateway|Reading the router/);
-  assert.match(first, /2 more parts are off\. They are switched on at the computer, not from this page\./);
+  assert.match(first, /1 more part is running, and 2 are off\. The ones that are off are switched on at the computer, not from this page\./);
   assert.match(first, /Show all 6/);
   await page.click({ tbl: 'allparts' });
   const all = card(page.html());
   assert.match(all, /<span class="lab">Reading the gateway<small>To switch it on: node bin\\netmon\.js parts on gateway<\/small><\/span><span class="tag">Off<\/span>/);
   assert.equal(all.includes('data-partsw="gateway"'), false); assert.equal(all.includes('data-partsw="router"'), false); // no switch that cannot be pressed
   assert.ok(all.includes('data-partsw="claudeUsage"'));
-  assert.doesNotMatch(all, /more parts are off/);
+  assert.doesNotMatch(all, /more part/);
 });
 
 test('with only this computer read, the headline speaks for this computer and not for the house', () => {

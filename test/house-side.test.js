@@ -42,6 +42,17 @@ test('the house side is counted against the same seats', { skip }, async () => {
   try { await assert.rejects(get('127.0.0.2', port)); } finally { await web.close(); }
 });
 
+test('the house address changed while the page is up: it moves along at the next look, and stays put while there is none', { skip }, async () => {
+  const app = await createDemoApp(); let addr = '127.0.0.2'; let look = null; const timers = () => { const f = look; look = null; return f; };
+  const web = createServer(app, { port: 0, houseSide: () => addr, isHere: () => true, setTimer: (f, ms) => { if (ms === 60e3) look = f; return null; }, clearTimer: () => {}, ...quiet });
+  const port = await web.listen(); const settle = () => new Promise((r) => { setTimeout(r, 50); });
+  try {
+    addr = null; timers()(); assert.equal(web.houseSide(), '127.0.0.2'); assert.equal((await get('127.0.0.2', port)).status, 200);
+    addr = '127.9.9.9'; timers()(); await settle(); assert.equal(web.houseSide(), '127.9.9.9'); assert.equal((await get('127.9.9.9', port)).status, 200); await assert.rejects(get('127.0.0.2', port));
+    assert.equal(typeof look, 'function', 'it goes on looking');
+  } finally { await web.close(); }
+});
+
 test('no house address, or one that cannot be listened on, never stops the page on this computer', async () => {
   for (const houseSide of [() => null, () => { throw new Error('x'); }, () => '8.8.8.8', () => 'not an address', () => '192.168.50.1']) {
     const lines = []; let timers = 0;

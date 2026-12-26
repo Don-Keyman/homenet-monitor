@@ -294,6 +294,46 @@ test('the monitor tells the page which boxes this house has and reads, and a day
   assert.deepEqual(s.sources.filter((x) => x.chosen).map((x) => x.id), ['pc', 'gateway']);
 });
 
+test('a one-box house whose one computer is read: its own figures, and no word of a gateway that is not there', async () => {
+  const { Monitor } = await import('../src/monitor.js'); const { DEFAULTS, merge } = await import('../src/config.js'); const { Store } = await import('../src/store.js'); const { answer } = await import('../src/analyst.js');
+  let t = Date.now();
+  const m = new Monitor({ config: merge(DEFAULTS, { layout: { boxes: 1, box: 'other' }, gateway: { enabled: false } }), store: new Store(), now: () => t });
+  for (let i = 0; i < 4; i++) { t += 5000; m.onPc({ ts: t, host: 'den-pc', nic: { name: 'Ethernet', linkBps: 1e9, errors: 0, discards: 0 }, downBps: 575e3, upBps: 30e3, programs: [], listeners: [] }); m.sample(t); }
+  const s = m.snapshot(t);
+  assert.equal(s.totals.counted, 'pc'); assert.ok(s.totals.todayDown > 0);
+  assert.equal(s.sources.find((x) => x.id === 'router').note, 'A make the monitor cannot read yet');
+  assert.match(s.brief.lines.join(' '), /4\.6 Mbps coming in and 240 kbps going out on this computer\./);
+  for (const q of ['what is using the most', 'how is the internet', 'how much today']) assert.doesNotMatch(answer(q, s).text, /gateway/i, q);
+  assert.doesNotMatch(JSON.stringify(s.brief), /gateway/i);
+  const answers = { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': s };
+  for (const hash of ['#now', '#devices', '#network/pc', '#network/router', '#alerts']) {
+    const html = (await loadPage(PAGE, { hash, answers, prefs: { style: 'plain' } })).html();
+    assert.doesNotMatch(html.replace(/<h2>What's new[\s\S]*$/, ''), /through the gateway|on the gateway|all ports|gateway wi-fi|not set up/i, hash);
+  }
+  assert.match((await loadPage(PAGE, { hash: '#now', answers, prefs: { style: 'plain' } })).html(), /The PC only/);
+  // a phone remembered from before the gateway's reading was switched off is not this computer
+  const phone = { ...s.devices[0], id: 'aa', self: false, name: 'Den phone', via: 'gateway', conn: 'Wi-Fi' };
+  const page = await loadPage(PAGE, { hash: '#devices', answers: { ...answers, 'api/snapshot': { ...s, devices: [...s.devices, phone] } }, prefs: { style: 'plain' } });
+  await page.click({ dev: 'aa' }); assert.match(page.el('sheet').innerHTML, /Through the gateway/);
+  await page.click({ dev: 'd-pc' }); assert.match(page.el('sheet').innerHTML, /The computer the monitor runs on/);
+});
+
+test('a saved router log is listed once: what the monitor kept of it is not added a second time', async () => {
+  const { createDemo } = await import('../src/sources/demo.js');
+  const now = Date.now(); const snap = createDemo({ start: now }).snapshot(now);
+  const old = { ts: now - 9e6, source: 'log', kind: 'reboot', severity: 'notice', title: 'The router restarted (made up)', detail: '', count: 1 };
+  const older = { ...old, ts: now - 99e6, title: 'An event the monitor no longer lists (made up)' };
+  snap.events = [{ ...old, id: 'e-1' }, ...snap.events];
+  let events = [], future = 0;
+  const page = await loadPage(PAGE, { hash: '#activity', answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': snap, 'api/import-log': () => ({ lines: 2, recognised: 2, events, future }) } });
+  await page.pickLog('a letter'); assert.match(page.html(), /No router events were found in that file/);
+  future = 2; await page.pickLog('a log from a clock that runs ahead'); assert.match(page.html(), /dated later than now/); future = 0;
+  events = [{ ...old }, { ...older }]; await page.pickLog('a log'); assert.doesNotMatch(page.html(), /No router events were found/);
+  assert.equal(page.html().split(old.title).length - 1, 1); assert.equal(page.html().split(older.title).length - 1, 1);
+  events = [{ ...old, title: 'It went on for longer (made up)', count: 5 }]; await page.pickLog('a newer log'); assert.match(page.html(), /It went on for longer/); // more than the monitor's own line says
+  events = [{ ...old }, { ...older }]; await page.pickLog('a log'); assert.match(page.html(), /They are kept with the monitor's history\./); assert.doesNotMatch(page.html(), /data-clearimp/);
+});
+
 test('the switches for parts of the monitor are on the sample page only: on the settings screen, and asked once on the Now screen', async () => {
   const SAMPLE = fileURLToPath(new URL('../dist/preview.html', import.meta.url));
   const sample = await (await loadPage(SAMPLE, { hash: '#look', prefs: { style: 'plain' } })).html();

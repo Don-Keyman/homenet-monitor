@@ -16,7 +16,7 @@ import { readBundle } from './sources/router-bundle.js';
 import { SyslogSource } from './sources/syslog-udp.js';
 import { parseLog } from './sources/router-log.js';
 import { createDemo } from './sources/demo.js';
-import { answer, briefText, overnightLine, lastNight, isMorning } from './analyst.js';
+import { answer, briefText, makeBrief, overnightLine, lastNight, isMorning } from './analyst.js';
 import { askClaude, loadSdk } from './ask-claude.js';
 import { readClaudeUsage, createUsageKeeper } from './claude-usage.js';
 import { createPingTail, pingReport } from './ping-log.js';
@@ -68,7 +68,7 @@ const plainNoAddress = (e) => plain(e).replace(IPV6, 'an address').replace(IPV4,
  * stopWaitMs is the longest stop() waits for the SSH reader to end; after that the app closes anyway. No other reader has a time limit.
  * linkEveryMs is how often the app looks at this computer's own addresses (no network traffic) and brings the readers and listeners in line.
  */
-export function createApp({ config, store = null, now = Date.now, sources = {}, secrets = null, networks = ownNetworks, houseAddress = isRouterAddress, pushListener = startPushListener, webReader = (options) => new RouterWebSource(options), relaySend = sendRelay, relayAddress = isHouseAddress, codeInstall = installCode, codeRoot = fileURLToPath(new URL('..', import.meta.url)), syslogListener = (options) => new SyslogSource(options), linkEveryMs = 60000, stopWaitMs = 10000 }) {
+export function createApp({ config, store = null, now = Date.now, sources = {}, secrets = null, networks = ownNetworks, houseAddress = isRouterAddress, pushListener = startPushListener, webReader = (options) => new RouterWebSource(options), relaySend = sendRelay, relayAddress = isHouseAddress, codeInstall = installCode, codeRoot = fileURLToPath(new URL('..', import.meta.url)), syslogListener = (options) => new SyslogSource(options), linkEveryMs = 60000, stopWaitMs = 10000, autostart = null }) {
   // Saved sign-ins. Tests hand in their own reader, so they never set environment variables for secrets.
   if (secrets && typeof secrets.read !== 'function') throw new TypeError('The reader for saved sign-ins must have a read function.');
   const vault = secrets || { read: (name) => readSecret(config.home, name), has: (name) => hasSecret(config.home, name), stamp: (name) => secretStamp(config.home, name) };
@@ -147,11 +147,11 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
   const lineReport = (ts) => {
     if (!pingTail) return null;
     const note = pingTail.note && pingTail.note(); // why nothing new is coming in, when that is so
-    if (ts - lineKept.at >= 600e3 || ts < lineKept.at) {
+    if (ts - lineKept.at >= (lineKept.report ? 600e3 : 60e3) || ts < lineKept.at) { // with nothing to show yet it looks again after a minute
       const from = ts - 30 * 86400e3;
       lineKept = { at: ts, report: pingReport(db.samples('ping', from, ts), db.samples('pingms', from, ts), { from, to: ts }) };
     }
-    return lineKept.report ? (note ? { ...lineKept.report, note } : lineKept.report) : note ? { note } : null;
+    return lineKept.report ? (note ? { ...lineKept.report, note } : lineKept.report) : { note: note || 'Reading the ping log. The first figures come in a minute or two.' };
   };
   // Devices that keep dropping off Wi-Fi: the last 7 days of the join and leave events already saved, worked out again at most every ten minutes. It asks nothing of the router.
   let dropsKept = { at: -Infinity, report: null };
@@ -169,6 +169,7 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
   const pingStep = () => {
     if (!pingTail || stopped) return;
     for (const m of pingTail.read()) { db.putSample(m.ts, 'ping', m.ok, m.miss); db.putSample(m.ts, 'pingms', m.avgMs, m.maxMs); }
+    if (pingTail.state) db.set('pingTail', pingTail.state());
     const idle = pingStart && pingTail.idle ? pingTail.idle() : 0;
     if (idle === 1 || (idle > 0 && idle % 10 === 0)) { try { pingStart(); } catch (e) { monitor.lastErr = plain(e); } }
   };
@@ -236,9 +237,19 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
       return { ts: p.ts, iv: p.iv, sig: p.sig, body: p.body.toString('base64') };
     } catch (e) { monitor.lastErr = plain(e); return null; }
   };
+  // Start at sign-in is offered here but switched off: a card says so. Hide holds only until the switch is seen on again, so a shortcut that goes missing later is said again.
+  let offSince = null; const AUTO_OFF = 'autostart:off';
+  const autostartCard = (s) => {
+    const st = autostart && autostart.status(); if (!st || !st.supported) return;
+    if (st.on) { offSince = null; if (monitor.acks.has(AUTO_OFF)) monitor.unack(AUTO_OFF); return; }
+    offSince ??= s.ts;
+    s.alerts.push({ id: AUTO_OFF, severity: 'notice', kind: 'autostart', ts: offSince, device: null, acked: monitor.acks.has(AUTO_OFF), title: 'The monitor will not start by itself',
+      detail: `Start at sign-in is switched off on ${houseNames(config.house).pc}, so after a restart nothing is recorded until someone starts it.` });
+    s.brief = makeBrief(s); // it counts the cards
+  };
   const api = {
     mode: 'live', monitor, config,
-    snapshot() { quietFeedNotes(); const s = monitor.snapshot(now()); morningLine(s); if (usage && usage.latest()) s.claudeUsage = usage.latest(); const lr = lineReport(s.ts); if (lr) s.lineReport = lr; const wd = dropsReport(s.ts); if (wd) s.wifiDrops = wd; const sr = streamCard(s.ts); if (sr) s.streamReport = sr; s.coverage = coverage({ mode: 'live', names: s.names, config, on: { ...gates, run: monitor.sources.get('pc').status === 'ok' || monitor.sources.get('gateway').status === 'ok' } }); s.claude = gates.key; s.self = foot.read(); markPause(s); return s; },
+    snapshot() { quietFeedNotes(); const s = monitor.snapshot(now()); autostartCard(s); morningLine(s); if (usage && usage.latest()) s.claudeUsage = usage.latest(); const lr = lineReport(s.ts); if (lr) s.lineReport = lr; const wd = dropsReport(s.ts); if (wd) s.wifiDrops = wd; const sr = streamCard(s.ts); if (sr) s.streamReport = sr; s.coverage = coverage({ mode: 'live', names: s.names, config, on: { ...gates, run: monitor.sources.get('pc').status === 'ok' || monitor.sources.get('gateway').status === 'ok' } }); s.claude = gates.key; s.self = { ...foot.read(), days: db.daysKept(config.history.keepDays, now()) }; markPause(s); return s; },
     /** True for a device the monitor has actually seen. Names and kinds are only kept for those. */
     knows(id) { return monitor.knows(id); },
     rename(id, name) { monitor.rename(id, name); return { ok: true }; },
@@ -544,7 +555,7 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
         // With an address in pingLog.ping the monitor keeps the log going itself (Windows only, and the file given as a full path,
         // so the writer and this reader mean the same file): see pingStep and ping-keep.js.
         pingStart = sources.startPingLog || (process.platform === 'win32' && pingTargetOk(pl.ping) && isAbsolute(String(pl.file).trim()) ? () => launchPingLog(c.home) : null);
-        pingTail = sources.pingTail || createPingTail({ file: pl.file.trim(), now, kept: Boolean(pingStart) });
+        pingTail = sources.pingTail || createPingTail({ file: pl.file.trim(), now, kept: Boolean(pingStart), from: db.get('pingTail') });
         pingStep(); pingTimer = setInterval(() => { try { pingStep(); } catch (e) { monitor.lastErr = plain(e); } }, 60e3); pingTimer.unref?.();
       }
       // The streaming host's log, the same way. It is followed whenever its place is set, and read only while the part is switched on.

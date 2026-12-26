@@ -2,6 +2,8 @@
 
 Written Dec 11, 2026 for the 3.0.0.6.102 line of stock firmware. The readers were written and tested on made-up answers shaped like the ones described below. What has been tried on the real router so far, and what is still open, is in `docs/router-live-test.md`; the table near the end of this page has a row filled in only once a run on the real router has shown it.
 
+Where this page says `netmon check`, type `node bin\netmon.js check` in the monitor's folder, and the same for every other command.
+
 Each fact carries one of two marks:
 
 - **Read**: I opened the page named and read it there.
@@ -59,8 +61,8 @@ This route works when the PC has an address on a network that the router's admin
 Set up, in this order, all of it the owner's own step, with the monitor stopped (`netmon stop`). A settings change takes effect when the monitor is next started. The settings file is `config.json` in the data folder (`%LOCALAPPDATA%\homenet-monitor` on Windows; `netmon check` prints the folder). If the file is already there, edit it and do not replace it. `docs/router-live-test.md` shows how to write it, including the Notepad file type and encoding.
 
 1. In `config.json`, set `router.host` to the router's inside address (empty means "not set yet", not a pass-through house) and `router.web.enabled` to true. The trust step needs the host, and `netmon router-check` stops at its first level without both.
-2. `netmon router-login`: the owner types the admin password, hidden. It is kept encrypted for that Windows user only.
-3. `netmon router-pin --trust`: the trust step for the router's certificate. The router makes its own certificate, so it cannot be checked the usual way. The command asks first: the owner looks at the certificate on another computer or phone on the router's own network and types or pastes the whole fingerprint, all 64 characters, that he sees there (colons and spaces and capitals do not matter). It shows the fingerprint the router offers only after the typed one matched; on a mismatch it shows none of it. Only an exact match is saved. Until one is saved, nothing at all is sent to the router. Every later connection checks the saved fingerprint before a single byte is sent, and stops if it changed. After a router reset or update, `netmon router-pin --reset` forgets it, and the trust step is done again.
+2. `netmon router-login`: the owner types the router's admin name, then the password, hidden. It is kept encrypted for that Windows user only.
+3. `netmon router-pin --trust`: the trust step for the router's certificate. The router makes its own certificate, so it cannot be checked the usual way. The command asks first: the owner looks at the certificate in Chrome or Edge on a computer on the router's own network (the PC itself will do) and types or pastes the whole fingerprint, all 64 characters, that he sees there (colons and spaces and capitals do not matter). It shows the fingerprint the router offers only after the typed one matched; on a mismatch it shows none of it. Only an exact match is saved. Until one is saved, nothing at all is sent to the router. Every later connection checks the saved fingerprint before a single byte is sent, and stops if it changed. After a router reset or update, `netmon router-pin --reset` forgets it, and the trust step is done again.
 There is no setting for a plain sign-in, and the plain port is never opened.
 
 `netmon router-check` and `netmon router-check --sign-in` look at each step first (the second adds one sign-in, two reads and a sign-out). Before the certificate is trusted, the check stops at level 2 with "none trusted yet" and connects to nothing there. Then start the monitor.

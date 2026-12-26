@@ -28,7 +28,7 @@ test('trusting needs the typed match, and a wrong match saves nothing', { skip: 
   try {
     let saved = null; const full = r.fingerprint256.replace(/:/g, ''); const no = { saved: false, why: 'no-match' };
     const flip = (s) => s.slice(0, -1) + (s.endsWith('A') ? 'B' : 'A');
-    const typed = async (v) => trust(r, async () => v, (p) => { saved = p; });
+    const typed = async (v) => { const { typed: count, ...said } = await trust(r, async () => v, (p) => { saved = p; }); if (count !== undefined) assert.equal(count, v.length); return said; }; // a wrong answer is told by its length only
     for (const v of ['', '00000000', full.slice(-8), full.slice(-32), full.slice(-31), full.slice(-33), full.slice(1), full.slice(0, 63), flip(full), full + 'A', full + full]) assert.deepEqual(await typed(v), no);
     assert.equal(saved, null); // 8, 32, anything short of 64, one wrong, and too long: nothing saved
     assert.equal((await typed(full)).saved, true); assert.equal(saved, full); assert.equal(r.requests.length, 0);
@@ -96,15 +96,20 @@ test('the trust command stops with words, and opens nothing, when the settings o
     for (const typedText of ['1234', stripped.slice(-32), stripped.slice(0, 63), stripped.slice(0, 63) + (stripped[63] === 'A' ? 'B' : 'A'), '']) {
       const out3 = []; let pin3 = null;
       const bad = await trustRouter({ config, print: (l) => out3.push(l), ask: async () => typedText, save: (p) => { pin3 = p; }, networks: () => [LOOPBACK_NET], houseAddress: () => true });
-      assert.deepEqual(bad, { saved: false, why: 'no-match' }); assert.equal(pin3, null);
+      assert.deepEqual(bad, { saved: false, why: 'no-match', typed: typedText.length }); assert.equal(pin3, null);
       const t3 = out3.join('\n');
       for (let i = 0; i + 8 <= 64; i++) assert.equal(t3.includes(stripped.slice(i, i + 8)), false);
       for (let i = 0; i + 8 <= r.fingerprint256.length; i++) assert.equal(t3.includes(r.fingerprint256.slice(i, i + 8)), false);
-      assert.match(t3, /did not match what the router showed/); assert.match(t3, /nothing was saved/); assert.match(t3, /typing or copying slip/);
-      assert.match(t3, /different device answering as the router/); assert.match(t3, /Compare again with the other device/);
+      assert.match(t3, /nothing was saved/);
+      if (typedText.length !== 64) assert.ok(t3.includes(`That was ${typedText.length} characters, and the fingerprint has 64`));
+      else { assert.match(t3, /did not match what the router showed/); assert.match(t3, /the line named "Public Key"/); assert.match(t3, /a different device may be answering as the router/); }
       assert.doesNotMatch(t3, /matches it/);
     }
     assert.equal(r.requests.length, 0);
+    // a router whose secure page is shut: plain words, where to look, and the question is never asked
+    await r.stop(); const out4 = [];
+    const shut = await trustRouter({ config, print: (l) => out4.push(l), ask: async () => assert.fail('nothing to compare'), save: () => assert.fail('nothing to save'), networks: () => [LOOPBACK_NET], houseAddress: () => true });
+    assert.deepEqual(shut, { saved: false, why: 'no-answer' }); assert.match(out4.join('\n'), /did not answer at that address, so nothing was saved[\s\S]*secure page is switched off/);
   } finally { tls.connect = real; await r.stop(); }
 });
 

@@ -153,7 +153,7 @@ export function parseLine(line, ctx = {}) {
     const count = (/at (\d+) times/i.exec(msg) || [])[1];
     const outside = ip && !isPrivateIp(ip);
     return ev('login-fail', outside ? 'alert' : 'warn',
-      `${count ? count + ' failed' : 'Failed'} sign-in${count && count !== '1' ? 's' : ''} to the router's admin page from ${outside ? 'an outside address' : 'inside the house'}${ip ? ` (${ip})` : ''}`,
+      `Failed sign-in${count && count !== '1' ? 's' : ''} to the router's admin page from ${outside ? 'an outside address' : 'inside the house'}${ip ? ` (${ip})` : ''}`,
       { ip, count: count ? Number(count) : 1, outside: !!outside });
   }
   if (/^dropbear$/i.test(tag)) {

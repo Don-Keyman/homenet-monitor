@@ -94,7 +94,7 @@ test('no Windows program is started by its bare name', () => {
   for (const f of files) {
     assert.doesNotMatch(f.text, STARTERS, `${f.name} starts a program named by a plain string`);
     const left = f.text.replace(/systemExe\('[a-z-]+\.exe'/g, 'systemExe(');
-    assert.doesNotMatch(left, /['"`](powershell|ssh|ssh-keygen)\.exe['"`]/, `${f.name} names a Windows program outside systemExe`);
+    assert.doesNotMatch(left, /['"`](powershell|ping|ssh|ssh-keygen)\.exe['"`]/i, `${f.name} names a Windows program outside systemExe`);
   }
   const using = files.filter((f) => /\b(spawn|spawnSync|execFile|execFileSync)\b/.test(f.text) && /child_process/.test(f.text)).map((f) => f.name);
   assert.ok(using.includes('src/secrets.js') && using.includes('src/autostart.js') && using.includes('src/sources/pc.js') && using.includes('src/sources/router-ssh.js'), 'the search sees the files that start programs');
@@ -365,8 +365,8 @@ test('a user name or an address that starts like an option is refused, and the d
 /** Where a program is named in the text: the first argument of each start call, read up to the comma that ends it. */
 const firstArg = (text, open) => { let depth = 0; for (let i = open + 1; i < text.length; i++) { const ch = text[i]; if (ch === '(' || ch === '[' || ch === '{') depth++; else if (ch === ')' || ch === ']' || ch === '}') { if (depth === 0) return text.slice(open + 1, i).trim(); depth--; } else if (ch === ',' && depth === 0) return text.slice(open + 1, i).trim(); } return ''; };
 const START = /(?<![.\w])(spawn|spawnSync|execFile|execFileSync)\(/g;
-// A good value is the whole of one call: one of the three fixed program names, with at most the platform and env the function was itself given.
-const CALL = String.raw`systemExe\('(powershell|ssh|ssh-keygen)\.exe'(?:, \{ platform(?:, env)? \})?\)`;
+// A good value is the whole of one call: one of the four fixed program names, with at most the platform and env the function was itself given.
+const CALL = String.raw`systemExe\('(powershell|ping|ssh|ssh-keygen)\.exe'(?:, \{ platform(?:, env)? \})?\)`;
 const DIRECT = new RegExp(`^${CALL}$`);
 // Or the platform check that ends in such a call, with the same fixed name, plain, for every other system.
 const BY_PLATFORM = new RegExp(String.raw`^platform === 'win32' \? ${CALL} : '\1'$`);

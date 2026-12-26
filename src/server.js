@@ -239,7 +239,9 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
         if (path === '/api/ask') return send(200, await app.ask(String(body.question || '').slice(0, 2000)));
         if (path === '/api/name') {
           const id = String(body.id || '').slice(0, 80); if (!id) return send(400, { error: 'Which device?' });
+          if (body.watch === false) return send(200, app.setWatch(id, false)); // the mark comes off even a device the monitor no longer lists
           if (app.knows && !app.knows(id)) return send(404, { error: 'The monitor has not seen that device.' });
+          if (body.watch === true) return send(200, app.setWatch(id, true)); // the stream is watched on this device
           if (body.kind != null) app.setKind(id, String(body.kind).slice(0, 20));
           if (body.name != null || body.kind == null) app.rename(id, String(body.name || '').slice(0, 80));
           return send(200, { ok: true });

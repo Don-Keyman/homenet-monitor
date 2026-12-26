@@ -9,6 +9,7 @@ const MIN = 60e3; const DAY = 86400e3;
 const QUIET_READS = 3; // this many reads in a row with nothing added (three minutes), and the page says so
 const NO_LINE_READ = 'Lines are being added to the ping log, but none of them can be read. Each line has to start with the time, like 20:25:11, followed by what ping wrote.';
 const NOTHING_NEW = 'Nothing is being added to the ping log. The window that writes it may have stopped.';
+const NOTHING_KEPT = 'Nothing is being added to the ping log. The monitor keeps trying to start it again.';
 const MAX_READ = 512 * 1024; // one read never takes more than this; a longer backlog is skipped, not caught up on
 const LINE = /^(\d\d):(\d\d):(\d\d) (.*)$/;
 // Windows writes ping's lines in its own language, so they are told apart by shape, not by words.
@@ -33,9 +34,11 @@ export function parsePingLine(line, now) {
  * Follows the log. read() gives the whole minutes finished since the last read: [{ ts, ok, miss, avgMs, maxMs }].
  * It starts at the end of the file (the lines carry no date, so older ones cannot be placed), and starts again from the
  * end if the file shrank or grew by more than one read can take.
+ * idle() is how many reads in a row found nothing new, a file that is not there included: the sign that nobody is writing it.
+ * `kept` says the monitor starts the log's writer itself (pingLog.ping), which changes the words for a log gone quiet.
  * `io` is there so a test reads no real file.
  */
-export function createPingTail({ file, now = Date.now, io = { openSync, readSync, fstatSync, closeSync } }) {
+export function createPingTail({ file, now = Date.now, kept = false, io = { openSync, readSync, fstatSync, closeSync } }) {
   let at = null; let carry = Buffer.alloc(0); const open = new Map(); let note = null;
   let quiet = 0; let lines = 0; let used = 0; // reads in a row that found nothing new; lines read since the start, and how many were a ping
   const add = (p) => {
@@ -45,11 +48,12 @@ export function createPingTail({ file, now = Date.now, io = { openSync, readSync
   };
   return {
     note: () => note,
+    idle: () => quiet,
     read() {
       let fd = null;
       try {
         fd = io.openSync(file, 'r'); const size = io.fstatSync(fd).size;
-        if (at === null || size < at || size - at > MAX_READ) { at = size - (size % 2); carry = Buffer.alloc(0); }
+        if (at === null || size < at || size - at > MAX_READ) { at = size - (size % 2); carry = Buffer.alloc(0); quiet = 0; }
         else if (size === at) quiet++;
         else if (size > at) {
           quiet = 0; const buf = Buffer.alloc(size - at); const got = io.readSync(fd, buf, 0, buf.length, at); at += got;
@@ -66,8 +70,8 @@ export function createPingTail({ file, now = Date.now, io = { openSync, readSync
           }
           if (carry.length > 4096) carry = Buffer.alloc(0); // never a line: let it go
         }
-        note = lines && !used ? NO_LINE_READ : quiet >= QUIET_READS ? NOTHING_NEW : null;
-      } catch (e) { note = e && e.code === 'ENOENT' ? 'The ping log file is not there.' : 'The ping log could not be read.'; }
+        note = lines && !used ? NO_LINE_READ : quiet >= QUIET_READS ? (kept ? NOTHING_KEPT : NOTHING_NEW) : null;
+      } catch (e) { quiet++; note = e && e.code === 'ENOENT' ? 'The ping log file is not there.' : 'The ping log could not be read.'; }
       finally { if (fd !== null) { try { io.closeSync(fd); } catch { /* already closed */ } } }
       const nowSlot = Math.floor(now() / MIN) * MIN; const done = [];
       for (const [slot, b] of [...open].sort((a, b) => a[0] - b[0])) {

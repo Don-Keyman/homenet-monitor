@@ -51,16 +51,22 @@ export function lineReportSample(now) {
     troubles: [[2.2 * 24, 'slow', 7, 180], [9 * 24 + 3, 'out', 1020], [13.4 * 24, 'slow', 22, 412], [21.3 * 24, 'out', 120], [26.1 * 24, 'slow', 9, 240]].map(([h, kind, n, worstMs]) => (kind === 'out' ? { ts: Math.floor((now - h * 3600e3) / 60e3) * 60e3, kind, seconds: n } : { ts: Math.floor((now - h * 3600e3) / 60e3) * 60e3, kind, minutes: n, worstMs })) };
 }
 
-/** A made-up stream report card for the sample page: one session going and four evenings before it, one of them bumpy. */
-export function streamReportSample(now) {
+/**
+ * A made-up stream report card for the sample page: one session going and four evenings before it, one of them bumpy.
+ * `watch` is the devices marked as the ones the stream is watched on: with the living room TV among them, each hiccup the picture
+ * was asked for again at says what the router saw of its Wi-Fi.
+ */
+export function streamReportSample(now, watch = []) {
   const at = (h) => Math.floor((now - h * 3600e3) / 60e3) * 60e3;
-  const hic = (h, kind, cause, n = 1, lost = 0) => ({ ts: at(h), kind, n, cause, ...(cause === 'network' ? { lost, slow: false } : {}) });
+  const tv = watch.includes('d-tv');
+  const saw = (rssi, linkMbps, left) => (tv ? { wifi: [{ id: 'd-tv', rssi, signal: rssi >= -55 ? 'strong' : rssi >= -67 ? 'good' : rssi >= -75 ? 'fair' : 'weak', linkMbps, ...left }] } : {});
+  const hic = (h, kind, cause, n = 1, lost = 0, seen = {}) => ({ ts: at(h), kind, n, cause: tv && seen.wifi && cause === 'unknown' && (seen.wifi[0].left || seen.wifi[0].signal === 'weak') ? 'wifi' : cause, ...(cause === 'network' ? { lost, slow: false } : {}), ...seen });
   const row = (from, to, how, hiccups = []) => ({ start: at(from), end: to === null ? null : at(to), how, detail: true, more: 0, hiccups });
   return { sample: true, sessions: [
-    row(1.4, null, null, [hic(0.6, 'lost', 'unknown')]),
+    row(1.4, null, null, [hic(0.6, 'lost', 'unknown', 1, 0, saw(-52, 1201))]),
     row(27.5, 24.9, 'left'),
-    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', 4, 12), hic(49.1, 'lost', 'unknown'), hic(48.3, 'screen', 'pc')]),
-    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', 2, 31)]),
+    row(51, 47.8, 'left', [hic(50.2, 'lost', 'network', 4, 12, saw(-54, 1201)), hic(49.1, 'lost', 'unknown', 1, 0, saw(-79, 216)), hic(48.6, 'lost', 'unknown', 2, 0, saw(-61, 864, { left: 'left', leftAt: at(48.6) - 9e3 })), hic(48.3, 'screen', 'pc')]),
+    row(75.2, 74.1, 'lost', [hic(74.1, 'lost', 'network', 2, 31, saw(-58, 866))]),
     row(99.6, 97, 'left'),
     row(123.3, 121.9, 'host', [hic(122.6, 'send', 'pc')]),
   ] };
@@ -171,6 +177,7 @@ const SIGNAL = (r) => (r == null ? null : r >= -55 ? 'strong' : r >= -67 ? 'good
 
 export function createDemo({ start = Date.now() } = {}) {
   const acked = new Set(); const names = new Map(); const kinds = new Map();
+  const watch = new Set(['d-tv']); // the sample house watches its stream on the living room TV
   const KIND_OK = ['phone', 'tablet', 'laptop', 'pc', 'tv', 'console', 'speaker', 'camera', 'printer', 'iot'];
   const BASE = { rules: Object.fromEntries(RULE_KINDS.map((k) => [k, true])), heavyUploadMbps: 20, heavyUploadMinutes: 5, staleSec: 90, expectedLinkMbps: 2500 };
   let settings = mergeSettings(BASE, {});
@@ -332,7 +339,7 @@ export function createDemo({ start = Date.now() } = {}) {
       events, alerts, settings: { ...settings, rules: { ...settings.rules } },
       totals: { todayDown: Math.round(tot[0]), todayUp: Math.max(0, Math.round(tot[1] - 0.85 * per.get('d-pc')[1])), todayInside: Math.round(0.85 * per.get('d-pc')[1]), peakDown, peakAt, counted: 'internet' },
       internet: { measured: true, upWorkedOut: true, inside: { known: true, rate: inside, from: 'pc', to: 'router' } },
-      claudeUsage: claudeUsageSample(now), lineReport: lineReportSample(now), wifiDrops: wifiDropsSample(now), streamReport: streamReportSample(now),
+      claudeUsage: claudeUsageSample(now), lineReport: lineReportSample(now), wifiDrops: wifiDropsSample(now), streamReport: streamReportSample(now, [...watch]), watch: [...watch],
     };
     if (boxes === 1) oneBox(snap);
     snap.routerGap = routerGap(snap);
@@ -425,6 +432,7 @@ export function createDemo({ start = Date.now() } = {}) {
     snapshot, history, device, lookBack: thenSample, // never "then": an object with a then() is taken for a promise
     unack(id) { acked.delete(id); },
     setKind(id, kind) { if (KIND_OK.includes(kind)) kinds.set(id, kind); else kinds.delete(id); },
+    setWatch(id, on) { if (on) watch.add(id); else watch.delete(id); },
     settings(patch) { settings = patch && patch.reset ? mergeSettings(BASE, {}) : mergeSettings(settings, patch); return { ...settings, rules: { ...settings.rules } }; },
     ack(id) { acked.add(id); },
     rename(id, name) { if (name && name.trim()) names.set(id, name.trim().slice(0, 40)); else names.delete(id); },

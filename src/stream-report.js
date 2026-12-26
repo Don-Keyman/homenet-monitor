@@ -3,9 +3,12 @@
 // This file only READS that log, once a minute, from where it left off. It sends nothing, changes nothing in the streaming
 // host and never writes to, moves or closes the log. None of the log's words are kept or shown, so no device name or address
 // in it goes anywhere: only when a session began and ended, and when the picture stumbled. Off unless streamReport.log is set.
+// Each hiccup is then held against the ping log, and against what the monitor's own once-a-minute reading said of the devices
+// the owner marked as the ones the stream is watched on. That reading is the one already being taken: nothing more is asked.
 import { openSync, readSync, fstatSync, closeSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { createHash } from 'node:crypto';
+import { signalWord } from './util.js';
 
 const MIN = 60e3;
 export const SETTLE_MS = 15e3; // the device watching always asks for a whole picture as a session starts: that is not a hiccup
@@ -14,6 +17,9 @@ export const SHORT_MS = MIN; // a session shorter than this never got going, and
 export const NEAR_MS = 15e3; // a ping minute this close to a hiccup is "at the same moment"
 export const WAIT_MS = 3 * MIN; // the ping log's minutes arrive a little late: a hiccup newer than this is not judged yet
 export const STALE_MS = 10 * MIN; // what an earlier run remembered is taken up again only this soon after it was saved
+export const RETUNE_MS = 2e3; // the picture asked for again this soon after the device watching changed the stream's quality is part of that change
+export const READ_MS = 90e3; // the router is read once a minute: a reading this close to a hiccup is the one from that moment
+export const LEFT_MS = MIN; // a device leaving or joining Wi-Fi this long before a hiccup is told with it
 const SLOW_MS = 100; // the same line the internet report card draws
 const MAX_LINE = 2000; const MAX_HICCUPS = 40; const MAX_KEPT = 30; const MAX_FILES = 200;
 const BACKLOG = 2 * 1024 * 1024; // one read takes no more of a file than its last 2 MB; what is older is skipped, not caught up on
@@ -27,6 +33,9 @@ const LINE = /^\uFEFF?\[(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d{1,3})
 const LOG_NAME = /\.log(\.\d+)?$/i; // in a folder: the log and the numbered ones it was rolled into
 const STARTED = /^\w+ version: /; // the first thing the host writes each time it starts
 const TIMEOUT = /(^|: )Ping Timeout$/; // "Initial Ping Timeout" is a session that never began: it is left to end by itself, too short to list
+const LEFT = { 'wifi-leave': 'left', 'wifi-steer': 'steered', 'wifi-join': 'joined' }; // the saved events that say a device's Wi-Fi link broke or was made again
+const RETUNE = / set runtime bitrate to \d/; // the device watching asked for another quality: the whole picture it asks for with that is not a hiccup
+const WHOLE = /IDX_REQUEST_IDR_FRAME/; // that request. Picture data reported lost, or the host slowing down, still counts just after a change
 // What counts as a hiccup, by the words the host uses. Only the kind is kept, never the line.
 const SIGNS = [
   // 'lost': the device watching says picture data never reached it, or the host slowed down because packets went missing
@@ -51,7 +60,10 @@ export function createSessionReader({ open = null, last = 0 } = {}) {
   const hiccup = (ts, kind) => {
     const h = open.hiccups.findLast((x) => x.kind === kind);
     if (h && ts - h.to <= SAME_MS) { h.to = ts; h.n++; } else if (open.hiccups.length < MAX_HICCUPS) open.hiccups.push({ ts, to: ts, kind, n: 1 });
-    else { if (!(ts - open.over <= SAME_MS)) open.more++; open.over = ts; } // past what the list holds, signs close together are still one
+    else { // past what the list holds, signs of one kind close together are still one; each kind is counted by itself, as in the list
+      const over = open.over && typeof open.over === 'object' ? open.over : (open.over = {}); // an earlier run saved one time for every kind
+      if (!(ts - over[kind] <= SAME_MS)) open.more++; over[kind] = ts;
+    }
   };
   return {
     feed(line) {
@@ -65,7 +77,8 @@ export function createSessionReader({ open = null, last = 0 } = {}) {
         if (msg === 'CLIENT DISCONNECTED') close(ts, 'left');
         else if (TIMEOUT.test(msg)) close(ts, 'lost');
         else if (msg === 'Session ended' || msg === 'Process terminated') close(ts, 'host'); // reached only when the device did not leave first: the host ended it, or the game it was showing was closed
-        else if (ts - open.start >= SETTLE_MS) { const sign = SIGNS.find(([, re]) => re.test(msg)); if (sign) hiccup(ts, sign[0]); }
+        else if (RETUNE.test(msg)) open.tuned = ts;
+        else if (ts - open.start >= SETTLE_MS) { const sign = SIGNS.find(([, re]) => re.test(msg)); if (sign && !(WHOLE.test(msg) && ts - open.tuned <= RETUNE_MS)) hiccup(ts, sign[0]); }
       }
       last = ts; return true;
     },
@@ -100,7 +113,11 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
   let note = null; let seen = 0; let used = 0; // lines read since the start, and how many were the host's
   const list = () => {
     const st = io.statSync(path, { bigint: true });
-    const paths = st.isDirectory() ? io.readdirSync(path).filter((n) => LOG_NAME.test(n)).sort().slice(-MAX_FILES).map((n) => join(path, n)) : [path];
+    // A folder: every log in it. One file: that file, and the numbered copies the host rolled it into beside it, so the lines written just before a roll are still found.
+    const dir = st.isDirectory() ? path : dirname(path); const base = basename(path).toLowerCase(); // Windows opens a file whatever case its name is typed in
+    const rolled = (n) => n.toLowerCase().startsWith(`${base}.`) && /^\d+$/.test(n.slice(base.length + 1));
+    let names = []; try { names = io.readdirSync(dir); } catch (e) { if (dir === path) throw e; } // one file whose folder cannot be listed is still read, without its copies
+    const paths = names.filter(dir === path ? (n) => LOG_NAME.test(n) : rolled).sort().slice(-MAX_FILES).map((n) => join(dir, n)).concat(dir === path ? [] : path);
     return paths.map((p) => {
       try { const s = p === path ? st : io.statSync(p, { bigint: true }); return s.isFile() ? { path: p, id: s.ino ? String(s.ino) : p, size: Number(s.size), mtime: Number(s.mtimeMs) } : null; } catch { return null; }
     }).filter(Boolean).sort((a, b) => a.mtime - b.mtime || b.size - a.size); // written to last comes last; of two written in the same instant, the emptier is the newer
@@ -141,12 +158,15 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
         if (mine) go(mine); // the file being followed, wherever it is now: to its end
         // Then on to the newest file. With nothing followed yet, a few files back, so a session already going is found.
         // shortcut: the file written to last is the one followed, so a folder is taken to hold one program's logs; follow every file that grows if a host ever shares its folder.
-        if (mine !== live) (cur ? [live] : files.slice(-FIRST_FILES)).forEach(go);
+        // A log rolled twice between two reads leaves a file in between: every file written to after the one followed is read, in order.
+        // One of those that cannot be opened (another program's, held shut) is passed over, so it never stands between the reader and the newest file.
+        if (mine !== live) (mine ? files.slice(files.indexOf(mine) + 1) : cur ? [live] : files).slice(-FIRST_FILES).forEach((f) => { try { go(f); } catch (e) { if (f === live) throw e; } });
         note = seen > 20 && !used ? NOT_A_HOST_LOG : null;
-      } catch (e) { note = e && e.code === 'ENOENT' ? NOT_THERE : UNREADABLE; }
-      const cutoff = now() - keepMs;
-      for (const s of reader.take()) { done = done.filter((d) => d.start !== s.start); done.push(s); } // read again, a session replaces what was kept of it
-      done = done.filter((s) => s.end >= cutoff).sort((a, b) => a.start - b.start).slice(-MAX_KEPT);
+      } catch (e) { note = e && e.code === 'ENOENT' ? NOT_THERE : UNREADABLE; } finally { // also with no log left to read: what is kept still ages out
+        const cutoff = now() - keepMs;
+        for (const s of reader.take()) { done = done.filter((d) => d.start !== s.start); done.push(s); } // read again, a session replaces what was kept of it
+        done = done.filter((s) => s.end >= cutoff).sort((a, b) => a.start - b.start).slice(-MAX_KEPT);
+      }
     },
     sessions() { const o = stale() ? null : reader.open(); return o ? [...done.filter((d) => d.start !== o.start), { ...o, end: null, how: null }] : done.slice(); },
     state: () => ({ at: now(), cur, open: reader.open(), last: reader.last(), done }),
@@ -156,21 +176,45 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
 /**
  * The report for the page: the sessions newest first, and for each hiccup what the ping log saw at that moment. Pure.
  * cause is 'pc' (this computer's own doing: it could not send, or its screen capture stumbled), 'network' (the ping log lost
- * pings or ran slow at the same moment), 'unknown' (the ping log was being kept and saw nothing), 'unwatched' (no ping log
+ * pings or ran slow at the same moment), 'wifi' (the ping log saw nothing, and every device the stream is watched on had a weak
+ * signal or left or joined Wi-Fi at that moment; with `unwatched: true` when no ping log covers that moment), 'unknown' (the ping log was being kept and saw nothing), 'unwatched' (no ping log
  * covers that moment), or null (too new to judge: the ping log's minutes arrive late).
+ * A hiccup the picture was asked for again at also carries `wifi`, when a device the stream is watched on was on the router's
+ * or the gateway's list at that moment: one entry for each such device, { id, wired: true } on a cable, else { id, rssi, signal,
+ * linkMbps } with the lower of the readings on either side of it, and { left: 'left' | 'steered' | 'joined', leftAt } when the saved
+ * events say it left or joined Wi-Fi just before, after the session began. The readers look once a minute, so a stumble shorter than that leaves no mark here.
  * @param {Array<{start, end, how, detail, hiccups: Array<{ts, to, kind, n}>, more}>} sessions
  * @param {object} o
  * @param {Array<{ts, down, up}>} [o.ping]  one row a minute: down = pings answered, up = pings lost
  * @param {Array<{ts, down, up}>} [o.pingms]  one row a minute: down = average ms
+ * @param {string[]} [o.watch]  the devices the stream is watched on, as the owner marked them
+ * @param {Array<{ts, id, wired, rssi, linkMbps}>} [o.readings]  what the readers said of those devices while a session ran
+ * @param {Array<{ts, kind, device}>} [o.events]  saved events from around the hiccups
  */
-export function streamReport(sessions, { ping = [], pingms = [], now }) {
+export function streamReport(sessions, { ping = [], pingms = [], watch = [], readings = [], events = [], now }) {
   const lostAt = new Map(ping.filter((r) => r.down + r.up > 0).map((r) => [r.ts, r.up])); const msAt = new Map(pingms.map((r) => [r.ts, r.down]));
-  const judge = (h) => {
+  const low = (list) => (list.length ? Math.min(...list) : null);
+  const wifiAt = (h, to, start) => watch.flatMap((id) => {
+    const all = readings.filter((r) => r.id === id && r.ts >= h.ts - READ_MS && r.ts <= to + READ_MS).sort((a, b) => a.ts - b.ts);
+    // The last reading before the hiccup, the first after it, and any in between: one older or later than those says nothing of that moment.
+    const near = all.filter((r, i) => !(all[i + 1] && all[i + 1].ts <= h.ts) && !(all[i - 1] && all[i - 1].ts >= to));
+    // What it did before the session began (waking up and joining, say) is not part of the session.
+    const left = events.filter((e) => e.device === id && LEFT[e.kind] && e.ts >= Math.max(h.ts - LEFT_MS, start) && e.ts <= to + NEAR_MS).sort((a, b) => a.ts - b.ts)[0];
+    if (!near.length && !left) return []; // nothing was said of it then: it was not on the list, or no session was known to be running
+    const rssi = low(near.map((r) => r.rssi).filter((v) => v < 0));
+    // On a cable only when every reading says so: a reader can list a device that has just dropped off Wi-Fi as cabled for a minute.
+    return [{ id, ...(near.length && near.every((r) => r.wired) ? { wired: true } : { rssi, signal: signalWord(rssi), linkMbps: low(near.map((r) => r.linkMbps).filter((v) => v > 0)) }), ...(left ? { left: LEFT[left.kind], leftAt: left.ts } : {}) }];
+  });
+  const judge = (h, s) => {
     if (h.kind !== 'lost') return { cause: 'pc' };
     const to = h.to ?? h.ts; if (now - to < WAIT_MS) return { cause: null };
     let watched = false; let lost = 0; let slow = false;
     for (let t = Math.floor((h.ts - NEAR_MS) / MIN) * MIN; t <= to + NEAR_MS; t += MIN) { if (!lostAt.has(t)) continue; watched = true; lost += lostAt.get(t); if (msAt.get(t) >= SLOW_MS) slow = true; }
-    return !watched ? { cause: 'unwatched' } : lost || slow ? { cause: 'network', lost, slow } : { cause: 'unknown' };
+    const wifi = wifiAt(h, to, s.start); const seen = wifi.length ? { wifi } : {};
+    if (lost || slow) return { cause: 'network', lost, slow, ...seen };
+    // Only when every device it could have been watched on was in trouble: one weak device beside one on a cable settles nothing.
+    if (wifi.length && wifi.every((w) => !w.wired && (w.left || w.signal === 'weak'))) return { cause: 'wifi', ...(watched ? {} : { unwatched: true }), ...seen };
+    return { cause: watched ? 'unknown' : 'unwatched', ...seen };
   };
-  return { sessions: [...sessions].sort((a, b) => b.start - a.start).map((s) => ({ start: s.start, end: s.end ?? null, how: s.how || null, detail: Boolean(s.detail), more: s.more || 0, hiccups: (s.hiccups || []).map((h) => ({ ts: h.ts, kind: h.kind, n: h.n, ...judge(h) })) })) };
+  return { sessions: [...sessions].sort((a, b) => b.start - a.start).map((s) => ({ start: s.start, end: s.end ?? null, how: s.how || null, detail: Boolean(s.detail), more: s.more || 0, hiccups: (s.hiccups || []).map((h) => ({ ts: h.ts, kind: h.kind, n: h.n, ...judge(h, s) })) })) };
 }

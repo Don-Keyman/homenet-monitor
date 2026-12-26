@@ -3,8 +3,8 @@
 // front: "20:25:11 Reply from 192.168.50.1: bytes=32 time=8ms TTL=57". That is all it sends and all it writes.
 // One writer for a data folder, never two: the writer listens on a named pipe made from the folder's name, and a second one
 // that finds the pipe taken ends at once. The same pipe takes the word "stop".
-// A log that something else is writing is left alone: before it pings, the writer watches the file for ten seconds and ends
-// if it grew.
+// A log that something else is writing is left alone: before it pings, at its start and each time its ping has ended, the
+// writer watches the file for ten seconds and ends if it grew.
 // The ping ends with its writer, however the writer ends: Node puts a program it starts in a group that Windows ends together
 // with it. A ping started by PowerShell does not (it pings on unseen), which is one more reason the writer is this program.
 // Off unless pingLog.ping is set. The monitor starts the writer when nothing is being added to the file: pingStep in app.js.
@@ -57,13 +57,16 @@ export function keepPingLog({ file, target, home, pipe = pipeFor(home), run = re
       if (child) { try { child.kill(); } catch { /* it is ending anyway */ } } else done();
       return ended;
     };
+    /** Watches the file for lookMs and says whether it stayed as it was. No ping is started without it. */
+    const look = (then) => { const was = sizeOf(file); return setTimeout(() => then(sizeOf(file) === was), lookMs); };
     const start = () => {
       const letters = lettersOf(file); const began = Date.now(); let c; let said = false;
       const gone = () => {
         if (child !== c) return; child = null;
         if (stopping) { done(); return; }
         if (Date.now() - began >= RAN_WELL_MS) wait = againMs; // it ran well, so the count starts over
-        timer = setTimeout(start, wait); wait = Math.min(wait * 2, AGAIN_MAX_MS);
+        // after the wait it looks again before it pings: something else may have taken up the file meanwhile, and then this writer ends
+        timer = setTimeout(() => { timer = look((quiet) => (quiet ? start() : stop())); }, wait); wait = Math.min(wait * 2, AGAIN_MAX_MS);
       };
       try { c = run(target); } catch { c = null; }
       child = c;
@@ -83,14 +86,11 @@ export function keepPingLog({ file, target, home, pipe = pipeFor(home), run = re
       s.on('data', (d) => { if (String(d).startsWith('stop')) stop().then(() => s.end('stopped\n')); });
     });
     server.on('error', (e) => (e && e.code === 'EADDRINUSE' ? settle(null) : fail(e))); // a later error finds the answer already given, and changes nothing
-    server.listen(pipe, () => {
-      const was = sizeOf(file);
-      setTimeout(() => { // its own timer, so a stop asked for during the look still gets its answer here
-        if (stopping) { settle(null); return; }
-        if (sizeOf(file) !== was) { stop(); settle(null); return; } // something else is writing it
-        start(); settle({ stop, ended, pid: () => (child ? child.pid : null) });
-      }, lookMs);
-    });
+    server.listen(pipe, () => look((quiet) => { // not kept in `timer`, so a stop asked for during this first look still gets its answer here
+      if (stopping) { settle(null); return; }
+      if (!quiet) { stop(); settle(null); return; } // something else is writing it
+      start(); settle({ stop, ended, pid: () => (child ? child.pid : null) });
+    }));
   });
 }
 
@@ -108,7 +108,7 @@ export function askPingLog({ home, pipe = pipeFor(home), word = '' }) {
 
 /**
  * Starts the writer as a hidden program of its own, so it goes on when the monitor that started it stops. It is handed nothing:
- * it finds the data folder the way the monitor did (NETMON_HOME, which it inherits) and reads the file and the address from the settings.
+ * it finds the data folder the way the monitor did (NETMON_HOME, which it inherits as a full path: bin/netmon.js) and reads the file and the address from the settings.
  * It works from the data folder, so it never holds the program's own folder in use.
  */
 export function launchPingLog(home) {

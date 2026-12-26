@@ -328,6 +328,10 @@ test('each hiccup is held against what was last read of the device watching: a c
     { ts: at(130) - 5e3, kind: 'wifi-leave', device: TV }, { ts: at(140) - 5e3, kind: 'wifi-leave', device: PAD }, { ts: at(152) + 10e3, kind: 'wifi-steer', device: TV },
   ];
   const r = streamReport(sessions, { ping, watch: [TV, PAD], readings, events, now });
+  // The same reading handed over twice (two hiccups close together look up overlapping minutes) is one reading, also one taken at the hiccup's very instant.
+  const exact = [read(10, PAD, null, null, true), read(10, TV, -80, 144), read(9, TV, -50, 1201), read(11, TV, -50, 1201)]; const one = (rs) => streamReport([{ ...sessions[0], hiccups: [h(10)] }], { watch: [TV, PAD], readings: rs, now }).sessions[0].hiccups[0];
+  assert.deepEqual(one(exact).wifi, [{ id: TV, rssi: -80, signal: 'weak', linkMbps: 144 }, { id: PAD, wired: true }]); assert.deepEqual(one([...exact, ...exact]), one(exact));
+  assert.deepEqual(streamReport(sessions, { ping, watch: [TV, PAD], readings: [...readings, ...readings], events, now }), r);
   assert.deepEqual(r.sessions[0].hiccups, [
     { ts: at(10), kind: 'lost', n: 1, cause: 'unknown', wifi: [{ id: TV, rssi: -58, signal: 'good', linkMbps: 866 }] },
     { ts: at(20), kind: 'lost', n: 1, cause: 'wifi', wifi: [{ id: TV, rssi: -80, signal: 'weak', linkMbps: 144 }] },
@@ -417,7 +421,7 @@ test('the page draws one line for each session on Activity, says when a cause is
 
 test('the page says what was last read of the device watching at each hiccup, and the device is picked on the card', async () => {
   const { createDemo } = await import('../src/sources/demo.js'); const { makeBrief } = await import('../src/analyst.js'); const { coverage } = await import('../src/coverage.js');
-  const { loadPage } = await import('./helpers/page.js');
+  const { loadPage, pageText } = await import('./helpers/page.js');
   const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url)); const NOON = new Date(2026, 0, 10, 12).getTime(); const H = 3600e3;
   const open = async (streamReport, watch) => {
     const snap = createDemo({ start: NOON }).snapshot(NOON); snap.brief = makeBrief(snap); snap.coverage = coverage({ mode: 'demo' });
@@ -441,6 +445,7 @@ test('the page says what was last read of the device watching at each hiccup, an
     // trouble in a reading, though the cause named is another: the ping log's, and one weak beside one on a cable
     row(123, 122, [hic(122.5, 'network', [tv(-80, 'weak', 144, { left: 'left', leftAt: t(122.5) - S9 })], { lost: 3, slow: false }), hic(122.2, 'unknown', [tv(-80, 'weak', 144), ps])]),
     row(147, 146, [hic(146.5, 'unknown'), hic(146.2, 'network', null, { lost: 2, slow: false })]),
+    row(171, 170, [hic(170.5, 'unknown', [tv(null, null, 866)]), hic(170.2, 'wifi', [tv(null, null, 866, { left: 'left', leftAt: t(170.2) - S9 })])]), // a link speed the reader gave with no signal figure
   ] };
   const page = await open(report, ['d-tv']); const c = () => card(page); page.click({ tbl: 'allstream' }); await page.settle();
   // One line for each session. "No Wi-Fi trouble" is said once, and only when every such hiccup has a reading and no reading shows any; so is a cable.
@@ -463,6 +468,7 @@ test('the page says what was last read of the device watching at each hiccup, an
   assert.deepEqual(times[4].split('<br>'), [`T: cause not known, the ping log lost nothing; Living room TV had a strong ${W} signal, link 1201 Mbps`, `T: the ping log lost 4 pings; Living room TV had a fair ${W} signal; PlayStation was on a cable`]);
   assert.deepEqual(times[5].split('<br>'), [`T: the ping log lost 3 pings; Living room TV left ${W} 9 seconds before (weak ${W} signal, link 144 Mbps)`, `T: cause not known, the ping log lost nothing; Living room TV had a weak ${W} signal, link 144 Mbps; PlayStation was on a cable`]);
   assert.equal(times[6], 'T: cause not known, the ping log lost nothing · T: the ping log lost 2 pings'); // no reading in the session: side by side, as before
+  assert.deepEqual(times[7].split('<br>'), [`T: cause not known, the ping log lost nothing; Living room TV was on ${W}, signal not known, link 866 Mbps`, `T: the ping log lost nothing; Living room TV left ${W} 9 seconds before (link 866 Mbps)`]);
   assert.doesNotMatch(c(), /undefined|NaN|\[object|null/);
   // The device is picked on the card: every device but this computer, by name, each press shown at once and sent to the monitor. A chip stays where it was pressed.
   assert.match(c(), /<button class="btn sm" data-tbl="streamwho" aria-expanded="false">Change the device you watch on<\/button>/); assert.ok(!c().includes('data-watch='));
@@ -475,6 +481,11 @@ test('the page says what was last read of the device watching at each hiccup, an
   assert.deepEqual(chips().filter((x) => x[1]).map((x) => x[0]).sort(), ['d-ps', 'd-tv']); assert.deepEqual(chips().map((x) => x[0]), order); await pressed; // on before the monitor has answered, and nothing moved
   await page.click({ watch: 'd-tv' });
   assert.deepEqual(page.calls.filter((x) => x.url === 'api/name').map((x) => x.body), [{ id: 'd-ps', watch: true }, { id: 'd-tv', watch: false }]);
+  // A long device name wraps inside the card, in the picker and in the lines of hiccups, while a chip's band note stays in one piece.
+  const css = pageText(PAGE).match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, ''); // the page put together, so its styles are in it
+  const rule = (sel) => [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((r) => r[1].split(',').some((x) => x.trim() === sel)).map((r) => r[2]).join(';');
+  for (const want of [/white-space:normal/, /overflow-wrap:anywhere/, /max-width:100%/]) assert.match(rule('.stream .suggest .fchip'), want);
+  assert.match(rule('.stream .suggest .fchip .c'), /white-space:nowrap/); assert.match(rule('.stream .suggest .fchip .c'), /flex:none/); assert.match(rule('.streamtimes'), /overflow-wrap:anywhere/);
   // Nothing marked: the card says how to pick, and says nothing of a reading it never had.
   const none = await open(report, []); assert.match(card(none), />Pick the device you watch on<\/button>/); assert.doesNotMatch(card(none), /Nothing was read/);
   assert.match(card(none), /held against the ping log\. Pick the device you watch on, and it is held against that device&#39;s <span class="nb">Wi-Fi<\/span> as well\./);
@@ -540,7 +551,8 @@ test('in the app: while a session is on the readers\' word on each device is kep
   const mac = (n) => `02:00:00:00:00:${n}`; const id = (n) => `m-0200000000${n}`; const TV = id(21); const PAD = id(22);
   const later = new Store(); // stands for the same history file opened by the next start
   const going = { start: at(0), end: null, how: null, detail: true, more: 0, hiccups: [] }; let list = [];
-  const make = (st = store) => createApp({ config, store: st, now: () => now, sources: { streamTail: { read() {}, sessions: () => list, note: () => null } }, secrets: { read: () => null, has: () => false } });
+  let found = null; // what the next read of the host's log finds
+  const make = (st = store) => createApp({ config, store: st, now: () => now, sources: { streamTail: { read() { if (found) { list = found; found = null; } }, sessions: () => list, note: () => null } }, secrets: { read: () => null, has: () => false } });
   const sig = (dev) => store.samples(`sig:${dev}`, 0, at(1000)).map((r) => ({ ...r })); const clients = (rssi) => [{ mac: mac(21), name: 'Made-up TV', conn: '5 GHz', rssi, linkDownMbps: 144 }, { mac: mac(22), name: 'Made-up tablet', conn: 'Wired' }, { mac: mac(23), name: 'Made-up speaker', conn: '2.4 GHz' }];
   const app = make();
   try {
@@ -549,11 +561,22 @@ test('in the app: while a session is on the readers\' word on each device is kep
     list = [{ ...going, start: at(-60), end: at(-30), how: 'left' }];
     app.monitor.onRouterClients(clients(-60), at(9), 'web'); app.streamReportStep(); assert.deepEqual(sig(TV), []);
     // A session on: each device's last reading is kept at the time it was read, once, with 1 standing for a cable and 0 for a figure the reader did not give.
-    list = [going]; app.monitor.onRouterClients(clients(-80), at(10), 'web'); app.streamReportStep(); app.streamReportStep();
+    // The read that finds the session begun keeps that minute's reading already.
+    found = [going]; app.monitor.onRouterClients(clients(-80), at(10), 'web'); app.streamReportStep(); assert.deepEqual(sig(TV), [{ ts: at(10), down: -80, up: 144 }]); app.streamReportStep();
     assert.deepEqual(sig(TV), [{ ts: at(10), down: -80, up: 144 }]); assert.deepEqual(sig(PAD), [{ ts: at(10), down: 1, up: 0 }]); assert.deepEqual(sig(id(23)), [{ ts: at(10), down: 0, up: 0 }]);
     // The reading after the hiccup is kept as well, and is the lower of the two around it.
     now = at(11) + 5e3; app.monitor.onRouterClients(clients(-85), at(11), 'web'); app.streamReportStep();
     assert.deepEqual(sig(TV), [{ ts: at(10), down: -80, up: 144 }, { ts: at(11), down: -85, up: 144 }]);
+    // A reading that gives no figure is kept as none: the figure from the reading before is not told again as this one's.
+    now = at(13) + 5e3; app.monitor.onRouterClients([{ mac: mac(21), name: 'Made-up TV', conn: '5 GHz' }], at(13), 'web'); app.streamReportStep();
+    assert.deepEqual(sig(TV).at(-1), { ts: at(13), down: 0, up: 0 }); assert.equal(app.snapshot().devices.find((d) => d.id === TV).rssi, -85); // the device list still shows the last figure given
+    // Each figure stands by itself: a link speed given with no signal, and a signal given with no link speed.
+    now = at(13.2) + 5e3; app.monitor.onRouterClients([{ mac: mac(21), name: 'Made-up TV', conn: '5 GHz', linkDownMbps: 433 }], at(13.2), 'web'); app.streamReportStep(); assert.deepEqual(sig(TV).at(-1), { ts: at(13.2), down: 0, up: 433 });
+    now = at(13.4) + 5e3; app.monitor.onRouterClients([{ mac: mac(21), name: 'Made-up TV', conn: '5 GHz', rssi: -70 }], at(13.4), 'web'); app.streamReportStep(); assert.deepEqual(sig(TV).at(-1), { ts: at(13.4), down: -70, up: 0 });
+    // The read that finds the session over still keeps the latest reading, which can be from just after its end. After that nothing more is kept.
+    found = [{ ...going, end: at(14) + 30e3, how: 'left' }]; now = at(15) + 5e3; app.monitor.onRouterClients(clients(-88), at(14), 'web'); app.streamReportStep();
+    assert.deepEqual(sig(TV).at(-1), { ts: at(14), down: -88, up: 144 });
+    now = at(16) + 5e3; app.monitor.onRouterClients(clients(-60), at(15), 'web'); app.streamReportStep(); assert.equal(sig(TV).length, 6);
     // Nothing is marked yet, so nothing is said of any device's Wi-Fi.
     list = [{ ...going, hiccups: [{ ts: at(10.5), to: at(10.5), kind: 'lost', n: 1 }] }]; now = at(20); app.streamReportStep();
     assert.deepEqual(app.snapshot().watch, []); assert.deepEqual(app.snapshot().streamReport.sessions[0].hiccups, [{ ts: at(10.5), kind: 'lost', n: 1, cause: 'unwatched' }]);

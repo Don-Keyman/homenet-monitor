@@ -181,8 +181,9 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
   const keepSignals = () => db.tx(() => { for (const d of monitor.signals()) db.putSample(d.at, `sig:${d.id}`, d.wired ? 1 : d.rssi < 0 ? d.rssi : 0, d.linkMbps > 0 ? d.linkMbps : 0); });
   const streamStep = () => {
     if (!streamTail || stopped || !streamOn()) return;
+    const on = () => streamTail.sessions().some((x) => x.end == null); const was = on(); // the read that finds a session over still keeps the latest reading, which can be from just after its end
     streamTail.read(); if (streamTail.state) db.set('streamReport', streamTail.state());
-    if (streamTail.sessions().some((x) => x.end == null)) { try { keepSignals(); } catch (e) { console.error(`[netmon] The Wi-Fi readings for the stream report card could not be kept: ${plain(e)}`); } }
+    if (was || on()) { try { keepSignals(); } catch (e) { console.error(`[netmon] The Wi-Fi readings for the stream report card could not be kept: ${plain(e)}`); } }
     streamKept = { at: -Infinity, report: null };
   };
   // Each hiccup is held against the ping log's minutes already saved here, worked out again at most once a minute.

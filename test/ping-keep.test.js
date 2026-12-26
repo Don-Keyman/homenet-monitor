@@ -96,6 +96,16 @@ test('a ping that ends is started again, and one that keeps ending waits longer 
     b.pings[3].emit('error', new Error('spawn ENOENT')); assert.equal(b.pings.length, 4);
     await k.stop(); await new Promise((r) => setTimeout(r, 300)); assert.equal(b.pings.length, 4, 'nothing is started after stop');
   } finally { await b.done(); }
+  // it looks before it pings again too: with something else adding to the file by then, no second ping, and the writer ends
+  const c = bench(); let other;
+  try {
+    const k = await keepPingLog({ ...c.base, againMs: 20, lookMs: 200 });
+    c.pings[0].emit('exit', 1, null);
+    other = setInterval(() => appendFileSync(c.file, '20:25:12 Reply from 192.168.50.1: bytes=32 time=8ms TTL=57\r\n'), 20); // a window someone opened on the same file
+    let over = false; k.ended.then(() => { over = true; });
+    assert.ok(await waitFor(() => over, 3000), 'the writer ended'); assert.equal(c.pings.length, 1, 'no second ping');
+    assert.equal(await askPingLog({ pipe: c.pipe }), false, 'and it let go of the pipe');
+  } finally { clearInterval(other); await c.done(); }
 });
 
 test('a file that cannot be added to is said once in the log, and the writer goes on', async () => {

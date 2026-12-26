@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, existsSync, readdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -80,6 +80,12 @@ test('Windows splits the shortcut\'s arguments so --home comes out as one whole 
     const want = /^[A-Za-z]:\\?$/.test(home) ? home : home.replace(/\\+$/, '');
     assert.deepEqual(parts, ['start', '--background', '--bind', '127.0.0.1', '--home', want], line);
   }
+});
+
+test('NETMON_HOME named without its full path is read from where the command was typed, and handed on as a full path', (t) => {
+  const d = realpathSync(folder(t)); // a temporary folder can be reached through a link, and the command reports where it really is
+  const r = spawnSync(process.execPath, [NETMON, 'help', '--all'], { cwd: d, env: { ...process.env, NETMON_HOME: 'made-up-data' }, encoding: 'utf8', timeout: 20000 });
+  assert.equal(r.status, 0); assert.ok(r.stdout.trimEnd().endsWith(`Data folder: ${cleanHome(join(d, 'made-up-data'))}`), r.stdout.slice(-200));
 });
 
 test('takeHome and cleanHome: absolute, no trailing slash, the rest of the arguments left alone', () => {

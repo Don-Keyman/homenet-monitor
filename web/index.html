@@ -555,10 +555,10 @@ var STREAM_SHORT={wifi:'the ping log lost nothing',unknown:'cause not known, the
 function streamWhy(h){return h.cause===null?'wait':h.cause==='pc'?h.kind:h.cause}
 function streamWifi(h){
   return(Array.isArray(h.wifi)?h.wifi:[]).map(function(w){var d=dev(w.id),n=d?d.name:'A device no longer listed',ago=Math.round((h.ts-num(w.leftAt))/1000),when=ago>0?' '+pl(ago,'second')+' before':ago>=-15?' at that moment':' '+spanWords(-ago)+' after'+(num(h.n)>1?' the first':''); // a hiccup counted several times runs on past the time shown
-    var sig=w.wired?'':w.signal?'a '+w.signal+' Wi-Fi signal'+(num(w.linkMbps)>0?', link '+Math.round(num(w.linkMbps))+' Mbps':''):'';
+    var link=num(w.linkMbps)>0?', link '+Math.round(num(w.linkMbps))+' Mbps':'',sig=w.signal?w.signal+' Wi-Fi signal'+link:link.slice(2); // the link speed is said whether or not the signal is known
     if(w.wired)return n+' was on a cable';
-    if(w.left)return(w.left==='steered'?'the router nudged '+n+' off a weak Wi-Fi link':n+(w.left==='joined'?' joined Wi-Fi':' left Wi-Fi'))+when+(sig?' ('+sig.slice(2)+')':'');
-    return n+(sig?' had '+sig:' was on Wi-Fi, signal not known')}).join('; ')}
+    if(w.left)return(w.left==='steered'?'the router nudged '+n+' off a weak Wi-Fi link':n+(w.left==='joined'?' joined Wi-Fi':' left Wi-Fi'))+when+(sig?' ('+sig+')':'');
+    return n+(w.signal?' had a '+sig:' was on Wi-Fi, signal not known'+link)}).join('; ')}
 function streamSays(x){
   var H=Array.isArray(x.hiccups)?x.hiccups:[],more=num(x.more),n=H.length+more,by={};H.forEach(function(h){var k=streamWhy(h);by[k]=(by[k]||0)+1});
   var keys=Object.keys(STREAM_WHY).filter(function(k){return by[k]}),one=keys.length===1&&!more; // one cause for all of them is said once: "3 hiccups, all with no cause found"

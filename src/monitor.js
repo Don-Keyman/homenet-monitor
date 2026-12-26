@@ -17,6 +17,7 @@ const HIST = 180; // 30 minutes on screen
 const LINKS = ['internet', 'pc', 'router', 'gwwifi'];
 const ONLINE_MS = 3 * 60e3;
 const ACK_MAX = 500; // dismissed cards kept, in memory and saved
+const WATCH_MAX = 12; // devices a person can mark as the ones the stream is watched on
 const MAX_DEVICES = 2000; // known devices kept in memory
 const MIN_MS = 60e3;
 const INSIDE_FRESH_MS = 90e3; // the heavy-upload check takes inside traffic off the PC's upload only while the split is no older than this, however long the gateway reader is waiting
@@ -217,6 +218,7 @@ export class Monitor {
     this.names = store.names();
     this.acks = new Set(store.get('acks', []).slice(-ACK_MAX));
     this.kinds = new Map(Object.entries(store.get('kinds', {}))); // icons a person picked, by device id
+    this.watch = new Set(store.get('watch', []).slice(-WATCH_MAX)); // the devices a person said the stream is watched on, by device id
     this.signIns = []; // sign-ins the admin-page reader made itself: { at, address, used }; memory only, so no address is saved
     this.look = loadLook(store, now()); // the router's devices as the last good read listed them: { at, devices, listed, names }
     this.lookSaved = 0; this.lookDirty = false;
@@ -825,7 +827,7 @@ export class Monitor {
   dropOldestUnseen(keep = null) {
     const extra = this.devices.size - MAX_DEVICES;
     if (extra <= 0) return;
-    const drop = [...this.devices.values()].filter((d) => d !== keep && !this.names.has(d.id) && !this.kinds.has(d.id))
+    const drop = [...this.devices.values()].filter((d) => d !== keep && !this.names.has(d.id) && !this.kinds.has(d.id) && !this.watch.has(d.id))
       .sort((a, b) => a.lastSeen - b.lastSeen).slice(0, extra);
     for (const d of drop) {
       const m = this.devMin.get(d.id); if (m) this.flushMinute(d.id, m);
@@ -1090,6 +1092,21 @@ export class Monitor {
     this.store.set('kinds', Object.fromEntries(this.kinds));
   }
 
+  /** Marks a device as one the stream is watched on, or takes the mark off. At most WATCH_MAX are kept; the oldest mark goes first. */
+  setWatch(id, on) {
+    const k = String(id); this.watch.delete(k); if (on) this.watch.add(k);
+    while (this.watch.size > WATCH_MAX) this.watch.delete(this.watch.values().next().value);
+    this.store.set('watch', [...this.watch]);
+  }
+  /**
+   * What the readers last said of each device that is online: when, and its signal and Wi-Fi link speed, or that it is on a cable.
+   * Nothing is asked for this: it is what the last reading of the router or the gateway already held.
+   */
+  signals() {
+    return [...this.devices.values()].filter((d) => d.online && d.lastSeen > 0 && !d.self && !this.ownMacs.has(d.mac)).slice(0, MAX_LOOK)
+      .map((d) => ({ id: d.id, at: d.lastSeen, wired: d.conn === 'Wired', rssi: d.rssi ?? null, linkMbps: d.linkDownMbps ?? null }));
+  }
+
   flushMinute(id, m) {
     if (m.n && (m.down + m.up) / m.n >= QUIET_BPS) this.store.putSample(m.slot, `dev:${id}`, m.down / m.n, m.up / m.n);
   }
@@ -1256,7 +1273,7 @@ export class Monitor {
 
     const lookOwn = this.look ? this.look.devices.filter((r) => this.ownMacs.has(macOfId(r.id))).length : 0; // a look saved earlier may hold this computer's own adapter: it is not shown or counted
     const snap = {
-      ts: now, mode: 'live', title: cfg.title, floors: { up: cfg.floors.up.toLowerCase(), down: cfg.floors.down.toLowerCase() }, names: { ...this.hn },
+      ts: now, mode: 'live', title: cfg.title, floors: { up: cfg.floors.up.toLowerCase(), down: cfg.floors.down.toLowerCase() }, names: { ...this.hn }, watch: [...this.watch],
       sources, links, history: { stepSec: STEP_MS / 1000, end: this.histEnd, series: this.hist },
       devices: shown, programs: this.namer ? this.programs.map((p) => ({ ...p, remotes: p.remotes.map((r) => (r.inside ? r : { ...r, host: this.namer.name(r.host) || r.host })) })) : this.programs, pc, router: { ...routerNow, ...(lastFacts ? { lastFacts } : {}), listing, heardDevices: shown.filter((d) => d.heardOnly).length, lastLook: this.look ? this.look.at : null, lastLookDevices: this.look ? this.look.listed - lookOwn : null, lastLookShown: this.look ? this.look.devices.length - lookOwn : null, wifiNumbers: this.wifiNumbersSeen(), bands: this.bands(), ways: [...this.ways.values()].map((w) => ({ ...w, lastAt: this.heardOf(w, now) })) }, gatewayPorts: this.gatewayPorts,
       events, alerts, settings: { ...this.settings, rules: { ...this.settings.rules } }, totals: this.totalsView(),

@@ -72,7 +72,10 @@ export const DEFAULTS = {
   history: { keepDays: 30 },
   // A ping log some other window on this computer keeps (one line a second). Set, the monitor reads it once a minute for the
   // internet report card. It only reads the file. Empty: no report card.
-  pingLog: { file: '', enabled: true }, // enabled false leaves the file unread: netmon parts off ping-log
+  // ping is for a computer with no such window: an address that answers pings. Set (Windows only, with file a full path), the monitor
+  // keeps the log itself: a hidden writer pings that address once a second into the file, and is started again when nothing is being added.
+  // Empty: it starts no ping.
+  pingLog: { file: '', enabled: true, ping: '' }, // enabled false leaves the file unread: netmon parts off ping-log
   // The log the game-streaming host on this computer keeps (Sunshine, or a program built from it). Set, the monitor reads it once
   // a minute for the stream report card: one line for each streaming session. log is the log file, or the folder the host keeps
   // its logs in. It only reads. Empty: no card. Use forward slashes or doubled backslashes: "C:/Program Files/Sunshine/config/sunshine.log".

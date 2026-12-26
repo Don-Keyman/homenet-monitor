@@ -657,3 +657,4 @@ dialog::backdrop{background:rgba(0,0,0,.45);animation:fade var(--slow) ease}
 
 .lostline{margin:2px 0 10px}.lostline p{margin:0 0 8px}
 .streamtimes{margin:0 0 10px;line-height:1.5}
+.stream .suggest{flex-wrap:wrap;overflow:visible} /* the devices to pick from: every one in view at any width, not a row to slide through */

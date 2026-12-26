@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Command line for the home network monitor.
 import { existsSync, readFileSync, writeFileSync, appendFileSync, openSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -33,7 +33,8 @@ import { cleanText, houseNames, isRouterAddress, nameLabel } from '../src/util.j
 import { setupSteps, renderSteps, routerWalk, restartWaitMs, layoutOf, PARTS, partIsOn, partPatch, renderParts, pageSwitches } from '../src/setup-steps.js';
 import { runKeep } from '../src/keep-run.js';
 import { MIN_WAIT_MS } from '../src/keeper.js';
-import { recordExists, removeLicence, launchKeeper, isToken, keeperRefusal, carryArgs, KEEPER_RECORD } from '../src/keeper-files.js';
+import { recordExists, removeLicence, launchKeeper, isToken, keeperRefusal, carryArgs, logLine, KEEPER_RECORD } from '../src/keeper-files.js';
+import { keepPingLog, askPingLog, pingTargetOk } from '../src/ping-keep.js';
 import { guessBox, whatWorks } from '../src/box-guess.js';
 import { autostartStatus, setAutostart, applySwitch, shortcutCommand, shortcutLine, startupDir, SHORTCUT } from '../src/autostart.js';
 import { takeHome, homeToCarry } from '../src/home-flag.js';
@@ -743,6 +744,32 @@ const commands = {
     for (const l of firewallAdvice(which, { config: loadConfig(), remove: rest.includes('--remove') })) say(l);
   },
 
+  /**
+   * Keeps the ping log: pings the address in pingLog.ping once a second and adds each answer to pingLog.file. The monitor starts it
+   * hidden when nothing is being added to that file; typed, it runs in this window. Never two for one data folder: see src/ping-keep.js.
+   */
+  async 'ping-log'() {
+    const cfg = loadConfig(); const pl = cfg.pingLog || {};
+    const word = rest.find((a) => !a.startsWith('--'));
+    if (word === 'status') { say(await askPingLog({ home: cfg.home }) ? 'The ping log is being kept.' : 'No ping log is being kept by this program.'); return; }
+    if (word === 'stop') {
+      if (!await askPingLog({ home: cfg.home, word: 'stop' })) { say('No ping log was being kept by this program.'); return; }
+      say(`The ping log has stopped.${pingTargetOk(pl.ping) ? ' A running monitor starts it again within a few minutes, for as long as pingLog.ping is set.' : ''}`);
+      return;
+    }
+    if (word) throw new Error('ping-log takes stop, status or nothing.');
+    const file = typeof pl.file === 'string' ? pl.file.trim() : '';
+    if (!file) throw new Error('No ping log file is set: pingLog.file in config.json.');
+    if (!isAbsolute(file)) throw new Error('pingLog.file has to be a full path, such as C:/Users/you/pinglog.txt, for a ping log to be kept.');
+    if (process.platform !== 'win32') throw new Error('Keeping a ping log is only offered on Windows.');
+    if (!pingTargetOk(pl.ping)) throw new Error('No address to ping is set: pingLog.ping in config.json, an address that answers pings.');
+    const kept = await keepPingLog({ file, target: pl.ping, home: cfg.home, log: (t) => logLine(cfg.home, t) });
+    if (!kept) { say('A ping log is already being kept, or something else is adding to that file, so nothing was started.'); return; }
+    say(`Pinging ${pl.ping} once a second and adding each answer to ${file}. Ctrl+C or netmon ping-log stop ends it.`);
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { kept.stop(); });
+    await kept.ended;
+  },
+
   async coverage() {
     let area = '';
     for (const r of coverage({ mode: 'live' })) { if (r.area !== area) { area = r.area; say(`\n${area}`); } say(`  [${r.label}] ${r.what}\n      ${r.how}`); }
@@ -803,6 +830,9 @@ function helpText() {
   stop                          ask the running monitor to save its history and stop (and the keeper
                                 of a hidden one, so it is not started again)
   autostart [on|off]            start at sign-in, or not; with no word it says how the switch stands
+  ping-log [stop|status]        keep a ping log: ping the address in pingLog.ping once a second into
+                                pingLog.file. The monitor starts it hidden by itself; never two at
+                                once. stop ends it, status says whether one is being kept
   supported                     say what will work in this house, before any setup; it sends nothing
                                 and changes nothing
   check                         look at what this computer can reach; changes nothing

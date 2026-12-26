@@ -83,6 +83,8 @@ test('a reading carries the names, and the monitor writes its own labels and eve
   assert.equal(s.links.find((l) => l.id === 'pc').label, 'Den PC');
   assert.equal(s.links.find((l) => l.id === 'router').label, 'Cable to the Mesh hub');
   assert.equal(s.devices.find((d) => d.id === 'd-pc').name, 'Den PC', 'with no computer name read yet, the device takes the house name');
+  m.onPc({ ...sample(t, 1e9), host: 'DESKTOP-PC' });
+  assert.equal(m.snapshot(t).devices.find((d) => d.id === 'd-pc').name, 'Den PC', 'and keeps it once Windows has said its own name');
   assert.match(s.alerts.find((a) => a.kind === 'slow-link').title, /^Den PC's cable connected at /);
   const all = JSON.stringify(s);
   assert.ok(!/[Tt]he PC\b|Wi-Fi router/.test(all.replace(/"model":"[^"]*"/g, '')), 'none of the old names is left in the reading');

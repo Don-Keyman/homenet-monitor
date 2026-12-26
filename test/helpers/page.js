@@ -102,7 +102,7 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
     setInterval: (fn, ms) => addTimer(fn, ms, Math.max(1, Number(ms) || 0)), setTimeout: (fn, ms) => addTimer(fn, ms, 0), clearTimeout: dropTimer, clearInterval: dropTimer,
     requestAnimationFrame: () => 0, performance: { now: () => 0 },
     Date: PageDate, Math, JSON, Object, Array, String, Number, Promise, isFinite, parseInt, parseFloat, Set, Map, Error, RegExp, Intl, Symbol, encodeURIComponent,
-    FileReader: function FileReader() {}, getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    FileReader: function FileReader() { this.readAsText = (f) => { this.result = f.text; this.onload(); }; }, getComputedStyle: () => ({ getPropertyValue: () => '' }),
   };
   ctx.window = ctx; ctx.scrollTo = () => {}; ctx.addEventListener = (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); };
   vm.createContext(ctx);
@@ -117,6 +117,8 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
   for (const key of open) if (doc.getElementById('view').innerHTML.includes(`data-tbl="${key}"`)) await press({ tbl: key });
   return {
     settle, calls, chartEls,
+    /** Picks a file with this text in the saved-log box, as the browser's own file window would. */
+    async pickLog(text) { for (const fn of listeners.change || []) fn({ target: { id: 'logfile', dataset: {}, files: [{ text }] } }); await settle(); },
     /** Runs a short expression in the page's own global scope, for checking what the page was given. Variables inside the page's own function are out of reach. */
     peek: (expression) => vm.runInContext(expression, ctx),
     html: () => doc.getElementById('view').innerHTML,

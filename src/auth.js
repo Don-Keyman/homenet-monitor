@@ -11,13 +11,15 @@ const FILE = 'passcode.json';
 const COST = { N: 16384, r: 8, p: 1 };
 
 const norm = (p) => String(p).normalize('NFKC');
+const letters = new Intl.Segmenter('en'); // splits text into what a person sees as one character: an emoji is one, however many pieces it is stored as
 
 /** Says what is wrong with a passcode, or null when it will do. */
 export function passcodeProblem(passcode) {
   const p = typeof passcode === 'string' ? norm(passcode) : '';
-  if (p.length < MIN_PASSCODE) return `Use at least ${MIN_PASSCODE} characters.`;
   if (p.length > MAX_PASSCODE) return 'That is too long.';
-  if (/^(.)\1+$/.test(p)) return 'Use more than one repeated character.';
+  const chars = Array.from(letters.segment(p), (c) => c.segment);
+  if (chars.length < MIN_PASSCODE) return `Use at least ${MIN_PASSCODE} characters.`;
+  if (new Set(chars).size === 1) return 'Use more than one repeated character.';
   return null;
 }
 

@@ -13,7 +13,7 @@ This is a spare-time project. Expect a first answer within about two weeks. Fixe
 - **The page, port 8787.** As installed it answers the computer it runs on and nothing else. Opened to the house (your choice, in setup), it listens on that computer's one house address as well, and other devices must sign in with a passcode.
 - **Off until you switch them on:** the router's live log (UDP 5514) and the router feed (port 8788). Each listens on one house address and takes messages from one sender address.
 
-It never listens on every address, it opens nothing on your router, and nothing in it is meant to be reached from the internet. It sends nothing home: it asks your gateway and your router, looks up names through the name server your computer already uses, and talks to Anthropic only if you switch a Claude part on.
+The page listens on every address of the computer only when you opened it to the house and the monitor, as it starts, cannot tell which house address to use: for example the computer has more than one, or none yet. It still answers house addresses only, and asks them for the passcode. It opens nothing on your router, and nothing in it is meant to be reached from the internet. It sends nothing home: it asks your gateway and your router, looks up names through the name server your computer already uses, and talks to Anthropic only if you switch a Claude part on.
 
 ## What to know before you rely on it
 
@@ -24,5 +24,5 @@ It never listens on every address, it opens nothing on your router, and nothing 
 - **Saved secrets** (the router password, the push key, a Claude admin key) are encrypted by Windows for your own account and never written to the settings file, a log or the page. Anything running as you on that computer can still read them.
 - **The router's certificate is pinned.** You compare its whole fingerprint once; after that, nothing is sent to a router that shows a different one.
 - **Code updates for a second PC are off unless you switch them on** (`router.takeCode`). While they are on, whoever holds the push key can replace the program on that PC. Treat the push key like a password, and switch the setting off when you are not updating.
-- **The SSH reader** (off by default) remembers whichever identity key answers the first time. Compare it with the router's own before you rely on it: `netmon router-key`.
+- **The SSH reader** (off by default) remembers whichever identity key answers the first time. Compare it with the router's own before you rely on it: `node bin\netmon.js router-key`.
 - **Keep Node.js current.** The monitor uses no packages besides Node itself, so Node's own security fixes are the ones that matter. Use the newest release of Node 22 or 24.

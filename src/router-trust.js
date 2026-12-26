@@ -24,7 +24,7 @@ export async function trustCertificate({ host, port, localAddress, before = () =
   const typed = plain(await ask());
   const matched = typed.length === 64 && typed === full;
   show(fp, matched);
-  if (!matched) return { saved: false, why: 'no-match' };
+  if (!matched) return { saved: false, why: 'no-match', typed: typed.length };
   save(full);
   return { saved: true };
 }
@@ -52,17 +52,28 @@ Colons and spaces do not matter, and neither do capitals or small letters.
 The router's own fingerprint is shown here only after you answer, and only if it matches.
 A phone's browser usually cannot show this, so use a computer.`;
 
+/** What to look at when the router's secure page does not answer. The menu names are the ones most ASUS routers use. */
+export const notAnswering = (where) => `Open ${where} in your browser. If that does not open either, the router's secure page is switched off. On most ASUS routers it is under Administration, System, as HTTPS or BOTH. Changing it is your own choice.`;
+const NOT_ANSWERING = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNRESET']);
+
 /** The whole of `netmon router-pin --trust`, so that a test can call it. */
 export async function trustRouter({ config, print, ask, save, networks = ownNetworks, houseAddress = isRouterAddress }) {
   const dial = dialFrom(config, { networks, houseAddress });
   if (dial.stop) { print(dial.stop); return { saved: false, why: 'stopped' }; }
-  const result = await trustCertificate({
+  let result;
+  try { result = await trustCertificate({
     host: config.router.host, port: config.router.web.port, localAddress: dial.from, ask, save, houseAddress,
     before: () => print(howToFind(config.router.host, config.router.web.port)),
     show: (fp, matched) => { if (matched) print(`The router showed this certificate fingerprint: ${fp}\nWhat you typed matches it.`); },
-  });
-  if (result.saved) print('Saved. Restart the monitor so it uses it.');
-  else if (result.why === 'no-match') print('What you typed did not match what the router showed, so nothing was saved. The whole fingerprint, all 64 characters, must match. A mismatch can mean a typing or copying slip, or a different device answering as the router. The router\'s own fingerprint is not shown here, so that it cannot be copied from this screen. Compare again with the other device before you run the trust step again.');
+  }); } catch (e) {
+    if (!e || (e.kind !== 'slow' && !NOT_ANSWERING.has(e.code))) throw e;
+    print(`The router did not answer at that address, so nothing was saved. ${notAnswering(`https://${config.router.host}:${config.router.web.port}`)}`);
+    return { saved: false, why: 'no-answer' };
+  }
+  if (result.saved) print('Saved. The monitor uses it the next time it starts.');
+  // The router's own fingerprint is never shown after a wrong answer, so that it cannot be copied from this screen.
+  else if (result.why === 'no-match') print(result.typed !== 64 ? `That was ${result.typed} characters, and the fingerprint has 64, so nothing was saved. Copy the whole line and try again.`
+    : 'What you typed did not match what the router showed, so nothing was saved. The usual reason is copying the line named "Public Key": the right one is named "Certificate". If it is the right line and still does not match, stop: a different device may be answering as the router.');
   else if (result.why === 'no-certificate') print('The router did not show a security certificate, so nothing was saved.');
   else print("The router's address is not a house address, so nothing was done.");
   return result;

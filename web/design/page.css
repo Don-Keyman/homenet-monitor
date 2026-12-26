@@ -50,7 +50,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--crit);color:var(--on-crit,#fff);font-size:11px;line-height:17px;text-align:center;font-weight:700;box-shadow:0 0 0 2px var(--surface)}
 
 /* ---- building blocks ------------------------------------------------------ */
-.grid{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)} /* minmax(0,…): one wide thing inside must never push the whole screen sideways on a phone */
+.grid{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr);align-content:start} /* minmax(0,…): one wide thing inside must never push the whole screen sideways on a phone */
 .cols>.grid{display:contents}
 .ord{min-width:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--pad);min-width:0}
@@ -623,7 +623,7 @@ dialog::backdrop{background:rgba(0,0,0,.45);animation:fade var(--slow) ease}
 @media (max-width:480px){.nd .tx b,.nd .tx small,.li .tx b,.li .tx small{white-space:normal;overflow:visible;overflow-wrap:anywhere}.li .tx small,.nd .tx small{line-height:1.35}
   .then .suggest{flex-wrap:wrap;overflow:visible}
   .li .bar2{display:none}.inet .spark{display:none}
-  .li .rate,.nd .rate{min-width:calc(98px*var(--ts))}} /* the numbers beside a bar say the same, and the words need the room. The numbers keep one width, so the words beside them never wrap differently from one refresh to the next. */
+  .li .rate,.nd .rate{min-width:calc(98px*var(--ts))}.nd .rate.nil{min-width:0}} /* the numbers beside a bar say the same, and the words need the room. The numbers keep one width, so the words beside them never wrap differently from one refresh to the next. */
 /* On a phone every row of filter chips is one line that slides sideways, as on Devices, so the list under it starts higher. */
 @media (max-width:719px){.fchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0;margin:0 calc(-1*var(--gut));padding:0 var(--gut)}.fchips::-webkit-scrollbar{display:none}.fchip{flex:none}
   .toolbar{flex-wrap:nowrap}.toolbar>.fchips{flex:1}.toolbar>.fchips:not(:last-child){margin-right:0;padding-right:6px}.toolbar>.btn{flex:none}}
@@ -656,6 +656,10 @@ dialog::backdrop{background:rgba(0,0,0,.45);animation:fade var(--slow) ease}
 :root[data-motion="off"] .rw.flow::before,:root[data-motion="off"] .ln::before,:root[data-motion="off"] .ln::after,:root[data-motion="off"] .lx::before,:root[data-motion="off"] .lx::after,:root[data-motion="off"] .sk,:root[data-motion="off"] #view.enter .win .pane,:root[data-motion="off"] .win.l3 .pane,:root[data-motion="off"] .ship,:root[data-motion="off"] .ship .sl,:root[data-motion="off"] .beam,:root[data-motion="off"] .beam .bx{animation:none!important}
 
 .lostline{margin:2px 0 10px}.lostline p{margin:0 0 8px}
+.stream .sess{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px var(--s3)}.stream .sess .tx{display:contents}.stream .sess .num{grid-area:1/2} /* the length beside the heading, and the words under both, across the whole card */
+.stream .sess small{grid-column:1/-1;white-space:normal;line-height:1.45}
+.stream .suggest+.li{margin-top:var(--s3)}
+.streamtimes+.streamtimes{margin-top:-4px}
 .streamtimes{margin:0 0 10px;line-height:1.5;overflow-wrap:anywhere} /* a long device name with no space in it stays inside the card */
 .stream .suggest{flex-wrap:wrap;overflow:visible} /* the devices to pick from: every one in view at any width, not a row to slide through */
 .stream .suggest .fchip{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left} /* a long name wraps inside the card instead of running off a narrow screen */

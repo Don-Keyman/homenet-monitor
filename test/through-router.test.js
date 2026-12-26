@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createServer } from '../src/server.js';
 import { createDemoApp } from '../src/app.js';
 import { createAuth, savePasscode } from '../src/auth.js';
-import { DEFAULTS, merge, pageAlsoFrom } from '../src/config.js';
+import { DEFAULTS, merge, pageAlsoFrom, pageAddressFor } from '../src/config.js';
 import { firewallRule, firewallAdvice } from '../src/firewall-rule.js';
 
 const ROUTER = '203.0.113.9'; // the router's made-up outside address
@@ -119,6 +119,13 @@ test('the firewall line for the page: one port, this computer\'s one address, it
   assert.match(on, /This rule names your outside address\./); assert.match(on, /Run this yourself in an administrator window\./); assert.match(on, /still asks every device but this computer for the passcode/);
   assert.equal(on.split('\n').filter((l) => l.startsWith('netsh ')).length, 1);
   for (const text of [off, on]) assert.doesNotMatch(text, /Set-NetConnectionProfile|profile=(private|public|domain)|remoteip=any/i);
+  assert.match(on, /firewall-rule list and look for a Block line/);
+  // As setup leaves a new install nothing says which address the page listens on: the only one there is, and with two it is not guessed.
+  const net = (...a) => () => a.map((address, i) => ({ name: `Ethernet ${i}`, address, netmask: '255.255.255.0' }));
+  assert.equal(pageAddressFor(DEFAULTS, { networks: net(THIS_PC) }), THIS_PC);
+  for (const networks of [net(), net(THIS_PC, '192.168.1.20')]) assert.throws(() => pageAddressFor(DEFAULTS, { networks }), /which of this computer's addresses|no address inside a house/);
+  assert.equal(pageAddressFor(merge(DEFAULTS, { router: { listenOn: '192.168.1.20' } }), { networks: net(THIS_PC, '192.168.1.20') }), '192.168.1.20');
+  assert.throws(() => pageAddressFor(merge(DEFAULTS, { router: { listenOn: '192.168.50.77' } }), { networks: net(THIS_PC) }), /router\.listenOn/); // a wrong setting is told, not passed over
   const undo = firewallAdvice('page', { config: merge(DEFAULTS, {}), remove: true, listen: () => assert.fail('no listen address needed'), own }).join('\n');
   assert.match(undo, /^netsh advfirewall firewall delete rule name="Home network monitor page"$/m);
 });

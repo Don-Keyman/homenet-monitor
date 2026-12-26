@@ -22,7 +22,7 @@
   "pc": {
     "enabled": true,
     "adapter": null,
-    "expectedLinkMbps": 2500
+    "expectedLinkMbps": 0
   },
   "gateway": {
     "enabled": true,

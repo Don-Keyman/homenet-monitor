@@ -72,7 +72,8 @@ export const DEFAULTS = {
   history: { keepDays: 30 },
   // A ping log some other window on this computer keeps (one line a second). Set, the monitor reads it once a minute for the
   // internet report card. It only reads the file. Empty: no report card.
-  // ping is for a computer with no such window: an address that answers pings. Set (Windows only, with file a full path), the monitor
+  // ping is for a computer with no such window: an address that answers pings, in figures (a name cannot be looked up while the
+  // internet is out, and that is the time that counts). Set (Windows only, with file a full path), the monitor
   // keeps the log itself: a hidden writer pings that address once a second into the file, and is started again when nothing is being added.
   // Empty: it starts no ping.
   pingLog: { file: '', enabled: true, ping: '' }, // enabled false leaves the file unread: netmon parts off ping-log
@@ -142,16 +143,19 @@ export function renameOld(f) {
 
 // Windows PowerShell and some editors start a saved file with an invisible mark (a byte order mark), which JSON.parse refuses.
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+// What a new install starts with where that differs from what an older settings file is read as: the Plain look, and any cable speed is fine.
+const NEW_INSTALL = { look: 'plain', pc: { expectedLinkMbps: 0 } };
 
 export function loadConfig({ home = dataHome(), overrides = {} } = {}) {
   const file = join(home, 'config.json');
-  let fromFile = {};
+  let fromFile = NEW_INSTALL;
   if (existsSync(file)) {
-    try { fromFile = renameOld(readJson(file)); } catch (e) { throw new Error(`config.json could not be read: ${e.message}`); }
+    try { fromFile = renameOld(readJson(file)); } catch (e) { throw new Error(`config.json could not be read: ${e.message}\nThe file is ${file}. A path in it is written with forward slashes, or with each backslash doubled.`); }
   }
   const c = merge(merge(DEFAULTS, fromFile), overrides);
   const ignored = dropOld(c);
-  if (!LOOKS.includes(c.look)) c.look = existsSync(file) ? 'house' : 'plain';
+  if (c.pingLog && typeof c.pingLog.ping === 'string') c.pingLog.ping = c.pingLog.ping.trim(); // the monitor and the log's writer both read it here
+  if (!LOOKS.includes(c.look)) c.look = 'house';
   return { ...c, home, file, ignored };
 }
 
@@ -159,9 +163,10 @@ export function loadConfig({ home = dataHome(), overrides = {} } = {}) {
 export function saveConfig(home, patch) {
   mkdirSync(home, { recursive: true });
   const file = join(home, 'config.json');
-  // A settings file that is made here belongs to a new install, whichever command saved first, so it opens in the Plain look.
+  // A settings file that is made here belongs to a new install, whichever command saved first, so it opens in the Plain look
+  // and has the page's own switches for each part.
   // A file from before the look setting has no look in it, and that is how an older install is known and keeps the look it had.
-  const cur = existsSync(file) ? renameOld(readJson(file)) : { look: 'plain' };
+  const cur = existsSync(file) ? renameOld(readJson(file)) : { ...NEW_INSTALL, pageSwitches: true };
   const next = merge(cur, patch);
   // A new file first, then a swap, so a power cut in the middle leaves the old settings and not half a file.
   const text = JSON.stringify(next, null, 2); const tmp = `${file}.${process.pid}.tmp`;
@@ -329,6 +334,21 @@ export function listenAddressFor(config, { networks = ownNetworks, houseAddress 
   }
   if (!pick || !nets.some((n) => n.address === pick) || !houseAddress(pick)) throw new Error(NO_LISTEN);
   return pick;
+}
+
+/**
+ * The address the page listens on for the house: the listeners' own answer, or, where the settings do not say which that is, the only
+ * house address this computer has. A new install has none of those settings, and listening on every address makes Windows ask, which can
+ * leave rules that block the page. With two addresses and nothing set it is not guessed, and a wrong router.listenOn is told, not passed over.
+ */
+export function pageAddressFor(config, { networks = ownNetworks, houseAddress = isHouseAddress, ...more } = {}) {
+  try { return listenAddressFor(config, { networks, houseAddress, ...more }); } catch (e) {
+    if (isSet(config.router && config.router.listenOn)) throw e;
+    const own = networks().map((n) => n.address).filter(houseAddress);
+    if (own.length === 1) return own[0];
+    throw new Error(own.length ? `The monitor could not work out which of this computer's addresses (${own.join(', ')}) the phones in the house use. Set router.listenOn in config.json to that one, then start the monitor again.`
+      : 'This computer has no address inside a house right now, so phones have nothing to open. Is its cable or Wi-Fi connected?');
+  }
 }
 
 /** A word on the Router page about the two sender settings, or null (W3, X4). Never guesses; the typed sender still decides. */

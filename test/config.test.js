@@ -135,6 +135,15 @@ test('where the router sends from is its own setting, and an outside address is 
 
 const NETS = [{ name: 'Ethernet', address: '192.168.1.20', netmask: '255.255.255.0' }, { name: 'Wi-Fi', address: '192.168.50.20', netmask: '255.255.255.0' }];
 
+test('the page listens on this computer\'s one house address when the settings do not say which, and does not choose between two', () => {
+  const one = [{ name: 'Ethernet', address: '192.168.1.20', netmask: '255.255.255.0' }]; const two = [...one, { name: 'Wi-Fi', address: '192.168.50.20', netmask: '255.255.255.0' }];
+  const page = (over, nets) => C.pageAddressFor(merge(DEFAULTS, over), { networks: () => nets });
+  assert.throws(() => listenAddressFor(merge(DEFAULTS, {}), { networks: () => one })); // a new install: nothing says which, and the router's messages still wait to be told
+  assert.equal(page({}, one), '192.168.1.20'); assert.equal(page({ router: { host: '192.168.50.1' } }, one), '192.168.1.20');
+  assert.throws(() => page({}, two), /could not work out which of this computer's addresses \(192\.168\.1\.20, 192\.168\.50\.20\) the phones/); assert.throws(() => page({}, []));
+  assert.equal(page({ gateway: { host: '192.168.50.1' } }, two), '192.168.50.20');
+});
+
 // Every listenAddressFor and routerSide call made by the tests below, so that the no-socket test can make them all again under its spies.
 const LISTEN_CALLS = [];
 const track = (fn) => (...a) => { LISTEN_CALLS.push(() => fn(...a)); return fn(...a); };

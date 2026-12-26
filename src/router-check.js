@@ -8,6 +8,7 @@ import { RouterWebSource, checkPin, fetchFingerprint, readAppGet } from './sourc
 import { canConnect, readInterfaces } from './net-probe.js';
 import { leaks } from './scrub.js';
 import { RUNNING } from './router-capture.js';
+import { notAnswering } from './router-trust.js';
 import { cleanWlBands, BAND_NAMES } from './sources/router-parsers.js';
 
 const NOT_HOUSE = "The router's address in the settings is empty or not a house address, so the monitor will not connect to it. If your gateway passes its outside address to the router, that is expected: The PC could only reach the router across the public side, which the monitor does not do. The saved log, the live log and the router sending its numbers are the ways that remain.";
@@ -21,8 +22,8 @@ const MIN_GAP_MS = 60e3; // the guard's own gap between two sign-in tries
 const PORT_PLAIN = "is the router's plain web port, which the monitor never opens, so it was not tried.";
 const PORT_BAD = 'is not a whole number from 1 to 65535, so it was not tried.';
 const portProblem = (p) => (p === 80 ? PORT_PLAIN : Number.isInteger(p) && p >= 1 && p <= 65535 ? null : PORT_BAD);
-const CHANGED = "The router's certificate has changed since you trusted it, so nothing was sent. If you reset the router or updated its firmware, run netmon router-pin --reset, then netmon router-pin --trust and compare it on a device on the router's own network, as it asks. If you did neither, leave it alone: something else may be answering.";
-const NONE_TRUSTED = 'none trusted yet. Run netmon router-pin --trust to compare the one the router shows with what a device on its own network shows, then run this again.';
+const CHANGED = "The router's certificate has changed since you trusted it, so nothing was sent. If you reset the router or updated its firmware, run netmon router-pin --reset, then netmon router-pin --trust and compare it with what your browser shows, as it asks. If you did neither, leave it alone: something else may be answering.";
+const NONE_TRUSTED = 'none trusted yet. Run netmon router-pin --trust to compare the one the router shows with what your browser shows, then run this again.';
 const NO_CERT = 'The router did not show a security certificate, so nothing was sent.';
 const SEAT_OPEN = 'a sign-out was sent and no answer came, so the router may keep its admin seat until it lets go by itself.';
 const SIGN_IN_WORDS = {
@@ -35,12 +36,14 @@ const SIGN_IN_WORDS = {
   empty: 'The router kept signing the monitor out.',
   login: 'No router login has been saved on this computer yet.',
 };
+// Saving a login clears the count of refused tries, so a wrong password saved again gets two more: the router's own page comes first.
+const CHECK_FIRST = "Sign in to the router's own page in your browser with the same name and password, then sign out there. If that works, save them again with netmon router-login.";
 /** The words for a sign-in or read that failed. A refusal is described from what the guard knows now, never by guessing. */
 function failureWords(kind, guard) {
   if (kind === 'refused') {
     return guard.state().stopped
-      ? 'The router did not accept the sign-in, and the monitor has now stopped trying. Save the login again with netmon router-login.'
-      : 'The router did not accept the sign-in. One more wrong try and the monitor stops, so check the saved login (netmon router-login) before anything tries again.';
+      ? `The router did not accept the sign-in, and the monitor has now stopped trying. ${CHECK_FIRST}`
+      : `The router did not accept the sign-in. One more wrong try and the monitor stops. Before anything tries again, stop the monitor if it is running. ${CHECK_FIRST}`;
   }
   return SIGN_IN_WORDS[kind] || 'The router could not be reached.';
 }
@@ -125,7 +128,7 @@ export async function routerCheck({
 
   // ---- level 0: the settings, and nothing sent ----
   const state = guard.state(); // a look that records nothing
-  if (state.stopped) add(0, 'The monitor may try the router sign-in', 'stopped', 'The record of router sign-ins says to stop. Save the login again with netmon router-login to start again.');
+  if (state.stopped) add(0, 'The monitor may try the router sign-in', 'stopped', 'The record of router sign-ins says to stop. '.concat(CHECK_FIRST));
   else {
     const since = state.lastTryAt === null ? MIN_GAP_MS : Math.max(0, now() - state.lastTryAt);
     if (since < MIN_GAP_MS) add(0, 'The monitor may try the router sign-in', 'no', `The last try was less than a minute ago, so the next one waits about ${Math.ceil((MIN_GAP_MS - since) / 1000)} seconds.`);
@@ -182,14 +185,14 @@ export async function routerCheck({
       stopped = true;
     } else {
       const admin = await connect(router.host, web.port, { localAddress: from });
-      add(1, "The router's secure sign-in page answers", admin ? 'yes' : 'no', admin ? WEB_OPEN : "The router's sign-in page did not answer from the PC. If it is switched off or only open from the router's own network, that is as it should be; the router would then send its numbers to the PC instead (see netmon push-script).");
+      add(1, "The router's secure sign-in page answers", admin ? 'yes' : 'no', admin ? WEB_OPEN : `The router's sign-in page did not answer from the PC, so nothing was sent. ${notAnswering(`the router's own address, with https:// in front and :${web.port} after it,`)}`);
       if (!admin) stopped = true;
     }
     const sshPort = router.ssh && router.ssh.port; const sshBad = portProblem(sshPort);
     if (webBad) { /* the SSH line is already there */ } else if (sshBad) add(1, "The router's SSH answers", 'not checked', `The SSH port in the settings ${sshBad}`);
     else {
       const ssh = await connect(router.host, sshPort, { localAddress: from });
-      add(1, "The router's SSH answers", ssh ? 'yes' : 'no', ssh ? SSH_OPEN : '');
+      add(1, "The router's SSH answers", ssh ? 'yes' : 'no', ssh ? SSH_OPEN : 'That is as it should be.');
     }
   }
 
@@ -246,7 +249,7 @@ export async function routerCheck({
 
   const text = [
     'Router check', ...lines.map(renderLine),
-    stopped ? `The check stopped at level ${level}.` : `The check went as far as level ${level}.`,
+    stopped ? `The check stopped at level ${level}.` : `The check went as far as level ${level}.${!signIn && hasLogin && level === 2 && !state.stopped && !state.refused ? ' To try the login once: netmon router-check --sign-in' : ''}`,
   ].join('\n');
 
   // The report must hold none of the values below, in any form. At levels 0 to 2 the router has answered nothing, so the values

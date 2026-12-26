@@ -137,7 +137,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
     // On every answer: no frame, no reading by another site. The page's own answer adds its fuller policy over this one.
     const base = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
     const send = (status, body, type = 'application/json; charset=utf-8', extra = {}) => {
-      const data = typeof body !== 'string' ? JSON.stringify(body, words ? (k, v) => (typeof v === 'string' && k !== 'name' ? words(v) : v) : undefined) // a name is what someone typed or a device calls itself, and goes out as it is saved
+      const data = typeof body !== 'string' ? JSON.stringify(body, words ? (k, v) => (typeof v === 'string' && k !== 'name' && k !== 'who' ? words(v) : v) : undefined) // a name (who: the one a device was paired under) is what someone typed or a device calls itself, and goes out as it is saved
         : words && type.startsWith('text/plain') ? words(body) : body;
       res.writeHead(status, { 'Content-Type': type, ...base, ...extra });
       res.end(data);
@@ -313,17 +313,20 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
   };
   // The house side: a plain listener on this computer's house address. Each connection it takes is handed to the server above, so the seats,
   // the time limits, who may open the page and everything else are the same code. It is never the end of the monitor: when it cannot
-  // listen (no such address yet, or the address changed) it says one line and tries again a minute later, asking for the address afresh.
+  // listen (no such address yet) it says one line and tries again a minute later. While it listens it looks once a minute whether this
+  // computer's address is still the same one, and moves along when it changed: a listener whose address goes away is told nothing. That look asks the network nothing.
   let side = null; let sideTimer = null; let sideAt = null;
   const sideLater = () => { if (closing || sideTimer) return; sideTimer = setTimer(() => { sideTimer = null; sideUp(); }, MIN_PAUSE); if (sideTimer && sideTimer.unref) sideTimer.unref(); };
   const sideUp = () => {
-    if (closing || !houseSide || (side && side.listening)) return;
+    if (closing || !houseSide) return;
     let addr = null; try { addr = houseSide(); } catch { addr = null; }
-    if (typeof addr !== 'string' || isIP(addr) !== 4 || !isLanIp(addr)) { oneLine('The page for the house', new Error('no house address'), 'It will look again in a minute. This computer can still open the page.'); sideLater(); return; }
+    const fits = typeof addr === 'string' && isIP(addr) === 4 && isLanIp(addr);
+    if (side && side.listening) { if (!fits || addr === sideAt) { sideLater(); return; } side.close(); side = null; }
+    if (!fits) { oneLine('The page for the house', new Error('no house address'), 'It will look again in a minute. This computer can still open the page.'); sideLater(); return; }
     const s = net.createServer((sock) => { server.emit('connection', sock); });
     side = s; sideAt = addr;
     s.on('error', (e) => { oneLine('The page for the house', e, 'It will try again in a minute. This computer can still open the page.'); try { s.close(); } catch { /* not open */ } if (side === s) side = null; sideLater(); });
-    s.listen(boundPort, addr);
+    s.listen(boundPort, addr, sideLater);
   };
   return {
     server,

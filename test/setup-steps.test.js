@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { DEFAULTS, merge } from '../src/config.js';
-import { setupSteps, renderSteps, routerWalk } from '../src/setup-steps.js';
+import { setupSteps, renderSteps, routerWalk, bareAddress, routerAddressProblem } from '../src/setup-steps.js';
 
 const cfg = (over = {}) => merge(DEFAULTS, over);
 const step = (steps, id) => steps.find((s) => s.id === id);
@@ -27,11 +28,15 @@ test('the router step names the one thing that is missing, in the order the READ
   const next = (router, facts = {}) => step(setupSteps(cfg({ router }), facts), 'router');
   assert.match(next({}).next, /^netmon setup router /);
   assert.match(next({ web: { enabled: true } }).next, /router\.host/);
-  assert.match(next({ host: ROUTER }).next, /router\.web\.enabled/);
+  assert.equal(next({ host: ROUTER }).state, 'off'); assert.match(next({ host: ROUTER }).next, /^netmon setup router /); // also what the README's undo leaves: nothing half done
   assert.equal(next({ host: ROUTER, web: { enabled: true } }).next, 'netmon router-login');
   assert.equal(next({ host: ROUTER, web: { enabled: true } }, { routerLogin: true }).next, 'netmon router-pin --trust');
   const done = next({ host: ROUTER, web: { enabled: true, pin: 'ab'.repeat(32) } }, { routerLogin: true });
   assert.equal(done.state, 'done'); assert.equal(done.next, null);
+  // two refused sign-ins stop the monitor's tries, so it is not called done, and the walk asks for the login again
+  const refused = { routerLogin: true, routerStopped: true }; const all = { host: ROUTER, web: { enabled: true, pin: 'ab'.repeat(32) } };
+  assert.equal(next(all, refused).state, 'part'); assert.match(next(all, refused).next, /^sign in to the router's own page in a browser .* then netmon router-login$/);
+  assert.deepEqual(routerWalk(cfg({ router: all }), refused).map((s) => s.id), ['login', 'check']);
   // every router step is the owner's own choice, and the list says so
   for (const s of setupSteps(cfg(), {}).filter((x) => ['router', 'live-log', 'push'].includes(x.id))) assert.equal(s.yes, true, s.id);
 });
@@ -67,7 +72,7 @@ test('the list setup ends with is short: done is one line, half done is said in 
   const short = renderSteps(setupSteps(cfg(), {}), { short: true });
   assert.ok(short.length < full.length / 2, `${short.length} lines against ${full.length}`);
   assert.deepEqual(short.slice(0, 4), ['Where setup stands', '  [done] This house', '  [done] Names', '  [done] Who can open the page']);
-  assert.ok(short.includes('  [ off] 6 more things are off, and stay off until you switch them on.'));
+  assert.ok(short.includes('  [ off] 6 more things are off.'));
   assert.ok(!short.some((l) => /Live router events|Claude/.test(l)), 'nothing that is off is listed');
   assert.equal(short.at(-1), 'The whole list, with what each step needs: netmon setup --status');
   assert.ok(short.includes('If your router is an ASUS, the monitor can also list every device on it: netmon setup router'));
@@ -77,7 +82,7 @@ test('the list setup ends with is short: done is one line, half done is said in 
   assert.ok(half.includes('One thing is half done: who can open the page. Next: netmon passcode'));
   assert.ok(!half.some((l) => l.startsWith('If your router is an ASUS')));
   const one = renderSteps([{ id: 'x', title: 'X', state: 'off', line: 'Off.', next: null, yes: false }], { short: true });
-  assert.ok(one.includes('  [ off] 1 more thing is off, and stays off until you switch it on.'));
+  assert.ok(one.includes('  [ off] 1 more thing is off.'));
   assert.deepEqual(renderSteps(setupSteps(cfg(), {}), {}), full, 'without short it is the whole list');
 });
 
@@ -119,11 +124,14 @@ test('netmon setup takes the names by flag, saves them, and leaves the rest as i
   assert.match(r.stdout, /Where setup stands\n {2}\[done\] This house\n {2}\[done\] Names\n/, 'the short list');
   assert.doesNotMatch(r.stdout, /Live router events/); assert.match(r.stdout, /more things are off/);
   assert.match(r.stdout, /The whole list, with what each step needs: node \S*netmon\.js setup --status\n/);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', house: { pc: 'Den PC', gateway: 'gateway', router: 'Mesh hub' } });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', pc: { expectedLinkMbps: 0 }, house: { pc: 'Den PC', gateway: 'gateway', router: 'Mesh hub' } });
   // with no names given and nobody to ask, only the first setup's own marks are saved: the page's switches, and the plain look first
   const home2 = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home2, { recursive: true, force: true }));
   assert.equal(run(home2, 'setup', '--page', 'this', '--autostart', 'off', '--start', 'no').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(join(home2, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain' });
+  assert.deepEqual(JSON.parse(readFileSync(join(home2, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', pc: { expectedLinkMbps: 0 } });
+  // setup that ends before the boxes are answered saves nothing, so the next one asks from the beginning
+  const home3 = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home3, { recursive: true, force: true }));
+  assert.notEqual(run(home3, 'setup', '--boxes', 'three', '--start', 'no').status, 0); assert.equal(existsSync(join(home3, 'config.json')), false);
 });
 
 test('a one-box house: setup lists only what that house has', () => {
@@ -147,7 +155,7 @@ test('netmon setup takes the kind of house by flag and asks no name for a box th
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /House: one box, of a make the monitor cannot read yet\./); assert.match(r.stdout, /Names: PC, Wi-Fi router\./);
   assert.match(r.stdout, /The gateway reader is switched off/); assert.match(run(home, 'setup', '--status').stdout, /\[ off\] Reading a gateway/);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', layout: { boxes: 1, box: 'other' }, gateway: { enabled: false } });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { pageSwitches: true, look: 'plain', pc: { expectedLinkMbps: 0 }, layout: { boxes: 1, box: 'other' }, gateway: { enabled: false } });
   // the same answer again leaves a reader the owner switched back on by hand alone
   writeFileSync(join(home, 'config.json'), JSON.stringify({ layout: { boxes: 1, box: 'other' }, gateway: { enabled: true } }));
   assert.equal(run(home, 'setup', '--boxes', 'one', '--box', 'other', '--page', 'this', '--autostart', 'off', '--start', 'no').status, 0);
@@ -155,6 +163,42 @@ test('netmon setup takes the kind of house by flag and asks no name for a box th
   assert.notEqual(run(home, 'setup', '--boxes', 'three', '--start', 'no').status, 0);
   assert.equal(run(home, 'setup', '--boxes', 'two', '--page', 'this', '--autostart', 'off', '--start', 'no').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { layout: { boxes: 2, box: null }, gateway: { enabled: true } });
+});
+
+test('setup that is broken off leaves no settings file, so the double-click file runs it again', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  assert.equal(run(home, 'setup', '--boxes', 'three', '--start', 'no').status, 1); assert.equal(existsSync(join(home, 'config.json')), false);
+  const cmd = readFileSync(new URL('../Home network monitor.cmd', import.meta.url), 'utf8');
+  assert.ok(!/[^\r]\n/.test(cmd), 'every line ends the way Windows needs it to');
+});
+
+test('setup beside a running monitor says when what was changed takes effect, and only when something was', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-setup-')); const monitor = net.createServer((s) => s.end()); await new Promise((r) => { monitor.listen(0, '127.0.0.1', r); });
+  t.after(() => { monitor.close(); rmSync(home, { recursive: true, force: true }); });
+  const said = (port, name) => new Promise((done) => { // not spawnSync: the stand-in has to answer meanwhile
+    const p = spawn(process.execPath, [SCRIPT, 'setup', '--port', String(port), '--pc-name', name, '--page', 'this', '--autostart', 'off', '--start', 'no'], { env: { ...process.env, NETMON_HOME: home, APPDATA: home }, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', () => done(/keeps the settings it started with/.test(out)));
+  });
+  const port = monitor.address().port;
+  assert.equal(await said(port, 'Den PC'), true); assert.equal(await said(port, 'Den PC'), false); assert.equal(await said(1, 'Attic PC'), false);
+  writeFileSync(join(home, 'keeper.json'), JSON.stringify({ token: 'a'.repeat(32) })); assert.equal(await said(1, 'Loft PC'), false); // left behind by a shutdown: nothing is running
+});
+
+test('an address is taken the way a browser shows it, and the gateway\'s own is not taken for the router\'s', () => {
+  for (const s of ['192.168.50.1', ' 192.168.50.1 ', 'http://192.168.50.1/', 'https://192.168.50.1:8443', 'HTTPS://192.168.50.1/Main_Login.asp', '"http://192.168.50.1"', '192.168.50.1:80']) assert.equal(bareAddress(s), '192.168.50.1', s);
+  assert.equal(bareAddress('  '), ''); assert.equal(bareAddress('router.example'), 'router.example');
+  const GW = '192.168.1.254'; const att = { ip: GW, kind: 'att' };
+  assert.equal(routerAddressProblem('192.168.50.1', cfg(), att), null); assert.match(routerAddressProblem('router.example', cfg(), att), /not an address inside a house/);
+  assert.match(routerAddressProblem(GW, cfg(), att), /gateway's address/); assert.match(routerAddressProblem(GW, cfg({ gateway: { host: GW } }), null), /gateway's address/);
+  assert.equal(routerAddressProblem(GW, cfg(), { ip: GW, kind: 'asus' }), null); assert.equal(routerAddressProblem(GW, cfg({ layout: { boxes: 1, box: 'asus' } }), att), null); // the owner's own word on what the one box is
+});
+
+test('a slip in the settings file is named with its file, and does not keep the monitor from being stopped', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(join(home, 'config.json'), '{ "pingLog": { "file": "C:\\Users\\me\\log.txt" } }'); writeFileSync(join(home, 'keeper.json'), JSON.stringify({ token: 'a'.repeat(32) }));
+  const r = run(home, 'stop', '--port', '1');
+  assert.equal(r.status, 0, r.stderr); assert.ok(r.stderr.includes('config.json could not be read:') && r.stderr.includes(join(home, 'config.json')) && r.stderr.includes('forward slashes'));
+  assert.equal(existsSync(join(home, 'keeper.json')), false, 'a hidden monitor is called off');
 });
 
 test('the router walk: only the steps still missing, in order, always ending with a look, and none of them a sign-in', () => {
@@ -185,7 +229,7 @@ test('netmon parts: the list, one step to switch a part off, and no shortcut to 
   assert.match(run(home, 'parts').stdout, /^What is switched on\n/); assert.equal(existsSync(join(home, 'config.json')), false, 'looking writes nothing');
   assert.match(run(home, 'parts', 'off', 'ask').stdout, /The Ask tab: off\./);
   assert.match(run(home, 'parts', 'off', 'gateway').stdout, /Reading the gateway: off\./);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { look: 'plain', features: { ask: false }, gateway: { enabled: false } }); // a settings file made by any command is a new install's
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')), { look: 'plain', pc: { expectedLinkMbps: 0 }, pageSwitches: true, features: { ask: false }, gateway: { enabled: false } }); // a settings file made by any command is a new install's
   assert.match(run(home, 'parts', 'off', 'ask').stdout, /already off/);
   const on = run(home, 'parts', 'on', 'router-list'); assert.match(on.stdout, /not switched on\. It needs a login/);
   assert.equal(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).router, undefined, 'a router way is never switched on from here');

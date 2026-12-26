@@ -14,7 +14,7 @@ export function guessBox({ mac, ip } = {}) {
 
 /** What will work in a house whose first box is of this kind, in two plain lines for setup. */
 export function whatWorks(kind) {
-  if (kind === 'asus') return ['It looks like an ASUS router.', 'What can work here: this computer\'s own numbers, and after the router steps below, every device on the router and its Wi-Fi.'];
+  if (kind === 'asus') return ['It looks like an ASUS router.', 'What can work here: this computer\'s own numbers, and every device on the router and its Wi-Fi once you have run netmon setup router.'];
   if (kind === 'att') return ['It looks like an AT&T gateway.', 'What can work here: this computer\'s own numbers and the gateway\'s device list and line, with nothing more to set up.'];
   return ['It is of a make the monitor does not know.', 'What can work here: this computer\'s own numbers. The rest of the house is not read unless the box is an AT&T gateway or an ASUS router.'];
 }

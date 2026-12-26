@@ -1,7 +1,7 @@
 // Where setup stands: each step of going live, whether it is done, and the one thing to do next.
 // It reads only what is already saved on this computer (the settings and which secrets exist). It asks nothing of the
 // gateway or the router, and it changes nothing.
-import { houseNames, nameLabel } from './util.js';
+import { houseNames, nameLabel, isRouterAddress } from './util.js';
 
 /** The house as setup asked it: two boxes, or one box of a kind ('att', 'asus' or 'other'). Anything else saved is read as two boxes. */
 export function layoutOf(cfg) {
@@ -20,7 +20,8 @@ const onlyHere = (bind) => !bind || bind === '127.0.0.1' || bind === 'localhost'
 
 /**
  * @param {object} cfg    the settings, as loadConfig gives them
- * @param {{passcode?: boolean, autostart?: {supported: boolean, on: boolean}, routerLogin?: boolean, pushKey?: boolean, firstBox?: {ip: string, kind: 'asus'|'att'|null}|null}} facts
+ * @param {{passcode?: boolean, autostart?: {supported: boolean, on: boolean}, routerLogin?: boolean, routerStopped?: boolean, pushKey?: boolean, firstBox?: {ip: string, kind: 'asus'|'att'|null}|null}} facts
+ *   routerStopped: the record of router sign-ins says to stop, after refused tries.
  *   firstBox: the first box on this computer's way out and what it looks like, as Windows already holds it (nothing is sent to find it); null when not known.
  * @returns {Array<{id: string, title: string, state: 'done'|'on'|'off'|'part', line: string, next: string|null, yes: boolean}>}
  *   state: done = working as far as this computer can tell, on = switched on, and whether it works cannot be told from here,
@@ -69,10 +70,11 @@ export function setupSteps(cfg, facts = {}) {
   if (noRouter) add('router', lay.box === 'att' ? 'Reading a router' : title, 'off', lay.box === 'att' ? 'Not in this house: its one box is the gateway.' : 'Not possible yet: this make of router has no reader.', null);
   else if (!web.enabled && !a.host) add('router', title, 'off', 'Not set up. It changes nothing on the router; it saves a login and a certificate fingerprint on this computer.', 'netmon setup router (a walk through the steps; it asks before each one)', true);
   else if (!a.host) add('router', title, 'part', "Switched on, but the router's inside address is not set.", 'set router.host in config.json (monitor stopped)', true);
-  else if (!web.enabled) add('router', title, 'part', "The router's address is set, and the reading is switched off.", 'set router.web.enabled to true in config.json (monitor stopped)', true);
+  else if (!web.enabled) add('router', title, 'off', "Off. The router's address is saved.", 'netmon setup router (a walk through the steps; it asks before each one)', true);
   else if (!facts.routerLogin) add('router', title, 'part', 'Switched on. The router login has not been typed on this computer.', 'netmon router-login', true);
   else if (!web.pin) add('router', title, 'part', "Switched on, login saved. The router's certificate has not been trusted yet.", 'netmon router-pin --trust', true);
-  else add('router', title, 'done', 'Switched on, login saved, certificate trusted. It reads about once a minute.', null, true);
+  else if (facts.routerStopped) add('router', title, 'part', 'The router did not accept the saved login, so the monitor has stopped trying.', "sign in to the router's own page in a browser to check the name and the password, sign out there, then netmon router-login", true);
+  else add('router', title, 'done', 'Switched on, login saved, certificate trusted. While the monitor runs, it reads about once a minute.', null, true);
 
   const log = a.syslog || {};
   if (!noRouter) add('live-log', 'Live router events', log.enabled ? 'done' : 'off',
@@ -110,7 +112,7 @@ export const PARTS = [
   { id: 'ping-log', title: 'Reading the ping log', path: ['pingLog', 'enabled'], note: 'It reads only once a file is set: pingLog.file in config.json.' },
   { id: 'stream-report', title: 'The stream report card', path: ['streamReport', 'enabled'], live: true, note: "It reads only once the streaming host's log is set: streamReport.log in config.json." },
   { id: 'connector', title: 'The connector for Claude apps on this computer', path: ['features', 'connector'], live: true },
-  { id: 'claude', title: 'Claude in the Ask tab', path: ['claude', 'enabled'], on: 'It needs an Anthropic key and one install: see step 8 in the README' },
+  { id: 'claude', title: 'Claude in the Ask tab', path: ['claude', 'enabled'], on: 'It needs an Anthropic key, one install and one setting: see step 8 in the README' },
   { id: 'claude-usage', title: 'Claude usage on the page', path: ['claude', 'usage', 'enabled'], on: 'It needs an admin key: see step 8 in the README' },
   { id: 'page-switches', title: 'Switches for these parts on the page itself', path: ['pageSwitches'] },
 ];
@@ -166,7 +168,7 @@ export function renderSteps(steps, { short = false } = {}) {
     out.push(`         ${s.line}`);
     if (s.next) out.push(`         ${s.state === 'part' ? 'Next' : 'To switch it on'}: ${s.next}${s.yes ? '  (your own choice: see the README step)' : ''}`);
   }
-  if (short && off.length) out.push(`  [ off] ${off.length} more ${off.length === 1 ? 'thing is' : 'things are'} off, and ${off.length === 1 ? 'stays' : 'stay'} off until you switch ${off.length === 1 ? 'it' : 'them'} on.`);
+  if (short && off.length) out.push(`  [ off] ${off.length} more ${off.length === 1 ? 'thing is' : 'things are'} off.`);
   const part = steps.find((s) => s.state === 'part');
   out.push('');
   out.push(part ? `One thing is half done: ${part.title.charAt(0).toLowerCase()}${part.title.slice(1)}. Next: ${part.next}` : 'Nothing is half done.');
@@ -176,6 +178,17 @@ export function renderSteps(steps, { short = false } = {}) {
     out.push('The whole list, with what each step needs: netmon setup --status');
   }
   return out;
+}
+
+/** An address as a person types or pastes it, down to the address: no spaces or quote marks, and nothing of a browser bar's http://, port or page. */
+export const bareAddress = (s) => String(s).trim().replace(/^["']+|["']+$/g, '').replace(/^https?:\/\//i, '').replace(/[/:].*$/, '');
+
+/** Why an address typed as the router's is not taken, or null. box is the first box on this computer's way out, as Windows holds it. */
+export function routerAddressProblem(typed, cfg, box = null) {
+  if (!isRouterAddress(typed)) return 'That is not an address inside a house (four plain numbers in a private range).';
+  // With the gateway left to be found by itself, its address is only known from the box: saved as the router's, the gateway would never be read again.
+  if (String(cfg.gateway.host).trim() === typed || (box && box.kind === 'att' && box.ip === typed && layoutOf(cfg).box !== 'asus')) return "That is the gateway's address, not the router's.";
+  return null;
 }
 
 /**
@@ -199,7 +212,7 @@ export function routerWalk(cfg, facts = {}) {
   const n = houseNames(cfg.house); const a = cfg.router || {}; const web = a.web || {}; const steps = [];
   if (!a.host) steps.push({ id: 'address', title: `The ${n.router}'s inside address`, why: 'The address you open the router\'s own page by from inside the house. It is saved in the settings on this computer.', command: null, live: false });
   if (!web.enabled) steps.push({ id: 'switch', title: 'Switch the reading on', why: 'One setting on this computer. Nothing is sent to the router until the login and the certificate are also in place.', command: null, live: false });
-  if (!facts.routerLogin) steps.push({ id: 'login', title: 'Type the router login', why: "It asks the router's admin name (Enter keeps the usual one), then the admin password at a hidden prompt, where you can paste. Both are kept on this computer for your Windows user only, and this step sends nothing anywhere.", command: 'router-login', live: false });
+  if (!facts.routerLogin || facts.routerStopped) steps.push({ id: 'login', title: facts.routerLogin ? 'Type the router login again' : 'Type the router login', why: facts.routerStopped && facts.routerLogin ? "The router did not accept the saved login, so the monitor has stopped trying. First sign in to the router's own page in your browser with the same name and password, to check them, and sign out there. This step then asks for both again, and sends nothing anywhere." : "It asks the router's admin name (Enter keeps the usual one), then the admin password at a hidden prompt, where you can paste. Both are kept on this computer for your Windows user only, and this step sends nothing anywhere.", command: 'router-login', live: false });
   if (!web.pin) steps.push({ id: 'trust', title: "Trust the router's certificate", why: 'It connects to the router once to read its certificate, and saves the fingerprint only after you type the match. It does not sign in. It says where your browser shows the fingerprint, click by click.', command: 'router-pin --trust', live: true });
   steps.push({ id: 'check', title: 'Look at each step', why: 'It checks the settings, the connection and the certificate, and stops where it should. It does not sign in.', command: 'router-check', live: true });
   return steps;

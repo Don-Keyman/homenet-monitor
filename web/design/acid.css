@@ -57,6 +57,7 @@
   background:var(--pour) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
   text-shadow:none;animation:trippour 14s linear infinite}
 :root[data-trip] .sky h2.say,:root[data-trip] .brief h2.say{filter:drop-shadow(2px 2px 0 var(--hsh)) drop-shadow(-1px -1px 0 var(--hsh));padding-bottom:4px}
+:root[data-trip] .crumb b{filter:drop-shadow(2px 2px 0 var(--hsh)) drop-shadow(-1px -1px 0 var(--hsh))}:root[data-trip] .crumb a{color:var(--ink)}
 :root[data-trip] .marq b,:root[data-trip] .fname{filter:drop-shadow(2px 2px 0 var(--p2)) drop-shadow(2px 2px 0 var(--p1))}
 :root[data-trip][data-theme="dark"] .marq b,:root[data-trip][data-theme="dark"] .fname{filter:drop-shadow(2px 2px 0 var(--sh2)) drop-shadow(2px 2px 0 var(--sh1))}
 @media (prefers-color-scheme:dark){:root[data-trip]:not([data-theme="light"]) .marq b,:root[data-trip]:not([data-theme="light"]) .fname{filter:drop-shadow(2px 2px 0 var(--sh2)) drop-shadow(2px 2px 0 var(--sh1))}}

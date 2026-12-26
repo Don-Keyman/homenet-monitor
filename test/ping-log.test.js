@@ -96,6 +96,115 @@ test('the report counts outages, stray lost pings and slow minutes, and never ro
   assert.equal(pingReport([row(0, 0, 0)], [], { from: t0, to: t0 + MIN }), null);
 });
 
+// Windows' ping waits before it says a ping is lost, so with the line down it writes a line every five seconds and not every second.
+const OK = 'Reply from 192.168.50.1: bytes=32 time=8ms TTL=57'; const GONE = 'Request timed out.';
+const linesOf = (from, to, everySec, text) => { let s = ''; for (let t = from; t < to; t += everySec * 1000) s += `${hms(t)} ${text}\r\n`; return s; };
+/** The saved rows a stretch of log gives, read once a minute by the real reader. parts: [from, to, seconds between lines, text]. */
+function rowsOf(parts, { restartAt = null, file = 'x' } = {}) {
+  let text = Buffer.alloc(0); let now = parts[0][0]; const rows = [];
+  const io = { openSync: () => 1, fstatSync: () => ({ size: text.length }), readSync: (fd, buf, off, len, pos) => text.copy(buf, off, pos, pos + len), closeSync() {} };
+  let tail = createPingTail({ file, now: () => now, io }); tail.read();
+  const all = parts.flatMap(([from, to, sec, words]) => { const out = []; for (let t = from; t < to; t += sec * 1000) out.push([t, `${hms(t)} ${words}\r\n`]); return out; });
+  const end = parts.at(-1)[1] + 2 * MIN;
+  for (let t = now + 25e3; t <= end; t += MIN) {
+    now = t; while (all.length && all[0][0] <= now) text = Buffer.concat([text, Buffer.from(all.shift()[1])]);
+    if (restartAt !== null && now >= restartAt) { restartAt = null; tail = createPingTail({ file, now: () => now, io, from: JSON.parse(JSON.stringify(tail.state())) }); }
+    rows.push(...tail.read());
+  }
+  return { down: rows.map((r) => ({ ts: r.ts, down: r.ok, up: r.miss })), ms: rows.map((r) => ({ ts: r.ts, down: r.avgMs, up: r.maxMs })), rows };
+}
+
+test('an outage is told at its real length though a lost ping takes seconds, and a single lost ping is still one', () => {
+  const from = at(20, 0); const cut = at(20, 5); const back = at(20, 22); const end = at(20, 30);
+  const { down, ms } = rowsOf([[from, cut, 1, OK], [cut + 4e3, back, 5, GONE], [back, end, 1, OK]]);
+  const r = pingReport(down, ms, { from, to: end });
+  assert.equal(r.outages, 1); assert.ok(Math.abs(r.longest.seconds - 17 * 60) <= 10, `told as ${r.longest.seconds} s of 1020`);
+  const few = rowsOf([[from, cut, 1, OK], [cut + 4e3, cut + 5e3, 5, GONE], [cut + 5e3, at(20, 9), 1, OK], [at(20, 9) + 4e3, at(20, 9) + 5e3, 5, GONE], [at(20, 9) + 5e3, end, 1, OK]]);
+  const f = pingReport(few.down, few.ms, { from, to: end }); assert.equal(f.lost, 2); assert.equal(f.strayLost, 2); assert.equal(f.outages, 0);
+  // refused at once, one line a second, is counted as before; and a stretch with no lines in it (the writer was stopped) is not made of lost pings
+  const fast = rowsOf([[from, cut, 1, OK], [cut, at(20, 7), 1, 'General failure.'], [at(20, 7), end, 1, OK]]); assert.equal(pingReport(fast.down, fast.ms, { from, to: end }).longest.seconds, 120);
+  const gap = rowsOf([[from, cut, 1, OK], [cut, cut + 1e3, 1, GONE], [cut + 40e3, cut + 41e3, 1, GONE], [cut + 41e3, end, 1, OK]]); assert.equal(pingReport(gap.down, gap.ms, { from, to: end }).lost, 2);
+});
+
+test('the monitor started again reads on where it stopped: no minute is lost, and an outage stays one', () => {
+  const from = at(20, 0); const parts = [[from, at(20, 5), 1, OK], [at(20, 5), at(20, 9), 1, 'General failure.'], [at(20, 9), at(20, 12), 1, OK]];
+  const plain = rowsOf(parts); assert.equal(plain.rows.length, 12);
+  for (const m of [6, 7, 10]) assert.deepEqual(rowsOf(parts, { restartAt: at(20, m) }).rows, plain.rows, `started again at 20:${m}`);
+  // what an earlier run left is not used for another file, nor when it is old, nor from a clock that was set back
+  const text = Buffer.from(linesOf(at(20, 0), at(20, 1), 1, OK)); const io = { openSync: () => 1, fstatSync: () => ({ size: text.length }), readSync: (fd, buf, off, len, pos) => text.copy(buf, off, pos, pos + len), closeSync() {} };
+  const left = { file: 'x', when: at(20, 1), at: 0, open: [{ ts: at(19, 59), ok: 3, miss: 0, sum: 24, maxMs: 8 }] };
+  const read = (file, now, when = left) => createPingTail({ file, now: () => now, io, from: when }).read().map((r) => [r.ts, r.ok]);
+  assert.deepEqual(read('x', at(20, 2)), [[at(19, 59), 3], [at(20, 0), 60]]);
+  assert.deepEqual(read('y', at(20, 2)), []); assert.deepEqual(read('x', at(20, 11)), []); assert.deepEqual(read('x', at(20, 0, 59)), []); assert.deepEqual(read('x', at(20, 2), null), []);
+  assert.equal(createPingTail({ file: 'x', now: () => at(20, 0), io: { ...io, openSync: () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); } } }).state(), null); // nothing read yet: nothing to go on from
+});
+
+test('an outage with a stretch nobody watched in the middle is one outage, and a good minute between two makes them two', () => {
+  const t0 = at(12, 0); const row = (i, ok, miss) => ({ ts: t0 + i * MIN, down: ok, up: miss });
+  const report = (rows) => { const r = pingReport(rows, [], { from: t0, to: t0 + 60 * MIN }); return [r.outages, r.longest.seconds, r.strayLost]; };
+  assert.deepEqual(report([row(0, 60, 0), row(1, 0, 60), row(2, 0, 6), row(5, 0, 8), row(6, 0, 60), row(7, 20, 40), row(8, 60, 0)]), [1, 174, 0]); // the PC was started again in the middle
+  assert.deepEqual(report([row(1, 0, 60), row(2, 60, 0), row(3, 0, 60)]), [2, 60, 0]);
+  assert.deepEqual(report([row(1, 0, 60), row(2, 59, 1), row(3, 0, 30)]), [2, 60, 1]);
+  assert.deepEqual(report([row(1, 0, 60), row(7, 0, 50)]), [2, 60, 0]); // six minutes apart: not known to be the same one
+  assert.deepEqual(report([row(1, 0, 60), row(9, 0, 4)]), [1, 60, 4]);
+});
+
+test('the night the clocks go back has an hour twice, and each line goes to its own', (t) => {
+  const was = process.env.TZ; process.env.TZ = 'America/Chicago'; t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  const first = Date.UTC(2027, 10, 7, 6, 20); if (hms(first) !== '01:20:00' || hms(first + 3600e3) !== '01:20:00') { t.skip('this computer cannot take another time zone for a test'); return; }
+  for (const ts of [first, first + 3600e3]) for (const late of [0, 5e3, 9 * MIN]) assert.equal(parsePingLine('01:20:00 Request timed out.', ts + late).ts, ts, `read ${late / 1000} s later`);
+  assert.equal(parsePingLine('01:59:58 Request timed out.', first + 40 * MIN).ts, first + 40 * MIN - 2e3); assert.equal(parsePingLine('01:59:58 Request timed out.', first + 100 * MIN).ts, first + 100 * MIN - 2e3);
+  for (const midnight of [Date.UTC(2027, 10, 7, 5, 0), Date.UTC(2027, 10, 8, 6, 0), Date.UTC(2027, 2, 14, 6, 0), Date.UTC(2027, 2, 15, 5, 0)]) { // where the day of 25 hours begins and ends, and where the day of 23 hours does
+    assert.equal(hms(midnight), '00:00:00'); assert.equal(parsePingLine('23:59:59 Request timed out.', midnight + 5e3).ts, midnight - 1e3); assert.equal(parsePingLine(`00:00:01 ${OK}`, midnight - 2e3).ts, midnight + 1e3);
+  }
+});
+
+test('a power cut that leaves zero bytes at the end of the log costs no minute after the restart', () => {
+  const start = at(20, 0); let now = start; let text = Buffer.from(linesOf(start, start + 20e3, 1, OK)); const rows = [];
+  const io = { openSync: () => 1, fstatSync: () => ({ size: text.length }), readSync: (fd, buf, off, len, pos) => text.copy(buf, off, pos, Math.min(pos + len, text.length)), closeSync() {} };
+  let tail = createPingTail({ file: 'x', now: () => now, io }); tail.read();
+  text = Buffer.concat([text, Buffer.from(linesOf(at(20, 0, 20), at(20, 0, 50), 1, OK)), Buffer.alloc(2)]); // the cut, before the next read
+  now = at(20, 3); tail = createPingTail({ file: 'x', now: () => now, io, from: tail.state() }); rows.push(...tail.read());
+  for (let m = 4; m < 8; m++) { text = Buffer.concat([text, Buffer.from(linesOf(at(20, m), at(20, m + 1), 5, GONE))]); now = at(20, m + 1); rows.push(...tail.read()); }
+  assert.deepEqual(rows.map((r) => [r.ts, r.ok, r.miss]), [[at(20, 0), 30, 0], [at(20, 4), 0, 51], [at(20, 5), 0, 60], [at(20, 6), 0, 60], [at(20, 7), 0, 60]]); // the line stuck to the zeros is the only one lost
+});
+
+test('two lost pings with an answer between them are two, and a line half written at a restart is not lost', () => {
+  const start = at(20, 0); const say = (sec, words) => `${hms(start + sec * 1000)} ${words}\r\n`; let now = start; let text = Buffer.alloc(0);
+  const io = { openSync: () => 1, fstatSync: () => ({ size: text.length }), readSync: (fd, buf, off, len, pos) => text.copy(buf, off, pos, Math.min(pos + len, text.length)), closeSync() {} };
+  let tail = createPingTail({ file: 'x', now: () => now, io }); tail.read();
+  const all = Buffer.from(say(1, GONE) + say(2, OK) + say(5, GONE) + say(6, OK) + say(7, OK));
+  text = all.subarray(0, all.length - 20); now = start + 10e3; tail.read(); tail = createPingTail({ file: 'x', now: () => now, io, from: tail.state() });
+  text = all; now = at(20, 1, 5); assert.deepEqual(tail.read().map((r) => [r.ok, r.miss]), [[3, 2]]);
+});
+
+test('a lost ping is told in East Asian Windows too, as the writer saves its words', () => {
+  const now = at(20, 25, 30); const said = (bytes) => `20:25:13 ${Buffer.from(bytes).toString('latin1')}`; // one byte a letter: see ping-keep.js
+  for (const stop of [[0x81, 0x42], [0xa1, 0xa3], [0xa1, 0x43]]) assert.deepEqual(parsePingLine(said([0x97, 0x76, 0x8b, 0x81, ...stop]), now), { ts: at(20, 25, 13), ok: false, ms: null });
+});
+
+test('a two-byte log with half a letter in it is read from the first minute after a start', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'netmon-ping-')); const file = join(dir, 'pinglog.txt');
+  try {
+    let now = at(20, 0, 30); writeFileSync(file, u16('19:59:59 Request timed out.\r\n').subarray(0, 41)); // cut short, as a power cut can leave it
+    const tail = createPingTail({ file, now: () => now }); tail.read();
+    appendFileSync(file, u16(`20:00:31 ${OK}\r\n20:00:32 ${OK}\r\n`));
+    now = at(20, 1, 10); assert.deepEqual(tail.read().map((r) => [r.ts, r.ok]), [[at(20, 0), 2]]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('in the app: a monitor started again goes on with the ping log where the one before it stopped', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-line-')); const file = join(home, 'pinglog.txt'); const db = join(home, 'history.db'); let now = at(20, 0, 20);
+  const config = structuredClone({ ...DEFAULTS, home, pc: { ...DEFAULTS.pc, enabled: false }, gateway: { ...DEFAULTS.gateway, enabled: false }, pingLog: { file, enabled: true, ping: '' } });
+  const build = () => { const store = new Store(db); return { store, app: createApp({ config, store, now: () => now, sources: {}, secrets: { read: () => null, has: () => false } }) }; };
+  writeFileSync(file, '');
+  const one = build();
+  try { await one.app.start(); appendFileSync(file, linesOf(at(20, 1), at(20, 1, 30), 1, OK)); now = at(20, 1, 30); one.app.pingLogStep(); } finally { await one.app.stop(); }
+  appendFileSync(file, linesOf(at(20, 1, 30), at(20, 2, 10), 1, OK)); now = at(20, 2, 10);
+  const two = build();
+  try { await two.app.start(); assert.deepEqual(two.store.samples('ping', 0, now).map((r) => [r.ts, r.down, r.up]), [[at(20, 1), 60, 0]]); } finally { await two.app.stop(); rmSync(home, { recursive: true, force: true }); }
+});
+
 test('in the app: off without a file, and with one the minutes are saved and the report rides on the snapshot', async () => {
   const build = (extra, sources = {}) => {
     const home = mkdtempSync(join(tmpdir(), 'netmon-line-')); let now = at(20, 0, 30);
@@ -113,7 +222,7 @@ test('in the app: off without a file, and with one the minutes are saved and the
   try {
     await on.app.start();
     assert.deepEqual(on.app.snapshot().lineReport, { note: why }); // nothing to show yet, and the reason goes to the page
-    why = null; assert.equal('lineReport' in on.app.snapshot(), false); // nothing read yet, nothing wrong
+    why = null; assert.match(on.app.snapshot().lineReport.note, /The first figures come in a minute or two/); // nothing read yet, nothing wrong
     give = [{ ts: at(20, 0), ok: 58, miss: 2, avgMs: 9, maxMs: 40 }, { ts: at(20, 1), ok: 0, miss: 60, avgMs: 0, maxMs: 0 }];
     on.set(at(20, 2, 30)); on.app.pingLogStep();
     const r = on.app.snapshot().lineReport;
@@ -136,15 +245,16 @@ test('the page draws the card with a line to quote, and only when a reading carr
   const html = await draw({ from: NOON - 30 * 86400e3, to: NOON, watchedMin: 21600, spanMin: 43200, answered: 1295000, lost: 1135, upPct: 99.91, outages: 2, longest: { ts: at(9, 14), seconds: 1020 }, strayLost: 47, slowMin: 38, worstMs: 412 });
   assert.match(html, /Internet, last 30 days<\/span><span class="sev gl"><svg.*?<\/svg>2 outages<\/span><\/h2>/); // the card's one state, in its heading
   assert.match(html, /<b class="num">99\.91%<\/b>/);
-  assert.match(html, /the line answered 99\.91% of the time, with 2 outages, the longest 17 minutes on December 14 at 9:14\s?AM, 47 other lost pings, and slow \(over 100 ms\) for 38 minutes in all\./);
-  assert.match(html, /It covers 50% of that time/);
+  assert.match(html, /the line answered 99\.91% of the time, with 2 outages, the longest 17 minutes on December 14 at 9:14\s?AM, 47 seconds more without an answer, and slow \(over 100 ms\) for 38 minutes in all\./);
+  assert.match(html, /It covers 50% of that time/); assert.match(html, /<b>Lost pings<\/b><small style="white-space:normal">Time without an answer in all, outages included\.<\/small><\/span><span class="num">19 minutes<\/span>/);
   // the sentence to quote stays folded behind its button until it is pressed
   const first = await draw({ from: NOON - 30 * 86400e3, to: NOON, watchedMin: 21600, spanMin: 43200, answered: 1295000, lost: 1135, upPct: 99.91, outages: 2, longest: { ts: at(9, 14), seconds: 1020 }, strayLost: 47, slowMin: 38, worstMs: 412 }, []);
   assert.ok(!first.includes('the line answered')); assert.match(first, /data-tbl="quote" aria-expanded="false">One sentence to quote</);
   assert.ok(!html.includes('class="lostline"')); // a report with no times listed draws no line
   const mins = (n) => Array.from({ length: n }, (_, i) => ({ ts: NOON - (i + 1) * 3600e3, lost: i === 1 ? 2 : 1 }));
   const few = await draw({ from: NOON - 86400e3, to: NOON, watchedMin: 1440, spanMin: 1440, answered: 86396, lost: 4, upPct: 99.99, outages: 0, longest: null, strayLost: 4, slowMin: 0, worstMs: 20, strays: mins(3) });
-  assert.match(few, /class="lostline"><p class="small muted">Latest: Today, 11:00\s?AM · Today, 10:00\s?AM \(2\) · Today, 9:00\s?AM<\/p><\/div>/);
+  assert.match(few, /with no outages, 4 seconds without an answer, and never slow/);
+  assert.match(few, /class="lostline"><p class="small muted">Latest: Today, 11:00\s?AM · Today, 10:00\s?AM \(2 seconds\) · Today, 9:00\s?AM<\/p><\/div>/);
   const lots = { from: NOON - 86400e3, to: NOON, watchedMin: 1440, spanMin: 1440, answered: 86380, lost: 20, upPct: 99.97, outages: 0, longest: null, strayLost: 20, slowMin: 0, worstMs: 20, strays: mins(8) };
   const snap = createDemo({ start: NOON }).snapshot(NOON); snap.brief = makeBrief(snap); snap.coverage = coverage({ mode: 'demo' }); snap.lineReport = lots;
   const page = await loadPage(PAGE, { hash: '#activity', prefs: { style: 'plain' }, answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': snap } });

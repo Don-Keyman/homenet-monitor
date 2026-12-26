@@ -268,7 +268,9 @@ test('every netmon command the router-sender words name is one the help lists', 
 
 test('setup tells the owner to choose Cancel at the Windows box', () => {
   const bin = readText(join(ROOT, 'bin', 'netmon.js')).replaceAll("\\'", "'");
-  assert.ok(bin.includes("If Windows asks whether to allow access, choose Cancel. The monitor's page needs no rule, and the router ways need only the one narrow rule that netmon firewall-rule prints."));
+  assert.ok(bin.includes("If Windows asks whether to allow access, choose Cancel: that box would open every port of the program."));
+  assert.doesNotMatch(bin, /page needs no rule/); // phones cannot open the page without it
+  assert.ok(bin.includes('Windows Firewall has to let phones in. This prints the one line to run: netmon firewall-rule page'));
   assert.doesNotMatch(bin, /Windows may ask once/);
 });
 

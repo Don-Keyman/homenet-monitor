@@ -424,14 +424,12 @@ test('71.ids the fixture log and a log with many events in one second get the sa
     const expected = importInto(mon, text).events.map((e) => {
       const whole = Math.floor(e.ts.getTime() / 1000) * 1000;
       const same = whole + '|' + e.kind + '|' + e.title + '|' + (e.mac || ''); const k = seen.get(same) || 0; seen.set(same, k + 1);
-      const title = mon.scrubHidden(cleanText(e.title, 240));
+      const title = mon.scrubHidden(cleanText(e.idTitle ?? e.title, 240)); // a title reworded since keeps the id of its old words
       return 'e-' + hashId(whole + (k ? '#' + k : '') + '|' + e.kind + '|' + title + '|' + (e.mac ? normMac(e.mac) : ''));
     }).sort();
     assert.equal(expected.length >= 6, true, name);
     assert.deepEqual(ids(mon), expected, name);
-    assert.equal(JSON.stringify(mon.events).includes('idTs'), false);
-    assert.equal(JSON.stringify(mon.snapshot(T0).events).includes('idTs'), false);
-    assert.equal(JSON.stringify(store.recentEvents(50)).includes('idTs'), false);
+    for (const list of [mon.events, mon.snapshot(T0).events, store.recentEvents(50)]) assert.doesNotMatch(JSON.stringify(list), /idTs|idTitle/);
     assert.equal(mon.addEvents(parseLog(text, { now: NOW }).events, 'log'), 0); // the same log again adds nothing
   }
 });

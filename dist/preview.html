@@ -1188,10 +1188,11 @@ function guessActivity(d) {
 function routerGap(snap) {
   const router = (snap.links || []).find((l) => l.id === 'router'); if (!router) return null;
   const ups = online(snap).filter((d) => d.via === 'router');
-  const blind = ups.filter((d) => d.hasRate === false);
+  const others = ups.filter((d) => d.id !== 'd-pc'); // this computer measures itself, so its speed says nothing of what the router counts for each device
+  const blind = others.filter((d) => d.hasRate === false);
   const seen = ups.filter((d) => d.hasRate !== false).reduce((a, d) => [a[0] + (d.down || 0), a[1] + (d.up || 0)], [0, 0]);
   return { down: Math.max(0, Math.round((router.down || 0) - seen[0])), up: Math.max(0, Math.round((router.up || 0) - seen[1])),
-    devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: ups.length > 0 && blind.length === ups.length,
+    devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: others.length > 0 && blind.length === others.length,
     unread: Boolean(snap.router && snap.router.listing === false) }; // the router is not being read at all, so what is left over is not known to be cabled devices
 }
 const INSIDE_SAID = 125000; // 1 Mbps in bytes a second: smaller amounts of traffic inside the house are not worth a sentence
@@ -1206,12 +1207,14 @@ function insideLine(snap) {
   const a = endName(snap, n.from); const b = endName(snap, n.to);
   return a && b ? fmtBits(n.rate) + ' is moving inside the house, from ' + a + ' to ' + b + '. That is not internet traffic.' : fmtBits(n.rate) + ' is moving between devices in the house. That is not internet traffic.';
 }
+/** A house whose one box is not a gateway: nothing in it goes through a gateway's ports. */
+const oneBox = (snap) => Boolean(snap.parts) && snap.parts.gateway === 'none';
 /** Nothing gives a figure for the whole house: no gateway is read, and no router says what passes through it. */
 const onlyPc = (snap) => Boolean(snap.parts) && snap.parts.gateway !== 'on' && (snap.links || []).some((l) => l.id === 'router' && l.known === false);
 /** What is said about the internet figure itself: measured, or the sum of the gateway's ports. */
 function netLine(snap, net) {
   if (net.known === false && net.quiet !== true && snap.parts && snap.parts.gateway !== 'on') return snap.parts.pc === 'on' ? 'Only this computer is measured here. What the rest of the house is doing is not known yet.' : '';
-  if (net.known === false) return net.quiet === true ? 'There is no reading right now of what is coming in and going out through the gateway.' : 'What is coming in and going out through the gateway is not measured yet.';
+  if (net.known === false) return net.quiet === true ? `There is no reading right now of what is coming in and going out${oneBox(snap) ? '' : ' through the gateway'}.` : 'What is coming in and going out through the gateway is not measured yet.';
   const i = internetOf(snap);
   if (onlyPc(snap)) return fmtBits(net.down) + ' coming in and ' + fmtBits(net.up) + ' going out on this computer.';
   if (i) return fmtBits(net.down) + ' coming in from the internet and ' + (i.upApprox ? 'up to ' : '') + fmtBits(net.up) + ' going out.'; // up to: it may hold a little traffic between devices in the house
@@ -1226,7 +1229,7 @@ function gapLines(snap, gap, verb = 'coming in', said = false) {
   const sum = !measured; // the figure is the sum of the gateway's ports, not the internet
   // The ports' own wording, never "of what is coming in": used when inside traffic is not stated (small or not yet confirmed), because then the ports' figure can hold
   // traffic that is not internet, and whenever the figure would be more than the coming-in figure beside it.
-  const ports = (g) => measured && verb === 'coming in' && (!(measured.inside && measured.inside.known === true) || g.down > comingIn(snap));
+  const ports = (g) => measured && verb === 'coming in' && (Boolean(measured.inside && (measured.inside.small || measured.inside.pending)) || g.down > comingIn(snap));
   const up = floorName(snap, 'up');
   if (!inUp) return [gapLine(gap, verb, sum, ports(gap), up)];
   const from = endName(snap, snap.internet.inside.from);
@@ -1284,7 +1287,9 @@ function makeBrief(snap) {
     lines.push(...gapLines(snap, gap, 'coming in', Boolean(inside)));
   } else if (!onlyPc(snap) && top && top.down > 100e3 && net.down > 0 && !(internetOf(snap) && top.down > net.down)) {
     const share = Math.round((top.down / net.down) * 100);
-    lines.push(`${share >= 50 ? 'Most' : 'The largest part'} of the incoming traffic is ${who(top)} ${floorName(snap, top.floor)} (${guessActivity(top)}, ${fmtBits(top.down)}).`);
+    // This computer's own figure holds what it moves inside the house, and the router's count of the internet does not tell the two apart.
+    if (oneBox(snap) && top.id === 'd-pc') lines.push(`${who(top, true)} is the busiest right now (${guessActivity(top)}, ${fmtBits(top.down)}).`);
+    else lines.push(`${share >= 50 ? 'Most' : 'The largest part'} of the incoming traffic is ${who(top)} ${floorName(snap, top.floor)} (${guessActivity(top)}, ${fmtBits(top.down)}).`);
   }
   const upTop = [...on].sort((a, b) => (b.up || 0) - (a.up || 0))[0];
   if (upTop && upTop.up > 500e3) {
@@ -1418,8 +1423,8 @@ function answer(question, snap) {
       const t = snap.totals || {};
       const ins = insideLine(snap);
       const measured = internetOf(snap);
-      const counted = t.counted === 'internet' ? ' (from the internet)' : t.counted === 'part' ? " (part of the day counted from the internet, part through the gateway's ports)" : t.counted === 'pc' ? ' (on this computer)' : " (through the gateway's ports)";
-      const small = measured && measured.inside && measured.inside.pending === true ? (measured.upApprox ? ' Going out may include traffic between devices in the house. The next reading will tell.' : '') : measured && measured.inside && measured.inside.known !== true ? ' ' + 'Small amounts of traffic between devices in the house cannot be told apart.' : '';
+      const counted = t.counted === 'internet' ? ' (from the internet)' : t.counted === 'part' ? ` (part of the day counted from the internet, part ${oneBox(snap) ? 'on this computer alone' : "through the gateway's ports"})` : t.counted === 'pc' ? ' (on this computer)' : " (through the gateway's ports)";
+      const small = measured && measured.inside && measured.inside.pending === true ? (measured.upApprox ? ' Going out may include traffic between devices in the house. The next reading will tell.' : '') : measured && measured.inside && measured.inside.small === true ? ' ' + 'Small amounts of traffic between devices in the house cannot be told apart.' : '';
       const peak = t.peakDown ? ` Today's busiest moment so far was ${fmtBits(t.peakDown)} coming in${counted}.` : '';
       if (l.known === false) return say((l.quiet === true ? 'The internet connection has no reading right now' : 'The internet connection is not measured yet') + ', so how much is coming in and going out is not known.' + (ins ? ' ' + ins : '') + peak);
       return say((onlyPc(snap) ? `Only this computer is measured: ${fmtBits(l.down)} in and ${fmtBits(l.up)} out right now.` : measured ? 'The internet connection is up. ' + fmtBits(l.down) + ' in and ' + (measured.upApprox ? 'up to ' : '') + fmtBits(l.up) + ' out right now, from the internet.' + (measured.upWorkedOut ? ' Going out is worked out, not read directly.' : '') + small : 'The internet connection is up. ' + fmtBits(l.down) + " in and " + fmtBits(l.up) + " out through the gateway's ports right now. Some of that can be traffic between devices in the house.") + (ins ? ' ' + ins : '') + peak);
@@ -1428,21 +1433,21 @@ function answer(question, snap) {
       const t = snap.totals || {};
       const big = snap.devices.filter((d) => d.todayDown != null).sort((a, b) => (b.todayDown || 0) - (a.todayDown || 0)).slice(0, 3);
       big.forEach((d) => refs.push(d.id));
-      const how = t.counted === 'internet' ? ' from the internet' : t.counted === 'part' ? ", part of the day from the internet and part through the gateway's ports (which also count traffic between devices in the house)" : t.counted === 'pc' ? ' on this computer' : " through the gateway's ports (which also count traffic between devices in the house)";
+      const how = t.counted === 'internet' ? ' from the internet' : t.counted === 'part' ? `, part of the day from the internet and part ${oneBox(snap) ? 'on this computer alone' : "through the gateway's ports (which also count traffic between devices in the house)"}` : t.counted === 'pc' ? ' on this computer' : " through the gateway's ports (which also count traffic between devices in the house)";
       const inn = t.counted !== 'ports' && t.todayInside > 0 ? ' ' + fmtBytes(t.todayInside) + ' moved between devices in the house and is not counted as internet use.' : '';
-      return say(`So far today: ${fmtBytes(t.todayDown)} in and ${fmtBytes(t.todayUp)} out${how}.${inn}${big.length ? ` Biggest users: ${big.map((d) => `${d.name} (${fmtBytes(d.todayDown)})`).join(', ')}.` : ''}`);
+      return say(`So far today: ${t.counted === 'none' ? 'nothing has been counted for the whole house' : `${fmtBytes(t.todayDown)} in and ${fmtBytes(t.todayUp)} out${how}`}.${inn}${big.length ? ` Biggest users: ${big.map((d) => `${d.name} (${fmtBytes(d.todayDown)})`).join(', ')}.` : ''}`);
     }
     case 'who': {
       const up = on.filter((d) => d.floor === 'up'); const dn = on.filter((d) => d.floor === 'down');
       // "Not counted" is said only when no device on the router is counted online: for a few minutes after a reader stops, they still are.
       const readAt = routerRemembered(snap) ? ` The router is not being read right now; devices ${floorName(snap, 'up')} were last read ${whenOf(snap.router.lastLook, snap.ts)}.` : '';
       if (readAt && !up.length) return say(`${plural(on.length, 'device')} online. Devices ${floorName(snap, 'up')} were last read ${whenOf(snap.router.lastLook, snap.ts)}, so they are not counted. ${floorName(snap, 'down').replace(/^./, (c) => c.toUpperCase())} (${dn.length}): ${dn.map((d) => d.name).join(', ')}.`);
-      return say(`${plural(on.length, 'device')} online. ${floorName(snap, 'up').replace(/^./, (c) => c.toUpperCase())} (${up.length}): ${up.map((d) => d.name).join(', ')}. ${floorName(snap, 'down').replace(/^./, (c) => c.toUpperCase())} (${dn.length}): ${dn.map((d) => d.name).join(', ')}.${readAt}`);
+      return say(`${plural(on.length, 'device')} online. ${floorName(snap, 'up').replace(/^./, (c) => c.toUpperCase())} (${up.length}): ${up.map((d) => d.name).join(', ')}.${oneBox(snap) && !dn.length ? '' : ` ${floorName(snap, 'down').replace(/^./, (c) => c.toUpperCase())} (${dn.length}): ${dn.map((d) => d.name).join(', ')}.`}${readAt}`);
     }
     case 'events': {
       const ev = (snap.events || []).slice(0, 6);
       if (!ev.length) return say('Nothing has been logged yet.');
-      return say('Most recent:\n' + ev.map((e) => `- ${ago(e.ts, now)}: ${e.title}${e.unverified ? ' (unverified, from the live router log)' : ''}`).join('\n'));
+      return say('Most recent:\n' + ev.map((e) => `- ${ago(e.ts, now)}: ${e.title}${e.count > 1 && !e.title.startsWith(`${e.count} `) ? `, ${e.count} times` : ''}${e.unverified ? ' (unverified, from the live router log)' : ''}`).join('\n'));
     }
     default: {
       // Last of all, before the fallback: a device only the live log has heard, by its whole name. Its name is unsigned and chosen by a device, so it never wins over a question type.
@@ -1497,7 +1502,7 @@ function overnightLine(snap, hist, { now = snap.ts, always = false } = {}) {
   const bytes = pts.reduce((a, p) => a + p.down * inside(p) / 1000, 0);
   const top = pts.reduce((a, p) => (p.down > a.down ? p : a), pts[0]);
   const net = (snap.links || []).find((l) => l.id === 'internet');
-  const came = net && net.measured === false ? 'came through the gateway' : 'came in from the internet';
+  const came = oneBox(snap) ? 'came in' : net && net.measured === false ? 'came through the gateway' : 'came in from the internet';
   const quiet = bytes / ((to - from) / 1000) < 125e3; // under 1 Mbps on average
   const busiest = top.down >= 125e3 ? `, the most around ${clockOf(Math.max(from, top.t))}` : '';
   const text = quiet
@@ -1662,9 +1667,10 @@ function parseLine(line, ctx = {}) {
     const ip = (new RegExp(IP).exec(msg) || [])[1] || null;
     const count = (/at (\d+) times/i.exec(msg) || [])[1];
     const outside = ip && !isPrivateIp(ip);
-    return ev('login-fail', outside ? 'alert' : 'warn',
-      `Failed sign-in${count && count !== '1' ? 's' : ''} to the router's admin page from ${outside ? 'an outside address' : 'inside the house'}${ip ? ` (${ip})` : ''}`,
-      { ip, count: count ? Number(count) : 1, outside: !!outside });
+    const what = `sign-in${count && count !== '1' ? 's' : ''} to the router's admin page from ${outside ? 'an outside address' : 'inside the house'}${ip ? ` (${ip})` : ''}`;
+    // idTitle: the title held the number of tries until 2026-12-26, and the id is made from it, so a log saved again after that adds nothing.
+    return ev('login-fail', outside ? 'alert' : 'warn', `Failed ${what}`,
+      { idTitle: `${count ? count + ' failed' : 'Failed'} ${what}`, ip, count: count ? Number(count) : 1, outside: !!outside });
   }
   if (/^dropbear$/i.test(tag)) {
     if ((m = sshFailure(msg))) {
@@ -1793,7 +1799,7 @@ function parseLog(text, ctx = {}) {
     const ms = e.ts instanceof Date ? e.ts.getTime() : null;
     if (ms === null) continue;
     const n = inSecond.get(ms) || 0; inSecond.set(ms, n + 1);
-    const same = `${ms}|${e.kind}|${e.title}|${e.mac || ''}`; const k = repeats.get(same) || 0; repeats.set(same, k + 1);
+    const same = `${ms}|${e.kind}|${e.idTitle || e.title}|${e.mac || ''}`; const k = repeats.get(same) || 0; repeats.set(same, k + 1);
     e.idTs = k ? `${ms}#${k}` : ms;
     if (n) e.ts = new Date(ms + n);
   }
@@ -1857,7 +1863,7 @@ function collapse(events, windowMs = 10 * 60 * 1000) {
   const open = new Map();
   const linkKey = new Map(); // the open burst of each link or cable kind, by kind and cable
   for (const e of events) {
-    const key = `${e.kind}|${e.mac || ''}|${e.ip || ''}|${e.title}`;
+    const key = `${e.kind}|${e.mac || ''}|${e.ip || ''}|${e.idTitle || e.title}`; // idTitle: lines that tell different numbers of tries stay apart, as they were saved
     const cable = `${e.iface || ''}|${e.port ?? ''}`;
     if (OPPOSITE[e.kind]) { open.delete(linkKey.get(`${OPPOSITE[e.kind]}|${cable}`)); linkKey.set(`${e.kind}|${cable}`, key); }
     const prev = open.get(key);
@@ -2634,6 +2640,7 @@ try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function
 // a few words: the page tells the lines apart by it), and a plain sentence or two. The list goes out with the code, so it holds no
 // house's own names or addresses and no ticket numbers. Keep the newest 30. Nothing is fetched: an update brings its own lines.
 var NEWS=[
+ ['2026-12-26','One router: this computer is counted once','In a house with only an ASUS router, the internet figure had this computer in it twice. It now shows just what the router counts.'],
  ['2026-12-26','A stream card that is easier to read','Each session\'s length sits beside its time, and each hiccup is set apart. With a device picked, the small print is short until you open the times.'],
  ['2026-12-26','Outages told at their full length','Windows takes about five seconds to call a ping lost, and the report counted that as one. From now on, an outage shows how long it really was.'],
  ['2026-12-26','Clearer words in a house with one box','Where only this computer is measured, the page says so, and no longer speaks of a gateway that is not there.'],
@@ -2678,7 +2685,7 @@ function rate(d,u,cls){var a=rateParts(d),b=rateParts(u);
 function drate(d,cls){return d.hasRate===false?'<span class="rate nm '+(cls||'')+'">'+(d.quiet===true?'no reading right now':'not measured')+'</span>':rate(d.down,d.up,cls)}
 // A link that has not been measured yet in this run (known is false) shows a dash with the words, never a rate of zero.
 var NMW='not measured yet';
-function nmw(l){return l&&l.quiet===true?'no reading right now':NMW}
+function nmw(l){return l&&l.why?l.why:l&&l.quiet===true?'no reading right now':NMW}
 function lrate(l,cls){return l.known===false?'<span class="rate nm '+(cls||'')+'" title="'+nmw(l)+'">–<span class="vh"> '+nmw(l)+'</span></span>':rate(l.down,l.up,cls)}
 function lval(l,v){return l.known===false?'–':rtxt(v)}
 function lnm(l){return l.known===false?' title="'+nmw(l)+'"':''}
@@ -2869,6 +2876,13 @@ function liveBlock(N){
 // A house with one box: no gateway in front of the router, so the page leaves out the gateway's side. With a router the monitor cannot read, only this computer is measured.
 function part(k){var p=S.snap&&S.snap.parts;return p&&typeof p[k]==='string'?p[k]:'on'}
 function gwGone(){return part('gateway')!=='on'} // no gateway in this house, or its reader is switched off
+function oneBox(){return part('gateway')==='none'} // the router is the way out itself, so its cable carries just what the internet figure says
+function besidePc(A,ST){ // what is left of the router's internet count beside this computer, which has a line of its own
+  if(!oneBox()||ST.known===false||A.known===false)return A;
+  var d=num(A.down)-num(ST.down),u=num(A.up)-num(ST.up);
+  return d<-125e3||u<-125e3?{known:false,why:'not known: this computer moves more than the router counts from the internet'}:{down:Math.max(0,d),up:Math.max(0,u)}; // over 1 Mbps more: some of it stays in the house, so what is left cannot be told
+}
+function pcConn(st,ST){return(st&&st.id==='d-pc'&&st.conn!=='Wired'?esc(st.conn==='Wi-Fi'?'Wi-Fi':st.conn+' Wi-Fi'):'Cable')+atSpeed(ST.linkBps)}
 function rtGone(){return part('router')==='none'}
 function rtUnread(){return part('router')==='unread'}
 function pcOnly(){return gwGone()&&link('router').known===false} // nothing gives a figure for the whole house, so the big numbers are this computer's
@@ -2895,7 +2909,7 @@ function vNow(){
   if(c.alerts&&al.length)out.push('<section class="card"><h2><span>Things to look at<span class="n">'+al.length+'</span></span><a class="linkish small" href="#alerts">What it flags</a></h2>'+al.map(alertRow).join('')+'</section>');
   var left=[],right=[],ord=function(n,h){return'<div class="ord" style="order:'+n+'">'+h+'</div>'};
   if(c.house&&!lit)left.push(ord(1,houseCard()));
-  if(c.chart)right.push(ord(2,pcOnly()?chartCard(Nm('pc')+'\'s cable',[['pc',lab('pc')]]):chartCard(inet()?'Internet':'Through the gateway',[['internet',inet()?'Internet':'Everything'],['router',nm('router')],['pc',lab('pc')],['gwwifi','Gateway Wi-Fi']].filter(function(o){return o[0]!=='router'||!rtGone()}))));
+  if(c.chart)right.push(ord(2,pcOnly()?chartCard(Nm('pc')+'\'s cable',[['pc',lab('pc')]]):chartCard(inet()?'Internet':'Through the gateway',[['internet',inet()?'Internet':'Everything'],['router',nm('router')],['pc',lab('pc')],['gwwifi','Gateway Wi-Fi']].filter(function(o){return(o[0]!=='router'||!(rtGone()||oneBox()))&&(o[0]!=='gwwifi'||!oneBox())}))));
   if(c.talkers)right.push(ord(3,talkersCard()));
   if(c.totals)left.push(ord(4,totalsCard()));
   if(c.sources)left.push(ord(5,sourcesCard()));
@@ -2961,8 +2975,8 @@ function scene(c){
    (gwGone()?'<div class="hbody one">'+
     '<div class="flr down"><div class="hr head"><h3 class="fname">In the house</h3></div>'+
      '<div class="hr node par">'+lanes(ST)+'<i class="vdrop" aria-hidden="true"></i><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(Nm('router'))+'</b><small>'+(rtUnread()?'Everything passes through here. Not read yet.':routerLine(r,upOn))+'</small></span></div></div>'+
-     '<div class="hr kid more">'+lanes(ST)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
-     '<div class="hr kid">'+lanes(ST)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(rtUnread()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn,'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(A))+'</div>'+(rtUnread()?'':'<div class="wwrap">'+windowsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
+     '<div class="hr kid more">'+lanes(ST)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+     '<div class="hr kid">'+lanes(ST)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(oneBox()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn-(st&&st.via==='router'&&st.online?1:0),'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(besidePc(A,ST)))+'</div>'+(rtUnread()?'':'<div class="wwrap">'+windowsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
     '</div>':
    '<div class="hbody'+(rtGone()?' one':'')+'">'+
     '<div class="flr up"'+(rtGone()?' hidden':'')+'><div class="hr head"><h3 class="fname">'+esc(prefs.floors.up)+'</h3>'+lrate(A,'inline')+'</div>'+
@@ -2972,7 +2986,7 @@ function scene(c){
     '</div>'+
     '<div class="flr down"><div class="hr head">'+lanes(A)+'<h3 class="fname">'+esc(prefs.floors.down)+'</h3></div>'+
      '<div class="hr node par">'+lanes(N)+'<i class="vdrop" aria-hidden="true"></i><div class="nd"><span class="ic">'+ico('gateway')+'</span><span class="tx"><b>'+esc(lab('gateway'))+'</b><small>Everything passes through here</small></span>'+lanes(A,'lx')+'</div></div>'+
-     '<div class="hr kid more">'+lanes(N)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+     '<div class="hr kid more">'+lanes(N)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
      '<div class="hr kid">'+lanes(N)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>Gateway Wi-Fi</b><small>'+pl(gwOn,'device')+'</small></span>'+lrate(W)+'</div><div class="wwrap">'+windowsFor(gw)+'</div></div>'+
     '</div>')+
    '</div><div class="ground"></div>'+
@@ -2988,8 +3002,8 @@ function houseCard(){
   if(gwGone())return '<section class="card house" aria-label="House map">'+
    '<div class="floor"><div class="rw tagrow noline"><span class="floor-tag">In the house</span></div>'+
     '<div class="rw node first flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(Nm('router'))+'</b><small>'+(rtUnread()?'Everything passes through here. Not read yet.':routerLine(r,upOn))+'</small></span></div></div>'+
-    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
-    '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(rtUnread()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn,'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(A))+'</div>'+(rtUnread()?'':'<div style="margin-top:10px">'+chipsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
+    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+    '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(oneBox()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn-(st&&st.via==='router'&&st.online?1:0),'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(besidePc(A,ST)))+'</div>'+(rtUnread()?'':'<div style="margin-top:10px">'+chipsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
    '</div>'+
    '<div class="inet"><div class="rw node last flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span></div></div></div>'+
   '</section>';
@@ -3001,7 +3015,7 @@ function houseCard(){
    '</div>'+
    '<div class="floor"><div class="rw tagrow flow" style="'+spd(A)+'"><span class="floor-tag">'+esc(prefs.floors.down)+'</span></div>'+
     '<div class="rw node flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('gateway')+'</span><span class="tx"><b>'+esc(lab('gateway'))+'</b><small>Everything passes through here</small></span>'+lrate(N)+'</div></div>'+
-    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
     '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>Gateway Wi-Fi</b><small>'+gwOn+' devices</small></span>'+lrate(W)+'</div><div style="margin-top:10px">'+chipsFor(gw)+'</div></div>'+
    '</div>'+
    '<div class="inet"><div class="rw node last flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span>'+spark(N.spark)+lrate(N)+'</div></div></div>'+
@@ -3033,7 +3047,7 @@ function countedWord(t){return t.counted==='none'?'not measured':t.counted==='pc
 function totalsCard(){
   var t=S.snap.totals||{},a=bytes(t.todayDown).split(' '),b=bytes(t.todayUp).split(' '),p=rateParts(t.peakDown),on=S.snap.devices.filter(function(d){return d.online}).length,st=S.snap.devices.filter(function(d){return d.stale}).length,hd=S.snap.devices.filter(function(d){return d.heardOnly}).length,rt=S.snap.router||{};
   if(t.counted==='none'){a=b=p=['–',''];t={counted:'none'}}
-  return '<div class="tw"><div class="tiles">'+tile('In today',a[0],a[1],countedWord(t))+tile('Out today',b[0],b[1],t.todayInside>0&&t.counted!=='ports'?'plus '+bytes(t.todayInside)+' inside the house, not counted':'')+tile(t.counted==='internet'||t.counted==='pc'||t.counted==='none'?'Peak in today':t.counted==='part'?'Peak in today (part from all ports)':'Peak in today, all ports',p[0],p[1],t.peakAt?'at '+clock(t.peakAt):'')+tile('Devices online',on+'','',S.snap.devices.length-on-st+' offline'+(st-hd?' · '+(st-hd)+' '+prefs.floors.up.toLowerCase()+' as of '+lookWhen(rt.lastLook):'')+(hd?' · '+hd+' '+prefs.floors.up.toLowerCase()+' heard in the live log, not checked':''))+'</div></div>';
+  return '<div class="tw"><div class="tiles">'+tile('In today',a[0],a[1],countedWord(t))+tile('Out today',b[0],b[1],t.todayInside>0&&t.counted!=='ports'?'plus '+bytes(t.todayInside)+' inside the house, not counted':'')+tile(t.counted==='internet'||t.counted==='pc'||t.counted==='none'?'Peak in today':t.counted==='part'?oneBox()?'Peak in today':'Peak in today (part from all ports)':'Peak in today, all ports',p[0],p[1],t.peakAt?'at '+clock(t.peakAt):'')+tile('Devices online',on+'','',S.snap.devices.length-on-st+' offline'+(st-hd?' · '+(st-hd)+' '+prefs.floors.up.toLowerCase()+' as of '+lookWhen(rt.lastLook):'')+(hd?' · '+hd+' '+prefs.floors.up.toLowerCase()+' heard in the live log, not checked':''))+'</div></div>';
 }
 // Claude usage: the month's API credit, how much is used and how much is left to use. Drawn only when a reading carries it.
 // The bars are the accent colour: blue and orange stay for traffic coming in and going out.
@@ -3455,9 +3469,9 @@ function pRouter(){
     tiles:rateTiles(A).concat((unread?(lf&&lf.cpuPct!=null?[tile('Processor',num(lf.cpuPct)+'','%',lookAt(r.lastLook)).replace('card tile','card tile rem')]:young?[tile('Processor','–','','Not read yet')]:[]):[tile('Processor',r.cpuPct!=null?num(r.cpuPct)+'':'–',r.cpuPct!=null?'%':'',r.cpuPct!=null?'busy':'Not read yet')]).concat([r.listing===false?tile('Devices on it','–','',r.lastLook!=null?'Last full look '+lookWhen(r.lastLook)+': '+lookCount(r):'Never read'):tile('Devices on it',on+'','',(ups.length-on)+' offline')])),
     left:[waysCard(),listCard('Radios and cabled ports',r.listing===false?(r.lastLook!=null?lastLookRows(r,ups):[]).concat(heardRows(ups)):groupRows(r,ups),read?'The router has not given speeds for each radio yet.':'Speeds for each radio show once the monitor reads the router.',' <a class="linkish small" href="#sees">What that takes</a>','wifi'),
           listCard('Devices on the router',ups.slice().sort(busiest).map(devRow),read?'The router lists no devices right now.':'The device list shows once the monitor reads the router.','','devices')],
-    right:[chartCard('The cable to the router',[['router','Router run']]),about,wifiNumbersCard(r),
+    right:[chartCard(oneBox()?'The router\'s internet cable':'The cable to the router',[['router','Router run']]),about,wifiNumbersCard(r),
            eventsCard('From the router lately','router','Nothing from the router yet. A saved router log can be read on the Activity screen.')],
-    note:'In and out at the top are for the cable between the gateway and the router. The router does not count traffic one by one for devices cabled into it.'});
+    note:(oneBox()?'In and out at the top are what the router counts on its internet cable. What this computer moves inside the house is not told apart, so a copy at home can make everything else read low.':'In and out at the top are for the cable between the gateway and the router.')+' The router does not count traffic one by one for devices cabled into it.'});
 }
 // The Router page in a one-box house whose router the monitor has no reader for: what works here, and which makes it can read.
 function pRouterOne(){
@@ -3502,7 +3516,7 @@ function evRow(e){
     '<div class="meta">'+sev(e.severity)+'<span>'+esc(src)+'</span>'+(num(e.count)>1?'<span class="cnt">×'+num(e.count)+'</span>':'')+(e.unverified===true?'<span class="cnt" title="From the router\'s live log, which has no way to prove who sent a line.">unverified</span>':'')+(d?'<button class="linkish" data-dev="'+esc(d.id)+'">'+esc(d.name)+'</button>':'')+'</div></div></div>';
 }
 function vActivity(){
-  var ev=(S.snap.events||[]).slice();if(S.imported)ev=ev.concat(S.imported.events.filter(function(i){return!ev.some(function(e){return e.source==='log'&&e.ts===i.ts&&e.kind===i.kind&&num(e.count)>=num(i.count)})})); // the monitor keeps what it read, so most of them are in its own list already
+  var ev=(S.snap.events||[]).slice();if(S.imported)ev=ev.concat(S.imported.events.filter(function(i){return!ev.some(function(e){return e.id===i.id&&num(e.count)>=num(i.count)})})); // the monitor keeps what it read, so most of them are in its own list already
   ev.sort(function(a,b){return b.ts-a.ts});
   var f=S.act,fs=[['all','Everything'],['look','Needs a look'],['router','Router'],['gateway','Gateway'],['pc',lab('pc')]];
   fs=fs.filter(function(x){return!((x[0]==='gateway'&&gwGone())||(x[0]==='router'&&rtGone()))});
@@ -3868,7 +3882,7 @@ document.addEventListener('change',function(e){
   else if(t.id==='logfile'&&t.files&&t.files[0]){
     var fr=new FileReader();fr.onload=function(){backend.importLog(String(fr.result)).then(function(r){
       if(!r.events.length){S.impErr=num(r.future)?'Every event in that file is dated later than now, so none was read. Check the clock and time zone set on the router.':'No router events were found in that file. Pick the .txt or .log file you saved from the router.';return render()}
-      r.events.forEach(function(ev,i){ev.id='imp'+i;ev.source='log'});S.imported=r;S.impErr=null;S.act='log';render()},function(){S.impErr='That file could not be read as a router log. Pick the .txt or .log file you saved from the router.';render()})};
+      r.events.forEach(function(ev,i){ev.id=ev.id||'imp'+i;ev.source='log'});S.imported=r;S.impErr=null;S.act='log';render()},function(){S.impErr='That file could not be read as a router log. Pick the .txt or .log file you saved from the router.';render()})};
     fr.readAsText(t.files[0]);
   }
 });

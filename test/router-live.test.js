@@ -109,7 +109,7 @@ test('the trust command stops with words, and opens nothing, when the settings o
     // a router whose secure page is shut: plain words, where to look, and the question is never asked
     await r.stop(); const out4 = [];
     const shut = await trustRouter({ config, print: (l) => out4.push(l), ask: async () => assert.fail('nothing to compare'), save: () => assert.fail('nothing to save'), networks: () => [LOOPBACK_NET], houseAddress: () => true });
-    assert.deepEqual(shut, { saved: false, why: 'no-answer' }); assert.match(out4.join('\n'), /did not answer at that address, so nothing was saved[\s\S]*secure page is switched off/);
+    assert.deepEqual(shut, { saved: false, why: 'no-answer' }); assert.match(out4.join('\n'), /did not answer at that address, so nothing was saved[\s\S]*check the address and the port[\s\S]*secure page may be switched off/);
   } finally { tls.connect = real; await r.stop(); }
 });
 

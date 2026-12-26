@@ -53,7 +53,7 @@ The router's own fingerprint is shown here only after you answer, and only if it
 A phone's browser usually cannot show this, so use a computer.`;
 
 /** What to look at when the router's secure page does not answer. The menu names are the ones most ASUS routers use. */
-export const notAnswering = (where) => `Open ${where} in your browser. If that does not open either, the router's secure page is switched off. On most ASUS routers it is under Administration, System, as HTTPS or BOTH. Changing it is your own choice.`;
+export const notAnswering = (where) => `Open ${where} in your browser. If that does not open either, check the address and the port. If both are right, the router's secure page may be switched off. On most ASUS routers it is under Administration, System, as HTTPS or BOTH, and its port is shown there too. Changing it is your own choice.`;
 const NOT_ANSWERING = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNRESET']);
 
 /** The whole of `netmon router-pin --trust`, so that a test can call it. */

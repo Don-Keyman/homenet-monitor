@@ -24,6 +24,14 @@ test('a full history is exactly the days it keeps, and one missed day shows', ()
   fill(9); assert.equal(store.daysKept(30, T), 29); fill(null); assert.equal(store.daysKept(30, T), 30);
 });
 
+test('the days are the calendar\'s: a clock change in the stretch does not add or drop one', (t) => {
+  const was = process.env.TZ; process.env.TZ = 'America/Chicago'; t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  for (const [now, what] of [[new Date(2026, 2, 20, 0, 30), 'just after midnight, clocks forward on the 8th'], [new Date(2026, 10, 10, 23, 30), 'just before midnight, clocks back on the 1st']]) {
+    const store = new Store(); for (let back = 0; back <= 40; back++) store.set(`totals:${dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 12).getTime())}`, { todayDown: 1 });
+    assert.equal(store.daysKept(30, now.getTime()), 30, what);
+  }
+});
+
 test('the page says the days in plain words, and an older monitor that does not send them reads as before', async () => {
   const says = async (self) => {
     const snap = createDemo({ start: Date.now() }).snapshot(Date.now()); snap.self = { ...snap.self, ...self };

@@ -116,6 +116,7 @@ try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function
 // a few words: the page tells the lines apart by it), and a plain sentence or two. The list goes out with the code, so it holds no
 // house's own names or addresses and no ticket numbers. Keep the newest 30. Nothing is fetched: an update brings its own lines.
 var NEWS=[
+ ['2026-12-26','One router: this computer is counted once','In a house with only an ASUS router, the internet figure had this computer in it twice. It now shows just what the router counts.'],
  ['2026-12-26','A stream card that is easier to read','Each session\'s length sits beside its time, and each hiccup is set apart. With a device picked, the small print is short until you open the times.'],
  ['2026-12-26','Outages told at their full length','Windows takes about five seconds to call a ping lost, and the report counted that as one. From now on, an outage shows how long it really was.'],
  ['2026-12-26','Clearer words in a house with one box','Where only this computer is measured, the page says so, and no longer speaks of a gateway that is not there.'],
@@ -160,7 +161,7 @@ function rate(d,u,cls){var a=rateParts(d),b=rateParts(u);
 function drate(d,cls){return d.hasRate===false?'<span class="rate nm '+(cls||'')+'">'+(d.quiet===true?'no reading right now':'not measured')+'</span>':rate(d.down,d.up,cls)}
 // A link that has not been measured yet in this run (known is false) shows a dash with the words, never a rate of zero.
 var NMW='not measured yet';
-function nmw(l){return l&&l.quiet===true?'no reading right now':NMW}
+function nmw(l){return l&&l.why?l.why:l&&l.quiet===true?'no reading right now':NMW}
 function lrate(l,cls){return l.known===false?'<span class="rate nm '+(cls||'')+'" title="'+nmw(l)+'">–<span class="vh"> '+nmw(l)+'</span></span>':rate(l.down,l.up,cls)}
 function lval(l,v){return l.known===false?'–':rtxt(v)}
 function lnm(l){return l.known===false?' title="'+nmw(l)+'"':''}
@@ -351,6 +352,13 @@ function liveBlock(N){
 // A house with one box: no gateway in front of the router, so the page leaves out the gateway's side. With a router the monitor cannot read, only this computer is measured.
 function part(k){var p=S.snap&&S.snap.parts;return p&&typeof p[k]==='string'?p[k]:'on'}
 function gwGone(){return part('gateway')!=='on'} // no gateway in this house, or its reader is switched off
+function oneBox(){return part('gateway')==='none'} // the router is the way out itself, so its cable carries just what the internet figure says
+function besidePc(A,ST){ // what is left of the router's internet count beside this computer, which has a line of its own
+  if(!oneBox()||ST.known===false||A.known===false)return A;
+  var d=num(A.down)-num(ST.down),u=num(A.up)-num(ST.up);
+  return d<-125e3||u<-125e3?{known:false,why:'not known: this computer moves more than the router counts from the internet'}:{down:Math.max(0,d),up:Math.max(0,u)}; // over 1 Mbps more: some of it stays in the house, so what is left cannot be told
+}
+function pcConn(st,ST){return(st&&st.id==='d-pc'&&st.conn!=='Wired'?esc(st.conn==='Wi-Fi'?'Wi-Fi':st.conn+' Wi-Fi'):'Cable')+atSpeed(ST.linkBps)}
 function rtGone(){return part('router')==='none'}
 function rtUnread(){return part('router')==='unread'}
 function pcOnly(){return gwGone()&&link('router').known===false} // nothing gives a figure for the whole house, so the big numbers are this computer's
@@ -377,7 +385,7 @@ function vNow(){
   if(c.alerts&&al.length)out.push('<section class="card"><h2><span>Things to look at<span class="n">'+al.length+'</span></span><a class="linkish small" href="#alerts">What it flags</a></h2>'+al.map(alertRow).join('')+'</section>');
   var left=[],right=[],ord=function(n,h){return'<div class="ord" style="order:'+n+'">'+h+'</div>'};
   if(c.house&&!lit)left.push(ord(1,houseCard()));
-  if(c.chart)right.push(ord(2,pcOnly()?chartCard(Nm('pc')+'\'s cable',[['pc',lab('pc')]]):chartCard(inet()?'Internet':'Through the gateway',[['internet',inet()?'Internet':'Everything'],['router',nm('router')],['pc',lab('pc')],['gwwifi','Gateway Wi-Fi']].filter(function(o){return o[0]!=='router'||!rtGone()}))));
+  if(c.chart)right.push(ord(2,pcOnly()?chartCard(Nm('pc')+'\'s cable',[['pc',lab('pc')]]):chartCard(inet()?'Internet':'Through the gateway',[['internet',inet()?'Internet':'Everything'],['router',nm('router')],['pc',lab('pc')],['gwwifi','Gateway Wi-Fi']].filter(function(o){return(o[0]!=='router'||!(rtGone()||oneBox()))&&(o[0]!=='gwwifi'||!oneBox())}))));
   if(c.talkers)right.push(ord(3,talkersCard()));
   if(c.totals)left.push(ord(4,totalsCard()));
   if(c.sources)left.push(ord(5,sourcesCard()));
@@ -443,8 +451,8 @@ function scene(c){
    (gwGone()?'<div class="hbody one">'+
     '<div class="flr down"><div class="hr head"><h3 class="fname">In the house</h3></div>'+
      '<div class="hr node par">'+lanes(ST)+'<i class="vdrop" aria-hidden="true"></i><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(Nm('router'))+'</b><small>'+(rtUnread()?'Everything passes through here. Not read yet.':routerLine(r,upOn))+'</small></span></div></div>'+
-     '<div class="hr kid more">'+lanes(ST)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
-     '<div class="hr kid">'+lanes(ST)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(rtUnread()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn,'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(A))+'</div>'+(rtUnread()?'':'<div class="wwrap">'+windowsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
+     '<div class="hr kid more">'+lanes(ST)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+     '<div class="hr kid">'+lanes(ST)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(oneBox()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn-(st&&st.via==='router'&&st.online?1:0),'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(besidePc(A,ST)))+'</div>'+(rtUnread()?'':'<div class="wwrap">'+windowsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
     '</div>':
    '<div class="hbody'+(rtGone()?' one':'')+'">'+
     '<div class="flr up"'+(rtGone()?' hidden':'')+'><div class="hr head"><h3 class="fname">'+esc(prefs.floors.up)+'</h3>'+lrate(A,'inline')+'</div>'+
@@ -454,7 +462,7 @@ function scene(c){
     '</div>'+
     '<div class="flr down"><div class="hr head">'+lanes(A)+'<h3 class="fname">'+esc(prefs.floors.down)+'</h3></div>'+
      '<div class="hr node par">'+lanes(N)+'<i class="vdrop" aria-hidden="true"></i><div class="nd"><span class="ic">'+ico('gateway')+'</span><span class="tx"><b>'+esc(lab('gateway'))+'</b><small>Everything passes through here</small></span>'+lanes(A,'lx')+'</div></div>'+
-     '<div class="hr kid more">'+lanes(N)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+     '<div class="hr kid more">'+lanes(N)+'<span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
      '<div class="hr kid">'+lanes(N)+'<div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>Gateway Wi-Fi</b><small>'+pl(gwOn,'device')+'</small></span>'+lrate(W)+'</div><div class="wwrap">'+windowsFor(gw)+'</div></div>'+
     '</div>')+
    '</div><div class="ground"></div>'+
@@ -470,8 +478,8 @@ function houseCard(){
   if(gwGone())return '<section class="card house" aria-label="House map">'+
    '<div class="floor"><div class="rw tagrow noline"><span class="floor-tag">In the house</span></div>'+
     '<div class="rw node first flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(Nm('router'))+'</b><small>'+(rtUnread()?'Everything passes through here. Not read yet.':routerLine(r,upOn))+'</small></span></div></div>'+
-    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
-    '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(rtUnread()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn,'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(A))+'</div>'+(rtUnread()?'':'<div style="margin-top:10px">'+chipsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
+    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+    '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>'+(oneBox()?'Everything else':'On the router')+'</b><small>'+(rtUnread()?'Not seen from this computer':pl(upOn-(st&&st.via==='router'&&st.online?1:0),'device'))+'</small></span>'+(rtUnread()?lrate({known:false},'nil'):lrate(besidePc(A,ST)))+'</div>'+(rtUnread()?'':'<div style="margin-top:10px">'+chipsFor(up.filter(function(d){return!st||d.id!==st.id}))+'</div>')+'</div>'+
    '</div>'+
    '<div class="inet"><div class="rw node last flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span></div></div></div>'+
   '</section>';
@@ -483,7 +491,7 @@ function houseCard(){
    '</div>'+
    '<div class="floor"><div class="rw tagrow flow" style="'+spd(A)+'"><span class="floor-tag">'+esc(prefs.floors.down)+'</span></div>'+
     '<div class="rw node flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('gateway')+'</span><span class="tx"><b>'+esc(lab('gateway'))+'</b><small>Everything passes through here</small></span>'+lrate(N)+'</div></div>'+
-    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>Cable'+atSpeed(ST.linkBps)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
+    '<div class="rw kid more flow" style="'+spd(N)+'"><span class="stem"></span>'+(st?'<button class="nd" data-dev="'+esc(st.id)+'">':'<div class="nd">')+'<span class="ic">'+ico('pc')+'</span><span class="tx"><b>'+esc(st?st.name:lab('pc'))+'</b><small>'+pcConn(st,ST)+'</small></span>'+lrate(ST)+(st?'</button>':'</div>')+'</div>'+
     '<div class="rw kid flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('wifi')+'</span><span class="tx"><b>Gateway Wi-Fi</b><small>'+gwOn+' devices</small></span>'+lrate(W)+'</div><div style="margin-top:10px">'+chipsFor(gw)+'</div></div>'+
    '</div>'+
    '<div class="inet"><div class="rw node last flow" style="'+spd(N)+'"><div class="nd"><span class="ic">'+ico('globe')+'</span><span class="tx"><b>Internet</b><small>Your internet line</small></span>'+spark(N.spark)+lrate(N)+'</div></div></div>'+
@@ -515,7 +523,7 @@ function countedWord(t){return t.counted==='none'?'not measured':t.counted==='pc
 function totalsCard(){
   var t=S.snap.totals||{},a=bytes(t.todayDown).split(' '),b=bytes(t.todayUp).split(' '),p=rateParts(t.peakDown),on=S.snap.devices.filter(function(d){return d.online}).length,st=S.snap.devices.filter(function(d){return d.stale}).length,hd=S.snap.devices.filter(function(d){return d.heardOnly}).length,rt=S.snap.router||{};
   if(t.counted==='none'){a=b=p=['–',''];t={counted:'none'}}
-  return '<div class="tw"><div class="tiles">'+tile('In today',a[0],a[1],countedWord(t))+tile('Out today',b[0],b[1],t.todayInside>0&&t.counted!=='ports'?'plus '+bytes(t.todayInside)+' inside the house, not counted':'')+tile(t.counted==='internet'||t.counted==='pc'||t.counted==='none'?'Peak in today':t.counted==='part'?'Peak in today (part from all ports)':'Peak in today, all ports',p[0],p[1],t.peakAt?'at '+clock(t.peakAt):'')+tile('Devices online',on+'','',S.snap.devices.length-on-st+' offline'+(st-hd?' · '+(st-hd)+' '+prefs.floors.up.toLowerCase()+' as of '+lookWhen(rt.lastLook):'')+(hd?' · '+hd+' '+prefs.floors.up.toLowerCase()+' heard in the live log, not checked':''))+'</div></div>';
+  return '<div class="tw"><div class="tiles">'+tile('In today',a[0],a[1],countedWord(t))+tile('Out today',b[0],b[1],t.todayInside>0&&t.counted!=='ports'?'plus '+bytes(t.todayInside)+' inside the house, not counted':'')+tile(t.counted==='internet'||t.counted==='pc'||t.counted==='none'?'Peak in today':t.counted==='part'?oneBox()?'Peak in today':'Peak in today (part from all ports)':'Peak in today, all ports',p[0],p[1],t.peakAt?'at '+clock(t.peakAt):'')+tile('Devices online',on+'','',S.snap.devices.length-on-st+' offline'+(st-hd?' · '+(st-hd)+' '+prefs.floors.up.toLowerCase()+' as of '+lookWhen(rt.lastLook):'')+(hd?' · '+hd+' '+prefs.floors.up.toLowerCase()+' heard in the live log, not checked':''))+'</div></div>';
 }
 // Claude usage: the month's API credit, how much is used and how much is left to use. Drawn only when a reading carries it.
 // The bars are the accent colour: blue and orange stay for traffic coming in and going out.
@@ -937,9 +945,9 @@ function pRouter(){
     tiles:rateTiles(A).concat((unread?(lf&&lf.cpuPct!=null?[tile('Processor',num(lf.cpuPct)+'','%',lookAt(r.lastLook)).replace('card tile','card tile rem')]:young?[tile('Processor','–','','Not read yet')]:[]):[tile('Processor',r.cpuPct!=null?num(r.cpuPct)+'':'–',r.cpuPct!=null?'%':'',r.cpuPct!=null?'busy':'Not read yet')]).concat([r.listing===false?tile('Devices on it','–','',r.lastLook!=null?'Last full look '+lookWhen(r.lastLook)+': '+lookCount(r):'Never read'):tile('Devices on it',on+'','',(ups.length-on)+' offline')])),
     left:[waysCard(),listCard('Radios and cabled ports',r.listing===false?(r.lastLook!=null?lastLookRows(r,ups):[]).concat(heardRows(ups)):groupRows(r,ups),read?'The router has not given speeds for each radio yet.':'Speeds for each radio show once the monitor reads the router.',' <a class="linkish small" href="#sees">What that takes</a>','wifi'),
           listCard('Devices on the router',ups.slice().sort(busiest).map(devRow),read?'The router lists no devices right now.':'The device list shows once the monitor reads the router.','','devices')],
-    right:[chartCard('The cable to the router',[['router','Router run']]),about,wifiNumbersCard(r),
+    right:[chartCard(oneBox()?'The router\'s internet cable':'The cable to the router',[['router','Router run']]),about,wifiNumbersCard(r),
            eventsCard('From the router lately','router','Nothing from the router yet. A saved router log can be read on the Activity screen.')],
-    note:'In and out at the top are for the cable between the gateway and the router. The router does not count traffic one by one for devices cabled into it.'});
+    note:(oneBox()?'In and out at the top are what the router counts on its internet cable. What this computer moves inside the house is not told apart, so a copy at home can make everything else read low.':'In and out at the top are for the cable between the gateway and the router.')+' The router does not count traffic one by one for devices cabled into it.'});
 }
 // The Router page in a one-box house whose router the monitor has no reader for: what works here, and which makes it can read.
 function pRouterOne(){
@@ -984,7 +992,7 @@ function evRow(e){
     '<div class="meta">'+sev(e.severity)+'<span>'+esc(src)+'</span>'+(num(e.count)>1?'<span class="cnt">×'+num(e.count)+'</span>':'')+(e.unverified===true?'<span class="cnt" title="From the router\'s live log, which has no way to prove who sent a line.">unverified</span>':'')+(d?'<button class="linkish" data-dev="'+esc(d.id)+'">'+esc(d.name)+'</button>':'')+'</div></div></div>';
 }
 function vActivity(){
-  var ev=(S.snap.events||[]).slice();if(S.imported)ev=ev.concat(S.imported.events.filter(function(i){return!ev.some(function(e){return e.source==='log'&&e.ts===i.ts&&e.kind===i.kind&&num(e.count)>=num(i.count)})})); // the monitor keeps what it read, so most of them are in its own list already
+  var ev=(S.snap.events||[]).slice();if(S.imported)ev=ev.concat(S.imported.events.filter(function(i){return!ev.some(function(e){return e.id===i.id&&num(e.count)>=num(i.count)})})); // the monitor keeps what it read, so most of them are in its own list already
   ev.sort(function(a,b){return b.ts-a.ts});
   var f=S.act,fs=[['all','Everything'],['look','Needs a look'],['router','Router'],['gateway','Gateway'],['pc',lab('pc')]];
   fs=fs.filter(function(x){return!((x[0]==='gateway'&&gwGone())||(x[0]==='router'&&rtGone()))});
@@ -1350,7 +1358,7 @@ document.addEventListener('change',function(e){
   else if(t.id==='logfile'&&t.files&&t.files[0]){
     var fr=new FileReader();fr.onload=function(){backend.importLog(String(fr.result)).then(function(r){
       if(!r.events.length){S.impErr=num(r.future)?'Every event in that file is dated later than now, so none was read. Check the clock and time zone set on the router.':'No router events were found in that file. Pick the .txt or .log file you saved from the router.';return render()}
-      r.events.forEach(function(ev,i){ev.id='imp'+i;ev.source='log'});S.imported=r;S.impErr=null;S.act='log';render()},function(){S.impErr='That file could not be read as a router log. Pick the .txt or .log file you saved from the router.';render()})};
+      r.events.forEach(function(ev,i){ev.id=ev.id||'imp'+i;ev.source='log'});S.imported=r;S.impErr=null;S.act='log';render()},function(){S.impErr='That file could not be read as a router log. Pick the .txt or .log file you saved from the router.';render()})};
     fr.readAsText(t.files[0]);
   }
 });

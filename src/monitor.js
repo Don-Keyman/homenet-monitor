@@ -27,6 +27,7 @@ const BB_LATE_MS = 3000; // a broadband answer that took longer than this, or ca
 const NOISE_BPS = 125000; // 1 Mbps: the least that is told apart from timing noise between two pages
 const NOISE_SHARE = 0.1; // or this share of what the ports sent out, if that is more
 const TX_ALIVE_BPS = 1000; // bytes a second: the broadband page's send count only counts as moving above this (on the gateway measured it does not move at all)
+const FIRST_COUNT_MS = 3 * 60e3; // a house whose one box is the router: how long after a start the router's first count of the internet is waited for before this computer alone is counted
 const WAIT_PASSES = 3; // while the gateway's own count is switched on, the internet figure waits for a split for this many gateway passes in a row without one; from the next pass it falls back to the sum of the ports
 const MAX_EVENTS = 400; // believed events kept in memory
 const MAX_UNVERIFIED = 200; // live-log events kept in memory, besides those
@@ -242,6 +243,7 @@ export class Monitor {
     this.split = null; // the last read's split of the gateway's traffic into internet and inside the house, or null when the broadband count was not usable
     this.insideNow = { rate: 0, from: null, to: null, known: false };
     this.held = null; // the pending pass whose going-out and inside amounts wait one pass: { sp, up, inside, steps } in bytes; steps are the history steps written for it, so the chart can follow the settlement
+    this.startedAt = now();
     this.routerWanSeen = false; // the router has given WAN counts at least once in this run
     this.bbGivenUp = false; // the gateway reader has given up the broadband page: the wait for a split is over
     this.gwAnswered = false; this.routerPortSeen = false; this.pcPortSeen = false; // the gateway has answered at least once, and said which port is the router's, and which is this computer's, in its last answer
@@ -721,7 +723,10 @@ export class Monitor {
     return { ...ev, title: name + ev.title.slice(as.length) };
   }
 
-  /** Events from the log translator, the live log listener, or this class itself. */
+  /** Whether the sum of the ports is the house's traffic, not this computer's alone. In a house with one box that is no gateway it is only ever this computer's: the router's count is not a sum. */
+  readsHouse() { const gw = partsOf(this.cfg).gateway; return gw === 'on' || (gw === 'off' && this.routerWanSeen); }
+
+  /** Events from the log translator, the live log listener, or this class itself. Each is given the id it is kept under. */
   addEvents(list, source = 'router') {
     const fresh = [];
     const live = source === 'syslog'; // the live log is unsigned: its events are marked, kept at notice level at most, and limited per day
@@ -733,13 +738,14 @@ export class Monitor {
       const ts = e.ts instanceof Date ? e.ts.getTime() : (e.ts || this.clock());
       const title = this.scrubHidden(cleanText(e.title, 240)); if (!title) continue;
       const ev = {
-        id: e.id || `e-${hashId(`${e.idTs ?? ts}|${e.kind}|${title}|${mac || ''}`)}`,
+        id: e.id || `e-${hashId(`${e.idTs ?? ts}|${e.kind}|${e.idTitle ? this.scrubHidden(cleanText(e.idTitle, 240)) : title}|${mac || ''}`)}`,
         ts, source, kind: String(e.kind || 'note').slice(0, 40), severity: e.severity || 'info',
         title, detail: this.scrubHidden(cleanText(e.detail, 300)), device: e.device || (mac ? idOf(mac) : null), count: e.count || 1,
       };
       if (typeof e.as === 'string') { const as = this.scrubHidden(cleanText(e.as, 240)); if (as && title.startsWith(as)) ev.as = as; } // the name that is in the title, so the page's name can stand in for it later
       if (ev.kind === 'wifi-join' && BAND_NAMES.includes(e.band)) ev.band = e.band; // only a band name from the list; it is a hint and never sets a device's band
       if (live) { ev.unverified = true; if (ev.severity === 'alert' || ev.severity === 'warn') ev.severity = 'notice'; }
+      e.id = ev.id;
       if (this.eventIds.has(ev.id)) continue;
       if (gw) { if (this.gwKept >= GATEWAY_NEW_PER_DAY) { this.gwDropped++; continue; } this.gwKept++; }
       if (live) { if (this.liveKept >= LIVE_LOG_PER_DAY) { this.liveDropped++; continue; } this.liveKept++; }
@@ -883,15 +889,15 @@ export class Monitor {
   totalsView() {
     const t = this.totals;
     // 'none': nothing was counted today (no gateway is read), so the page shows a dash, never a zero.
-    const counted = t.measuredSec > 0 && t.portsSec === 0 ? 'internet' : t.measuredSec > 0 ? 'part' : t.portsSec > 0 ? (partsOf(this.cfg).gateway !== 'on' && !this.routerWanSeen ? 'pc' : 'ports') : 'none';
+    const counted = t.measuredSec > 0 && t.portsSec === 0 ? 'internet' : t.measuredSec > 0 ? 'part' : t.portsSec > 0 ? (t.house || this.readsHouse() ? 'ports' : 'pc') : 'none';
     return { todayDown: Math.round(t.todayDown), todayUp: Math.round(t.todayUp), todayInside: Math.round(t.todayInside), peakDown: t.peakDown, peakAt: t.peakAt, counted };
   }
-  /** Whether the internet figure is the gateway's own count, and the traffic that stayed inside the house. */
+  /** Whether the internet figure is the gateway's own count (or the router's, where that is the one box), and the traffic that stayed inside the house. */
   internetView() {
     const m = this.link.internet.measured === true; const n = this.insideNow;
     // Inside traffic is only given as a figure when it is stated. Pending (over the margin once, not yet confirmed) carries its figure, named as unconfirmed by the flag.
     // Otherwise there is no figure at all: not zero, but "too small to tell apart" when measured, and nothing when not.
-    const inside = m && n.known ? { known: true, rate: Math.round(n.rate), ...(n.from && n.to ? { from: n.from, to: n.to } : {}) } : m && n.pending ? { known: false, pending: true, rate: Math.round(n.pendingRate) } : m ? { known: false, small: true } : { known: false };
+    const inside = m && n.known ? { known: true, rate: Math.round(n.rate), ...(n.from && n.to ? { from: n.from, to: n.to } : {}) } : m && n.pending ? { known: false, pending: true, rate: Math.round(n.pendingRate) } : m && !this.link.internet.byRouter ? { known: false, small: true } : { known: false }; // the router's count of the internet says nothing of the inside
     return { measured: m, upWorkedOut: m && this.link.internet.upWorkedOut === true, upApprox: m && this.link.internet.upApprox === true, inside };
   }
 
@@ -930,7 +936,7 @@ export class Monitor {
     const measured = Boolean(sp) && now - sp.at <= Math.max(staleMs, ((gwSrc && gwSrc.expectMs) || 0) + 30e3);
     if (measured) {
       L.internet.had = true;
-      Object.assign(L.internet, { down: sp.down, up: sp.up, known: true, measured: true, upWorkedOut: sp.upWorkedOut, upApprox: sp.upApprox });
+      Object.assign(L.internet, { down: sp.down, up: sp.up, known: true, measured: true, byRouter: false, upWorkedOut: sp.upWorkedOut, upApprox: sp.upApprox });
       // The chart and the inside total only ever see a stated figure: a pending one is kept apart, as pendingRate.
       this.insideNow = { rate: sp.stated ? sp.inside : 0, from: sp.from, to: sp.to, known: sp.stated, pending: sp.pending, pendingRate: sp.pending ? sp.inside : 0 };
     } else {
@@ -940,11 +946,15 @@ export class Monitor {
       const waiting = gwOn && this.cfg.gateway?.broadband?.enabled === true && !this.bbGivenUp && this.noSplitRun <= WAIT_PASSES;
       const routerOwn = !this.cfg.gateway?.enabled && this.routerWanSeen; // the router's own numbers feed the cable only once an answer has had WAN counts
       const waited = { pc: pcOn || (gwOn && (!this.gwAnswered || this.pcPortSeen)), router: (gwOn && (!this.gwAnswered || this.routerPortSeen)) || routerOwn, gwwifi: gwOn };
-      const whole = !waiting && ['pc', 'router', 'gwwifi'].every((id) => !waited[id] || L[id].known) && (L.pc.known || L.router.known || L.gwwifi.known);
-      L.internet.down = whole ? L.pc.down + L.router.down + L.gwwifi.down : 0;
-      L.internet.up = whole ? L.pc.up + L.router.up + L.gwwifi.up : 0;
+      // In a house whose one box is the router, this computer is behind it: the router's own count of the internet already holds this computer's part.
+      const single = !this.cfg.gateway?.enabled && layoutOf(this.cfg).box === 'asus'; const alone = single && routerOwn;
+      const early = single && !routerOwn && now - this.startedAt < FIRST_COUNT_MS && STATE_WAYS.some((id) => ['ok', 'waiting'].includes(this.ways.get(id).state)); // the router is being read and has not answered yet: this computer alone is not counted as the house
+      const ends = alone ? ['router'] : ['pc', 'router', 'gwwifi'];
+      const whole = !waiting && !early && ends.every((id) => !waited[id] || L[id].known) && ends.some((id) => L[id].known);
+      L.internet.down = whole ? ends.reduce((n, id) => n + L[id].down, 0) : 0;
+      L.internet.up = whole ? ends.reduce((n, id) => n + L[id].up, 0) : 0;
       L.internet.known = whole; if (whole) L.internet.had = true;
-      Object.assign(L.internet, { measured: false, upWorkedOut: false, upApprox: false });
+      Object.assign(L.internet, { measured: whole && alone, byRouter: alone, upWorkedOut: false, upApprox: false });
       this.insideNow = { rate: 0, from: null, to: null, known: false, pending: false, pendingRate: 0 };
     }
 
@@ -992,7 +1002,7 @@ export class Monitor {
       if (at >= 0) this.held.steps[at] = step; else this.held.steps.push(step);
     }
     this.totals.heldUp = this.held ? this.held.up : 0; // saved with the day, so a restart folds it into "Out today" (see the constructor)
-    if (measured) { this.totals.todayInside += this.insideNow.rate * add; this.totals.measuredSec += add; } else if (L.internet.known) this.totals.portsSec += add;
+    if (L.internet.measured) { this.totals.todayInside += this.insideNow.rate * add; this.totals.measuredSec += add; } else if (L.internet.known) { this.totals.portsSec += add; if (this.readsHouse()) this.totals.house = true; } // saved with the day: after a restart, or with the gateway switched off since, it was still the house that was counted
     if (L.internet.known && L.internet.down > this.totals.peakDown) { this.totals.peakDown = L.internet.down; this.totals.peakAt = now; }
     this.store.set(`totals:${this.day}`, this.totals);
 
@@ -1038,6 +1048,7 @@ export class Monitor {
   }
   /** What the internet figure says when it is not known: which reader it is waiting for. */
   internetNote() {
+    if (this.link.internet.known && partsOf(this.cfg).gateway === 'none') return 'Only this computer is measured, not the rest of the house.';
     if (this.link.internet.known) return 'Everything passing through the gateway that this app can see';
     const gwOn = this.sources.get('gateway').status !== 'off';
     if (gwOn && !this.gwAnswered) return 'Waiting for the gateway reader. Without it only this computer is seen, not the house.';
@@ -1073,6 +1084,7 @@ export class Monitor {
    */
   pcCheck(L, now) {
     const s = L.pc.up; const sp = this.split;
+    if (L.internet.measured === true && L.internet.byRouter) return L.internet.up < s ? [L.internet.up, { up: L.internet.up }] : [s, null]; // the router counts what leaves the house: this computer cannot have sent more than that to the internet
     if (L.internet.measured !== true || !sp || !(sp.stated || sp.pending) || now - sp.at > INSIDE_FRESH_MS) return [s, null];
     const off = Math.max(0, sp.inside - sp.othersUp);
     if (off <= 0) return [s, null];
@@ -1225,7 +1237,10 @@ export class Monitor {
     // A first-time event for this computer's own adapter is not shown: the readers can list it before the first probe sample says whose it is. The event stays saved.
     const shownEvents = this.events.filter((e) => !(e.kind === 'new-device' && this.ownId(e.device)));
     const devices = [];
+    const pcRow = Boolean(this.pc) || this.link.pc.known || this.link.pc.at != null; // once this computer's link has been read at all, its row stays
+    const oneBox = partsOf(cfg).gateway === 'none';
     for (const d of this.devices.values()) {
+      if (d.self && oneBox && pcRow) continue; // the one box lists this computer too: it has its own row below
       if (!d.online && this.ownMacs.has(d.mac)) continue; // this computer's own adapter, when it is not online, is not one of the house's devices: not offline, not remembered
       const name = this.nameOf(d);
       const u = this.usage.get(d.id) || { down: 0, up: 0 };
@@ -1240,11 +1255,15 @@ export class Monitor {
         wifiNumber: d.wifiNumber ?? null, linkDownMbps: d.linkDownMbps ?? null, linkUpMbps: d.linkUpMbps ?? null, guest: d.guest === true, multiLink: d.multiLink === true, maker: d.maker || null,
       });
     }
-    if (this.pc || this.link.pc.known || this.link.pc.at != null) { // once this computer's link has been read at all, its row stays
+    if (pcRow) {
       const u = this.usage.get('d-pc') || { down: 0, up: 0 };
+      // In a one-box house the router says how this computer is connected: the adapter with the address in use, else the one it saw last.
+      const own = oneBox ? [...this.devices.values()].filter((d) => d.self).sort((a, b) => b.lastSeen - a.lastSeen) : [];
+      const seat = own.find((d) => d.ip && d.ip === this.pc?.nic?.ip) || own[0]; const air = seat && seat.conn !== 'Wired' ? seat : null;
       const top = this.programs[0];
       devices.push({
-        id: 'd-pc', mac: null, name: this.names.get('d-pc') || (this.hn.pc === houseNames().pc && this.pc?.host) || nameLabel(this.cfg.house, 'pc'), kind: this.kinds.get('d-pc') || 'pc', floor: 'down', via: 'gateway', conn: 'Wired', rssi: null, signal: null,
+        id: 'd-pc', mac: null, name: this.names.get('d-pc') || (this.hn.pc === houseNames().pc && this.pc?.host) || nameLabel(this.cfg.house, 'pc'), kind: this.kinds.get('d-pc') || 'pc', ...(oneBox ? { floor: 'up', via: 'router' } : { floor: 'down', via: 'gateway' }), conn: air ? air.conn || 'Wi-Fi' : 'Wired', rssi: air && air.online ? air.rssi ?? null : null, signal: air && air.online ? signalWord(air.rssi) : null,
+        ...(air && air.online ? { wifiNumber: air.wifiNumber ?? null, linkDownMbps: air.linkDownMbps ?? null, linkUpMbps: air.linkUpMbps ?? null, guest: air.guest === true, multiLink: air.multiLink === true } : {}),
         ip: this.pc?.nic?.ip || null, online: true, ...(this.quiet('pc') ? { quiet: true } : {}), down: this.link.pc.down, up: this.link.pc.up, hasRate: this.link.pc.known,
         todayDown: Math.round(u.down), todayUp: Math.round(u.up), spark: (this.pcSpark || []).slice(), firstSeen: this.store.get('firstStart'), lastSeen: now, isNew: false, privateMac: false,
         linkBps: this.link.pc.linkBps, topProgram: top ? top.label : null,
@@ -1267,12 +1286,12 @@ export class Monitor {
     if (!listing) shown.sort(byBusy);
 
     const note = {
-      internet: this.link.internet.measured ? (this.insideNow.known ? "What the gateway counts as coming in from the internet. Traffic between devices in the house is not in it." : this.insideNow.pending ? "What the gateway counts as coming in from the internet. Going out may include traffic between devices in the house. The next reading will tell." : "What the gateway counts as coming in from the internet. Small amounts of traffic between devices in the house cannot be told apart.") : this.internetNote(),
+      internet: this.link.internet.measured ? (this.link.internet.byRouter ? `What the ${this.hn.router} counts as coming in from the internet. Traffic between devices in the house is not in it.` : this.insideNow.known ? "What the gateway counts as coming in from the internet. Traffic between devices in the house is not in it." : this.insideNow.pending ? "What the gateway counts as coming in from the internet. Going out may include traffic between devices in the house. The next reading will tell." : "What the gateway counts as coming in from the internet. Small amounts of traffic between devices in the house cannot be told apart.") : this.internetNote(),
       pc: this.link.pc.src === 'gateway' ? `Measured on the gateway's port for ${this.hn.pc}` : this.pc ? `Measured on ${this.hn.pc}'s own adapter` : `Measured on the gateway's port for ${this.hn.pc}`,
       router: this.routerNote(),
       gwwifi: "Devices on the gateway's own Wi-Fi",
     };
-    const label = { internet: this.link.internet.measured ? 'Internet' : 'Through the gateway', pc: nameLabel(this.cfg.house, 'pc'), router: `Cable to the ${this.hn.router}`, gwwifi: 'Gateway Wi-Fi' };
+    const label = { internet: this.link.internet.measured || oneBox ? 'Internet' : 'Through the gateway', pc: nameLabel(this.cfg.house, 'pc'), router: oneBox ? `The ${this.hn.router}'s internet cable` : `Cable to the ${this.hn.router}`, gwwifi: 'Gateway Wi-Fi' };
     const links = LINKS.map((id) => ({
       id, label: label[id], ...(id === 'internet' ? { measured: this.link.internet.measured === true } : {}), linkBps: this.link[id].linkBps, note: note[id], known: this.link[id].known, ...(this.quiet(id) ? { quiet: true } : {}), down: this.link[id].down, up: this.link[id].up,
       spark: this.hist[id].down.slice(-30), sparkUp: this.hist[id].up.slice(-30),

@@ -191,6 +191,7 @@ test('an address is taken the way a browser shows it, and the gateway\'s own is 
   assert.equal(routerAddressProblem('192.168.50.1', cfg(), att), null); assert.match(routerAddressProblem('router.example', cfg(), att), /not an address inside a house/);
   assert.match(routerAddressProblem(GW, cfg(), att), /gateway's address/); assert.match(routerAddressProblem(GW, cfg({ gateway: { host: GW } }), null), /gateway's address/);
   assert.equal(routerAddressProblem(GW, cfg(), { ip: GW, kind: 'asus' }), null); assert.equal(routerAddressProblem(GW, cfg({ layout: { boxes: 1, box: 'asus' } }), att), null); // the owner's own word on what the one box is
+  assert.equal(routerAddressProblem(GW, cfg({ gateway: { host: '192.168.50.1' } }), att), null); // the settings name another box as the gateway, so .254 is a guess no longer
 });
 
 test('a slip in the settings file is named with its file, and does not keep the monitor from being stopped', (t) => {

@@ -187,7 +187,8 @@ export const bareAddress = (s) => String(s).trim().replace(/^["']+|["']+$/g, '')
 export function routerAddressProblem(typed, cfg, box = null) {
   if (!isRouterAddress(typed)) return 'That is not an address inside a house (four plain numbers in a private range).';
   // With the gateway left to be found by itself, its address is only known from the box: saved as the router's, the gateway would never be read again.
-  if (String(cfg.gateway.host).trim() === typed || (box && box.kind === 'att' && box.ip === typed && layoutOf(cfg).box !== 'asus')) return "That is the gateway's address, not the router's.";
+  const gateway = String(cfg.gateway.host || 'auto').trim();
+  if (gateway === typed || (gateway === 'auto' && box && box.kind === 'att' && box.ip === typed && layoutOf(cfg).box !== 'asus')) return "That is the gateway's address, not the router's.";
   return null;
 }
 

@@ -318,6 +318,72 @@ test('a one-box house whose one computer is read: its own figures, and no word o
   await page.click({ dev: 'd-pc' }); assert.match(page.el('sheet').innerHTML, /The computer the monitor runs on/);
 });
 
+test('a house with one ASUS router: this computer is behind it, so the house figure is what the router counts and holds this computer once', async () => {
+  const { Monitor } = await import('../src/monitor.js'); const { DEFAULTS, merge } = await import('../src/config.js'); const { Store } = await import('../src/store.js'); const { answer } = await import('../src/analyst.js');
+  let t = Date.now() - 60e3; const M = 125000; let rx = 1000; let tx = 1000;
+  const m = new Monitor({ config: merge(DEFAULTS, { layout: { boxes: 1, box: 'asus' }, gateway: { enabled: false }, router: { host: '192.168.50.1' } }), store: new Store(), now: () => t });
+  m.way('web', 'ok', 'Read'); m.source('router', 'ok', 'Read');
+  // the router's list holds this computer too, under its adapter's address
+  const step = (router = true) => { t += 10e3; rx += 50 * M * 10; tx += 3 * M * 10; if (router) { m.onRouterClients([{ mac: '02:00:00:00:00:01', ip: '192.168.50.21', name: 'Made Up TV', online: true, wired: true }, { mac: '02:00:00:00:00:09', ip: '192.168.50.20', name: 'DEN-PC', online: true, wired: true }], t); m.onRouterInfo({ wanRxBytes: rx, wanTxBytes: tx }, t); }
+    m.onPc({ ts: t, host: 'den-pc', nic: { name: 'Ethernet', linkBps: 1e9, errors: 0, discards: 0 }, downBps: 40 * M, upBps: M, programs: [], listeners: [], adapterMacs: ['02:00:00:00:00:09'] }); m.sample(t); return m.snapshot(t); };
+  step(); let s = step(); for (let i = 0; i < 4; i++) s = step(); // 50 in for the whole house, of which this computer takes 40
+  const net = s.links.find((l) => l.id === 'internet'); assert.equal(net.down, 50 * M); assert.equal(net.up, 3 * M); assert.equal(net.label, 'Internet');
+  assert.equal(s.totals.todayDown, 50 * M * 50); assert.equal(s.totals.counted, 'internet'); assert.deepEqual(s.internet.inside, { known: false });
+  assert.deepEqual([s.routerGap.down, s.routerGap.up], [10 * M, 2 * M]);
+  assert.match(answer('who is online', s).text, /2 devices online\. On the router \(2\): [^.]*\.$/);
+  for (const q of ['what is using the most', 'how is the internet', 'how much today', 'how is the router']) assert.doesNotMatch(answer(q, s).text, /gateway/i, q);
+  assert.doesNotMatch(JSON.stringify([s.brief, net.note]), /gateway/i);
+  const answers = { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': s };
+  for (const style of ['plain', 'house']) {
+    for (const hash of ['#now', '#devices', '#network/pc', '#network/router']) {
+      const html = (await loadPage(PAGE, { hash, answers, prefs: { style } })).html();
+      assert.doesNotMatch(html.replace(/<h2>What's new[\s\S]*$/, ''), /through the gateway|on the gateway|between the gateway|all ports|gateway wi-fi/i, `${style} ${hash}`);
+    }
+    const now = (await loadPage(PAGE, { hash: '#now', answers, prefs: { style } })).html().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+    assert.match(now, /Everything else\|1 device\|[^|]*\|?10\.0\|/, style);
+  }
+  for (let i = 0; i < 14; i++) s = step(false); // the router goes quiet: not known, never this computer alone shown as the house
+  assert.equal(s.links.find((l) => l.id === 'internet').known, false); assert.doesNotMatch(JSON.stringify(s.brief), /gateway/i);
+});
+
+test('a house with one ASUS router: a laptop on its Wi-Fi, a restart, and what moves inside the house', async () => {
+  const { Monitor } = await import('../src/monitor.js'); const { DEFAULTS, merge } = await import('../src/config.js'); const { Store } = await import('../src/store.js');
+  const { answer, overnightLine } = await import('../src/analyst.js'); const { runTool } = await import('../src/tools.js');
+  let t = new Date(2026, 5, 10, 9, 0, 0).getTime(); const M = 125000; let rx = 1000; let tx = 1000; let k = 0; let m; const store = new Store();
+  const config = merge(DEFAULTS, { layout: { boxes: 1, box: 'asus' }, gateway: { enabled: false }, router: { host: '192.168.50.1' } });
+  const boot = () => { m = new Monitor({ config, store, now: () => t }); m.source('pc', 'waiting', 'Starting'); m.way('web', 'waiting', 'Signing in'); k = 1; };
+  // the router is read once a minute, this computer every ten seconds; the router gives no speed for each device
+  const step = (pc, wan, router = true) => { t += 10e3; rx += wan[0] * M * 10; tx += wan[1] * M * 10;
+    m.onPc({ ts: t, host: 'den-laptop', nic: { name: 'Wi-Fi', linkBps: 866e6, errors: 0, discards: 0, ip: '192.168.50.20' }, downBps: pc[0] * M, upBps: pc[1] * M, programs: [], listeners: [], adapterMacs: ['02:00:00:00:00:09'] });
+    if (router && k % 6 === 0) { m.onRouterClients([{ mac: '02:00:00:00:00:02', ip: '192.168.50.22', name: 'Made Up Phone', online: true, conn: '5 GHz', rssi: -50, wifiNumber: 2 }, { mac: '02:00:00:00:00:09', ip: '192.168.50.20', name: 'DEN-LAPTOP', online: true, conn: '5 GHz', rssi: -81, wifiNumber: 2 }], t); m.onRouterInfo({ wanRxBytes: rx, wanTxBytes: tx }, t); m.way('web', 'ok', 'Read'); }
+    k++; m.sample(t); return m.snapshot(t); };
+  const net = (s) => s.links.find((l) => l.id === 'internet'); const run = (n, ...a) => { let s; for (let i = 0; i < n; i++) s = step(...a); return s; };
+  const tool = async (s) => JSON.parse(await runTool('get_overview', {}, { snapshot: () => s }));
+
+  boot(); let s = run(4, [40, 1], [50, 3]); // before the router's first answer this computer alone is not counted as the house
+  assert.equal(net(s).known, false); assert.equal(s.totals.counted, 'none'); assert.match(answer('how much today', s).text, /nothing has been counted for the whole house\./); assert.equal((await tool(s)).links[0].label, 'Internet');
+  s = run(14, [40, 1], [50, 3]); assert.equal(net(s).down, 50 * M); assert.equal(s.totals.counted, 'internet');
+  const pc = s.devices.find((d) => d.id === 'd-pc'); assert.deepEqual([pc.conn, pc.rssi, pc.signal, pc.wifiNumber], ['5 GHz', -81, 'weak', 2]);
+  assert.match(answer('den laptop', { ...s, devices: s.devices.map((d) => (d.id === 'd-pc' ? { ...d, name: 'Den laptop' } : d)) }).text, /on 5 GHz Wi-Fi with a weak signal/);
+  assert.match(answer('what is using the most', s).text, /10\.0 Mbps of what is coming in is for devices on the router\. Speeds for each device there are not being read yet\./, 'a phone on Wi-Fi is not called cabled');
+  assert.match(s.brief.lines.join(' '), /den-laptop is the busiest right now/); assert.doesNotMatch(s.brief.lines.join(' '), /of the incoming traffic/);
+  const night = { bucketSec: 300, points: Array.from({ length: 84 }, (_, i) => ({ at: new Date(2026, 5, 9, 23, i * 5).toISOString(), in_avg: 1e6 })) };
+  assert.match(overnightLine(s, night, { always: true }).text, /came in between 11 PM/);
+  const answers = (x) => ({ 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': x });
+  const now = async (x, style) => (await loadPage(PAGE, { hash: '#now', answers: answers(x), prefs: { style } })).html().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  for (const style of ['plain', 'house']) assert.match(await now(s, style), /den-laptop\|5 GHz Wi-Fi at/, style);
+
+  s = run(48, [100, 60], [20, 2]); // a copy to and from another computer at home, while the phone takes 20 from the internet
+  assert.equal((await tool(s)).internet.inside_the_house, 'not known');
+  assert.ok(!s.alerts.some((a) => a.kind === 'heavy-upload'), 'what stays in the house is not an upload to the internet');
+  for (const style of ['plain', 'house']) assert.match(await now(s, style), /Everything else\|1 device\|–\| not known: this computer moves more/, style);
+  s = run(48, [1, 60], [3, 62]); assert.match(s.alerts.find((a) => a.kind === 'heavy-upload').detail, /about 60\.0 Mbps/, 'a real one is still shown');
+
+  boot(); s = run(4, [40, 1], [50, 3]); s = run(14, [40, 1], [50, 3]); assert.equal(s.totals.counted, 'internet', 'a restart does not make it a day counted in parts');
+  boot(); s = run(24, [40, 1], [50, 3], false); assert.equal(net(s).down, 40 * M); assert.equal(s.totals.counted, 'part'); // the router never answers: after a few minutes, this computer alone, and said so
+  assert.match(net(s).note, /Only this computer is measured/);
+});
+
 test('a saved router log is listed once: what the monitor kept of it is not added a second time', async () => {
   const { createDemo } = await import('../src/sources/demo.js');
   const now = Date.now(); const snap = createDemo({ start: now }).snapshot(now);
@@ -328,10 +394,11 @@ test('a saved router log is listed once: what the monitor kept of it is not adde
   const page = await loadPage(PAGE, { hash: '#activity', answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': snap, 'api/import-log': () => ({ lines: 2, recognised: 2, events, future }) } });
   await page.pickLog('a letter'); assert.match(page.html(), /No router events were found in that file/);
   future = 2; await page.pickLog('a log from a clock that runs ahead'); assert.match(page.html(), /dated later than now/); future = 0;
-  events = [{ ...old }, { ...older }]; await page.pickLog('a log'); assert.doesNotMatch(page.html(), /No router events were found/);
+  events = [{ ...old, id: 'e-1' }, { ...older, id: 'e-2' }]; await page.pickLog('a log'); assert.doesNotMatch(page.html(), /No router events were found/);
   assert.equal(page.html().split(old.title).length - 1, 1); assert.equal(page.html().split(older.title).length - 1, 1);
-  events = [{ ...old, title: 'It went on for longer (made up)', count: 5 }]; await page.pickLog('a newer log'); assert.match(page.html(), /It went on for longer/); // more than the monitor's own line says
-  events = [{ ...old }, { ...older }]; await page.pickLog('a log'); assert.match(page.html(), /They are kept with the monitor's history\./); assert.doesNotMatch(page.html(), /data-clearimp/);
+  events = [{ ...old, id: 'e-3', title: 'Another one in that same second (made up)' }]; await page.pickLog('a log with two alike'); assert.match(page.html(), /Another one in that same second/);
+  events = [{ ...old, id: 'e-1', title: 'It went on for longer (made up)', count: 5 }]; await page.pickLog('a newer log'); assert.match(page.html(), /It went on for longer/); // more than the monitor's own line says
+  events = [{ ...old, id: 'e-1' }, { ...older, id: 'e-2' }]; await page.pickLog('a log'); assert.match(page.html(), /They are kept with the monitor's history\./); assert.doesNotMatch(page.html(), /data-clearimp/);
 });
 
 test('the switches for parts of the monitor are on the sample page only: on the settings screen, and asked once on the Now screen', async () => {

@@ -257,7 +257,14 @@ test('router-capture with a refused sign-in saves nothing and never tries again'
     const res = await captureRouter({ config: cfgFor(r), getPassword: () => 'a-wrong-made-up-pass', guard: memoryGuard(), ...house, print: s.print, write: (t) => writes.push(t) });
     assert.deepEqual(res, { saved: false, why: 'failed' });
     assert.equal(r.loginAttempts, 1); assert.deepEqual(r.requests.map((q) => q.path), ['/login.cgi']); assert.equal(writes.length, 0);
-    assert.equal(s.lines.join('\n').includes('a-wrong-made-up-pass'), false);
+    assert.equal(s.lines.join('\n').includes('a-wrong-made-up-pass'), false); assert.match(s.lines.join('\n'), /Sign in to the router's own page in your browser/);
+    // run again straight away: the login is what to look at, not the clock
+    const guard = memoryGuard(); const once = async () => { const t = SAY(); const out = await captureRouter({ config: cfgFor(r), getPassword: () => 'a-wrong-made-up-pass', guard, ...house, print: t.print, write: () => assert.fail('nothing to save') }); return [out.why, t.lines.join('\n')]; };
+    await once(); const [why, words] = await once(); assert.equal(why, 'guard'); assert.equal(r.loginAttempts, 2);
+    assert.match(words, /Nothing was sent\. The router did not accept the last sign-in\. Sign in to the router's own page/); assert.doesNotMatch(words, /Wait a minute/);
+    // locked: the router's own page is shut for now too, so nobody is sent to try a password there
+    const t = SAY(); await captureRouter({ config: cfgFor(r), getPassword: () => 'x', guard: { ...memoryGuard(), state: () => ({ refused: 1, stopped: 'locked', lastTryAt: null }), mayTry: () => ({ ok: false, why: 'locked' }) }, ...house, print: t.print, write: () => assert.fail('nothing to save') });
+    assert.match(t.lines.join('\n'), /locked its sign-in page.*once it lets you/); assert.doesNotMatch(t.lines.join('\n'), /own page in your browser/); assert.equal(r.loginAttempts, 2);
   } finally { await r.stop(); }
 });
 

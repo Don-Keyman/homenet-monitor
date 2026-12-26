@@ -1,5 +1,6 @@
 // The Wi-Fi router readers as rebuilt from the GT-BE98 Pro research. Made-up answers only: nothing here talks to a real router.
 import test from 'node:test';
+import { answer } from '../src/analyst.js';
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import { X509Certificate } from 'node:crypto';
@@ -368,6 +369,17 @@ test('the monitor keeps the Wi-Fi number counts for the Router page, and only sm
   assert.deepEqual(mon.snapshot().router.wifiNumbers, [{ number: 1, devices: 6, band: null }, { number: 2, devices: 3, band: '5 GHz' }, { number: 4, devices: 2, band: null }]);
   mon.onRouterInfo({ cpuPct: 5 }); // an answer with no counts leaves the last ones alone
   assert.equal(mon.snapshot().router.wifiNumbers.length, 3);
+});
+
+test('a saved log read again hands the page the ids the monitor keeps its events under, and the answer says how many tries there were', () => {
+  const app = routerApp({}, {}, { read: () => null, has: () => false }, () => new Date(2026, 11, 11, 12, 0, 0).getTime());
+  const log = 'Dec 10 22:22:01 HTTP login: Detect abnormal logins at 5 times. The newest one was from 192.168.50.23.\n';
+  const first = app.importLog(log); const again = app.importLog(log); assert.deepEqual([first.added, again.added], [1, 0]);
+  const kept = app.snapshot().events.filter((e) => e.kind === 'login-fail'); assert.equal(kept.length, 1);
+  assert.equal(first.events[0].id, kept[0].id); assert.equal(again.events[0].id, kept[0].id);
+  assert.match(answer('What happened recently?', app.snapshot()).text, /Failed sign-ins to the router's admin page from inside the house \(192\.168\.50\.23\), 5 times/);
+  const old = app.snapshot(); old.events = [{ ...kept[0], title: "5 failed sign-ins to the router's admin page from inside the house (192.168.50.23)" }]; // saved before the title lost its number
+  assert.doesNotMatch(answer('What happened recently?', old).text, /5 times/);
 });
 
 test('22. an imported line dated later than now is left out and counted; one a few minutes ahead stays', () => {

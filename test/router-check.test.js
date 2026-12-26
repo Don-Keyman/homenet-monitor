@@ -372,7 +372,11 @@ test('a refused sign-in is tried once, the words follow the guard, and the reade
     assert.match(out.text, /did not accept the sign-in/); assert.match(out.text, /One more wrong try and the monitor stops/); assert.match(out.text, /router-login/);
     assert.doesNotMatch(out.text, /stopped trying/); assert.match(out.text, /The check stopped at level 3/); assert.doesNotMatch(out.text, /went as far/);
     // a look after it does not send the person back to the same login; a clean record does
-    const look = (await routerCheck(base(r, { guard }))).text; assert.match(look, /went as far as level 2\.$/m); assert.doesNotMatch(look, /To try the login once/);
+    const look = (await routerCheck(base(r, { guard }))).text; assert.match(look, /went as far as level 2\.$/m); assert.doesNotMatch(look, /To try the login once|--sign-in/); assert.match(look, /did not accept the last sign-in\. Sign in to the router's own page/);
+    const soon = (await routerCheck(base(r, { signIn: true, guard }))).text; assert.match(soon, /Nothing was sent\. The router did not accept the last sign-in/); assert.equal(r.loginAttempts, 1); // again straight away: the login, not the clock
+    const held = { ...memoryGuard(), state: () => ({ refused: 1, stopped: null, lastTryAt: null }) }; assert.match((await routerCheck(base(r, { guard: held }))).text, /may try the router sign-in.*One more wrong try and the monitor stops/);
+    const unread = { ...memoryGuard(), state: () => ({ refused: 0, stopped: 'refused', lastTryAt: null }) }; const noRecord = (await routerCheck(base(r, { guard: unread }))).text; assert.match(noRecord, /says to stop/); assert.doesNotMatch(noRecord, /did not accept/); // the record could not be read: no refusal is made up
+    const shut = { ...memoryGuard(), state: () => ({ refused: 1, stopped: 'locked', lastTryAt: null }) }; const lockedOut = (await routerCheck(base(r, { guard: shut }))).text; assert.match(lockedOut, /once it lets you/); assert.doesNotMatch(lockedOut, /own page in your browser/);
     assert.match((await routerCheck(base(r))).text, /went as far as level 2\. To try the login once/);
   } finally { await r.stop(); }
   const r2 = await startFakeRouter(); const g2 = memoryGuard(); r2.set({ code: '2' }); // an answer the router does not explain stops the guard after one

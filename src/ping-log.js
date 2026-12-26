@@ -42,12 +42,12 @@ export function parsePingLine(line, now) {
  * seconds since the one before it: counted by the line, an outage would be told five times too short.
  * idle() is how many reads in a row found nothing new, a file that is not there included: the sign that nobody is writing it.
  * `kept` says the monitor starts the log's writer itself (pingLog.ping), which changes the words for a log gone quiet.
- * `from` is what state() gave the run before: where it stopped, and the minutes it had begun.
+ * `from` is what state() gave the run before: where it stopped, the minutes it had begun, and the ping it last saw lost.
  * `io` is there so a test reads no real file.
  */
 export function createPingTail({ file, now = Date.now, kept = false, from = null, io = { openSync, readSync, fstatSync, closeSync } }) {
   const on = from && from.file === file && now() >= from.when && now() - from.when < TAKE_UP_MS;
-  let at = on ? from.at : null; let carry = Buffer.alloc(0); const open = new Map(on ? from.open.map((b) => [b.ts, b]) : []); let note = null; let lostAt = null;
+  let at = on ? from.at : null; let carry = Buffer.alloc(0); const open = new Map(on ? from.open.map((b) => [b.ts, b]) : []); let note = null; let lostAt = on ? from.lostAt ?? null : null;
   let quiet = 0; let lines = 0; let used = 0; // reads in a row that found nothing new; lines read since the start, and how many were a ping
   const add = (p) => {
     const slot = Math.floor(p.ts / MIN) * MIN; const b = open.get(slot) || { ts: slot, ok: 0, miss: 0, sum: 0, maxMs: 0 };
@@ -58,7 +58,7 @@ export function createPingTail({ file, now = Date.now, kept = false, from = null
   return {
     note: () => note,
     idle: () => quiet,
-    state: () => (at === null ? null : { file, when: now(), at: at - carry.length, open: [...open.values()] }),
+    state: () => (at === null ? null : { file, when: now(), at: at - carry.length, lostAt, open: [...open.values()] }),
     read() {
       let fd = null;
       try {

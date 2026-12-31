@@ -178,7 +178,7 @@ test('the script stops with a plain sentence when the router has no curl', { ski
 test('the loop waits the back-off it worked out, in a way a stop can cut short', () => {
   const text = pushScript({ pcUrl: 'http://192.168.1.20:8788' });
   const loop = text.slice(text.indexOf('while true; do'));
-  assert.match(loop, /next_wait "\$CODE"\n\s+sleep "\$WAIT" & SLEEPER=\$!\n\s+wait "\$SLEEPER"/);
+  assert.match(loop, /next_wait "\$CODE"\n\s+sleep "\$WAIT" &\n\s+wait "\$!"; SLEPT=\$!/);
   assert.equal(/sleep "?\$EVERY/.test(loop), false);
 });
 

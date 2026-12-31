@@ -95,11 +95,11 @@ test('the help says a background monitor comes back by itself, how often, and th
 // Reads the text of bin/netmon.js; it starts nothing. The lines background() prints. What it does is checked below with made-up parts.
 test('background() prints the keeper line and the comes-back line, and starts the keeper, not the monitor', () => {
   const src = readFileSync(SCRIPT, 'utf8').replace(/\r\n/g, '\n');
-  const m = /^async function background\(cfg\) \{\n[\s\S]*?^\}\n/m.exec(src); assert.ok(m, 'found background()');
+  const m = /^async function background\(cfg, started = \{ bind: given\('bind'\), port: given\('port'\) \}, still = \(\) => true\) \{\n[\s\S]*?^\}\n/m.exec(src); assert.ok(m, 'found background()');
   assert.match(m[0], /say\(\`Started in the background \(keeper process \${child\.pid}\)\.\`\);/);
   assert.ok(m[0].includes("say('  It starts again by itself if it stops unexpectedly. `netmon stop` stops it for good.');"));
   for (const l of ['Page:', 'Error log:', 'To stop it:  netmon stop']) assert.ok(m[0].includes(l), l);
-  assert.match(m[0], /script: SCRIPT, args: \['keep', \.\.\.keep\]/);
+  assert.match(m[0], /script: SCRIPT, args: \['keep', \.\.\.keep\], started,/);
   assert.ok(m[0].indexOf('carryArgs(') < m[0].indexOf('openSync('), 'the address and port are checked before a log file is opened');
   assert.ok(m[0].indexOf('carryArgs(') < m[0].indexOf('launchKeeper('), 'and before anything is started');
 });

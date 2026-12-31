@@ -216,7 +216,7 @@ export async function routerCheck({
     if (!signIn) add(3, 'One sign-in and two reads', 'not checked', afterRefusal(state) || 'Add --sign-in to try one.');
     else {
       const may = guard.mayTry();
-      const why = !hasLogin ? SIGN_IN_WORDS.login : monitorRunning ? RUNNING : !may.ok ? (may.note || (afterRefusal(state) ? `Nothing was sent. ${afterRefusal(state)}` : GUARD_WORDS)) : null;
+      const why = !hasLogin ? SIGN_IN_WORDS.login : monitorRunning ? RUNNING : !may.ok ? (may.note || (afterRefusal(guard.state()) ? `Nothing was sent. ${afterRefusal(guard.state())}` : GUARD_WORDS)) : null;
       if (why) { add(3, 'One sign-in and two reads', 'stopped', why); stopped = true; }
       else {
         level = 3;

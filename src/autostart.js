@@ -86,6 +86,9 @@ export function setAutostart(on, { dir = startupDir(), bind = null, port = null,
 /** The line `netmon autostart on` prints: what the shortcut runs, word for word. */
 export const shortcutLine = (c) => `The shortcut runs: "${c.node}" ${c.args}`;
 
+/** What setup says when that answer could not be applied. The program that writes the shortcut says only that its command failed; a folder that cannot go in one says why. */
+export const switchFailed = (on, e) => `The start-at-sign-in shortcut could not be ${on ? 'made' : 'removed'}${/^Command failed|ETIMEDOUT/.test(e.message) ? '' : `: ${e.message}`}. The rest of setup is saved. To try it again: netmon autostart ${on ? 'on' : 'off'}`;
+
 /** Applies the answer to "start at sign-in". When it is on the shortcut is written again, so it always carries the folder in force. */
 export function applySwitch(on, status, opts = {}) {
   if (on) setAutostart(true, opts);

@@ -211,7 +211,8 @@ export function createStreamTail({ path, now = Date.now, kept = null, keepMs = 3
  * A hiccup the picture was asked for again at also carries `wifi`, when a device the stream is watched on was on the router's
  * or the gateway's list at that moment: one entry for each such device, { id, wired: true } on a cable, else { id, rssi, signal,
  * linkMbps } with the lower of the readings on either side of it (the middle one, when the hiccup went on for more than two minutes), and { left: 'left' | 'steered' | 'joined', leftAt } when the saved
- * events say it left or joined Wi-Fi just before, after the session began. The readers look once a minute, so a stumble shorter than that leaves no mark here.
+ * events say it left or joined Wi-Fi just before, after the session began, with `unverified: true` when only the router's live log said so, which
+ * nobody signs. A cause that rests on nothing better than that carries `unverified: true` too. The readers look once a minute, so a stumble shorter than that leaves no mark here.
  * Any hiccup also carries `busy` when this computer's processor was being read then: { pc, own, usual, high }, the busiest reading
  * around it in percent (the middle one, when the hiccup went on for more than two minutes), the monitor's own share of that same reading, the middle reading of the whole session (null when it was too
  * short to say), and whether pc was well above that. It is told beside the cause and never named as one.
@@ -236,11 +237,12 @@ export function streamReport(sessions, { ping = [], pingms = [], watch = [], rea
     const near = all.filter((r, i) => !(all[i + 1] && all[i + 1].ts <= h.ts) && !(all[i - 1] && all[i - 1].ts >= to));
     // What it did before the session began (waking up and joining, say) is not part of the session, nor is being switched off once it was properly over.
     const till = s.how === 'left' || s.how === 'host' ? s.end : Infinity;
-    const left = events.filter((e) => e.device === id && LEFT[e.kind] && e.ts >= Math.max(h.ts - LEFT_MS, s.start) && e.ts <= Math.min(to + NEAR_MS, till)).sort((a, b) => a.ts - b.ts)[0];
+    const sure = (e) => !e.unverified && e.ts <= h.ts + 2 * MIN; // one that was read, early enough to be the cause, is told before one only heard
+    const left = events.filter((e) => e.device === id && LEFT[e.kind] && e.ts >= Math.max(h.ts - LEFT_MS, s.start) && e.ts <= Math.min(to + NEAR_MS, till)).sort((a, b) => sure(b) - sure(a) || a.ts - b.ts)[0];
     if (!near.length && !left) return []; // nothing was said of it then: it was not on the list, or no session was known to be running
     const rssi = told(near.map((r) => r.rssi).filter((v) => v < 0));
     // On a cable only when every reading says so: a reader can list a device that has just dropped off Wi-Fi as cabled for a minute.
-    return [{ id, ...(near.length && near.every((r) => r.wired) ? { wired: true } : { rssi, signal: signalWord(rssi), linkMbps: told(near.map((r) => r.linkMbps).filter((v) => v > 0)) }), ...(left ? { left: LEFT[left.kind], leftAt: left.ts } : {}) }];
+    return [{ id, ...(near.length && near.every((r) => r.wired) ? { wired: true } : { rssi, signal: signalWord(rssi), linkMbps: told(near.map((r) => r.linkMbps).filter((v) => v > 0)) }), ...(left ? { left: LEFT[left.kind], leftAt: left.ts, ...(left.unverified ? { unverified: true } : {}) } : {}) }];
   });
   const judge = (h, s) => {
     if (h.kind !== 'lost') return { cause: 'pc' };
@@ -251,7 +253,7 @@ export function streamReport(sessions, { ping = [], pingms = [], watch = [], rea
     if (lost || slow) return { cause: 'network', lost, slow, ...seen };
     // Only when every device it could have been watched on was in trouble: one weak device beside one on a cable settles nothing.
     // Leaving or joining well into a long run is told, but it did not start the trouble.
-    if (wifi.length && wifi.every((w) => !w.wired && ((w.left && w.leftAt <= h.ts + 2 * MIN) || w.signal === 'weak'))) return { cause: 'wifi', ...(watched ? {} : { unwatched: true }), ...seen };
+    if (wifi.length && wifi.every((w) => !w.wired && ((w.left && w.leftAt <= h.ts + 2 * MIN) || w.signal === 'weak'))) return { cause: 'wifi', ...(wifi.some((w) => w.unverified && w.signal !== 'weak') ? { unverified: true } : {}), ...(watched ? {} : { unwatched: true }), ...seen };
     return { cause: watched ? 'unknown' : 'unwatched', ...seen };
   };
   const each = [...new Map(busy.map((r) => [r.ts, r])).values()]; // two sessions close together look up overlapping seconds, so a reading can come twice

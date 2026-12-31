@@ -50,9 +50,10 @@ function element() {
  * open: the folds pressed open once the page has drawn ("More" under the headline, the chip for devices not seen now), so a test reads
  *   everything the page can say. Give [] to see the page as it first opens.
  * saved: what else the browser already holds for the page, by its key ({ 'netmon.news': [...] }). saved(key) on the answer reads one back.
+ * app: 'setup' for the page as netmon setup screens serves it (the data-app on its top element).
  * look: the first look the monitor wrote into the page it served (the data-look on its top element), for a browser with nothing saved.
  */
-export async function loadPage(file, { answers = {}, hash = '#network/router', prefs = null, saved = {}, charts = [], open = ['brief', 'gone', 'nowall'], look = null } = {}) {
+export async function loadPage(file, { answers = {}, hash = '#network/router', prefs = null, saved = {}, charts = [], open = ['brief', 'gone', 'nowall'], look = null, app = null } = {}) {
   const text = pageText(file).replace(/\r\n/g, '\n');
   const code = [...text.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
   const els = new Map(); const listeners = { click: [] }; const calls = [];
@@ -67,6 +68,7 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
   };
   if (look) doc.documentElement.setAttribute('data-look', look);
+  if (app) doc.documentElement.setAttribute('data-app', app);
   const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   const answerFor = async (url, init) => {
     const key = String(url).replace(/\?.*$/, ''); const body = init.body ? JSON.parse(init.body) : null;
@@ -96,7 +98,7 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
     static now() { return Date.now() + timerNow; }
   }
   const ctx = {
-    document: doc, location: { hash }, history: { replaceState() {} }, fetch: fetchStub, console, AbortController,
+    document: doc, location: { hash }, history: { replaceState() {}, pushState(state, unused, to) { ctx.location.hash = to; } }, fetch: fetchStub, console, AbortController,
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
     setInterval: (fn, ms) => addTimer(fn, ms, Math.max(1, Number(ms) || 0)), setTimeout: (fn, ms) => addTimer(fn, ms, 0), clearTimeout: dropTimer, clearInterval: dropTimer,
@@ -144,5 +146,9 @@ export async function loadPage(file, { answers = {}, hash = '#network/router', p
     },
     /** Presses the control that carries these data-... values, if the page's click handler would pick it up. */
     click: press,
+    /** Types into the box with this id: sets what it holds and tells the page, as a keystroke or a paste does. */
+    async type(id, value) { const target = doc.getElementById(id); target.id = id; target.value = value; for (const fn of listeners.input || []) fn({ target }); await settle(); },
+    /** Presses a key in the box with this id, as a keyboard does. Gives back whether the page kept the key for itself (preventDefault). */
+    async key(id, key, more = {}) { const target = doc.getElementById(id); target.id = id; target.tagName = 'INPUT'; let kept = false; for (const fn of listeners.keydown || []) fn({ target, key, ...more, preventDefault() { kept = true; } }); await settle(); return kept; },
   };
 }

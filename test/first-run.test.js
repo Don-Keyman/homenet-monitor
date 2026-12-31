@@ -161,7 +161,7 @@ test('the hidden prompt refuses a paste that went wrong, and says how to paste',
   const home = tmp();
   try {
     const run = (status) => () => ({ status });
-    assert.throws(() => promptAndStore(home, 'router-login', 'admin', { platform: 'win32', env: {}, run: run(4) }), /no key types, so nothing was saved[\s\S]*right-click/);
+    assert.throws(() => promptAndStore(home, 'router-login', 'admin', { platform: 'win32', env: {}, run: run(4) }), /cannot be kept, so nothing was saved[\s\S]*right-click/);
     assert.throws(() => promptAndStore(home, 'router-login', 'admin', { platform: 'win32', env: {}, run: run(3) }), /Nothing was typed/);
     let script = '';
     assert.throws(() => promptAndStore(home, 'router-login', 'admin', { platform: 'win32', env: {}, run: (exe, args) => { script = args[args.length - 1]; return { status: 0 }; } }), /could not store/);
@@ -169,6 +169,7 @@ test('the hidden prompt refuses a paste that went wrong, and says how to paste',
     const at = (text) => { const i = script.indexOf(text); assert.ok(i >= 0, text); return i; };
     assert.ok(at('exit 3') < at('exit 4')); assert.ok(at('exit 4') < at('Received')); assert.ok(at('Received') < at('Set-Content'));
     assert.doesNotMatch(script, /Write-Host[^;]*\$p\b/);
+    assert.ok(script.includes('-cmatch "[^\\x20-\\x7e]"')); // plain characters only: any other comes back from Windows as a different one
     assert.match(HOW_TO_PASTE, /right-click/);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

@@ -1,0 +1,126 @@
+/* ---- setup, as screens ---------------------------------------------------------------------
+   First-time setup drawn as screens to click through (the page's script: look for vSetup). One narrow panel, one question at a time.
+   Three ideas: the answer already chosen is marked with a tick and a word, never by colour alone; a press that sends something to a
+   box carries a tag that says so; and one line at the foot of every screen says what has been saved and sent so far. */
+:root[data-setup] .tabs{display:none}
+:root[data-app=setup] :is(#lookbtn,.tabs){display:none}
+:root[data-setup] .app{padding-bottom:calc(var(--s5) + env(safe-area-inset-bottom))}
+.su{width:100%;max-width:640px;justify-self:center}
+.su-in{display:grid;grid-template-columns:minmax(0,1fr);padding:var(--s2) 0}
+.su-all{display:contents}
+.su button:disabled,.su input:disabled{opacity:.5;cursor:default}
+.su-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;font-size:var(--fs);color:var(--ink2)}
+.su-top .tag{margin-left:6px}
+.su-top .linkish{min-height:var(--tap);display:inline-flex;align-items:center}
+.su-bar{display:flex;gap:5px;margin:var(--s1) 0 var(--s4)}
+.su-bar i{flex:1;height:5px;border-radius:3px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+.su-bar i.on{background:var(--accent);box-shadow:none}
+.su-t{font:700 var(--fh)/1.2 var(--sans);letter-spacing:-.012em;color:var(--ink);margin:var(--s2) 0 var(--s2);text-wrap:balance;outline:0}
+.su-help{font-size:var(--fm);color:var(--ink2);margin:0 0 var(--s4);max-width:56ch}
+.su-fine{font-size:var(--fs);color:var(--ink2);margin:var(--s2) 0 0}
+/* what the save had to say: a thing left to do, each in a line of its own */
+.su-note{font-size:var(--fs);background:var(--sunk);border-radius:var(--r-sm);padding:10px 12px;margin:var(--s2) 0 0}
+.su-note+.su-opt{margin-top:var(--s4)}
+.su-note+.set,.su-fine+.su-q{margin-top:var(--s3)}
+.su-q{font-size:var(--fl);font-weight:600;margin:0 0 var(--s3)}
+/* what the computer found by itself, said before the question it helps with */
+.su-found{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs);color:var(--ink2);background:var(--sunk);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 var(--s3)}
+.su-found .i{width:16px;height:16px;flex:none;margin-top:1px}
+/* choices: big things to press, one of them already chosen */
+.su-picks{display:grid;gap:var(--s2);grid-template-columns:minmax(0,1fr)}
+.su-pick{display:grid;gap:3px;justify-items:start;text-align:left;border:1px solid var(--edge);background:var(--surface);color:inherit;border-radius:var(--r-sm);padding:12px 14px;min-height:var(--tap);font:inherit;transition:background var(--fast),border-color var(--fast)}
+.su-pick:hover{background:var(--hover)}
+.su-pick.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.su-pick b{font-size:var(--fm);font-weight:600}
+.su-pick small{font-size:var(--fs);color:var(--ink2)}
+.su-ck{display:inline-flex;align-items:center;gap:4px;font-size:var(--fx);font-weight:600;color:var(--accent);margin-top:2px}
+.su-ck .i{width:14px;height:14px}
+/* the little drawing on a choice: what the internet passes through on its way to this computer */
+.su-draw{display:flex;align-items:flex-start;width:100%;color:var(--ink2);margin-bottom:var(--s2)}
+.su-draw>span{display:grid;justify-items:center;gap:3px;flex:none;width:58px}
+.su-draw .i{width:26px;height:26px}
+.su-draw em{font-style:normal;font-size:11px;line-height:1.2;text-align:center}
+.su-draw>i{flex:1;min-width:6px;border-top:2px dotted var(--axis);margin-top:12px}
+.su-pick.on .su-draw{color:var(--ink)}
+/* a box to type in, with its label over it */
+.su-f{display:grid;gap:5px;margin:0 0 var(--s3)}
+.su-picks+.su-f,.su-picks+.su-rc{margin-top:var(--s4)}
+.su-f label{font-weight:500}
+.su-f input,.su-f textarea,.su-win input{border:1px solid var(--edge);background:var(--surface);color:inherit;border-radius:var(--r-sm);padding:10px 12px;font:inherit;font-size:max(16px,var(--fm));min-height:44px;width:100%;min-width:0}
+.su-f textarea{font-family:var(--mono);font-size:max(16px,var(--fs));line-height:1.5;resize:vertical;overflow-wrap:anywhere}
+.su-f input[readonly]{background:var(--sunk);color:var(--ink2)}
+.su-live{font-size:var(--fs);color:var(--ink2);min-height:1.5em;margin:-4px 0 0}
+/* a receipt (it arrived, here is how much) and a fault (what went wrong, and that nothing was saved): an icon and words */
+.su-rc,.su-msg{display:flex;gap:var(--s2);align-items:flex-start;border-radius:var(--r-sm);padding:10px 12px;margin:var(--s3) 0 0}
+.su-rc{background:var(--sunk);font-weight:500}
+.su-msg{border:1px solid var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,var(--line));background:color-mix(in srgb,var(--warn) 13%,var(--surface))}
+.su-msg[hidden]{display:none}
+/* a long name with no spaces in it breaks where it must, so no screen grows wider than the window */
+.su-in{overflow-wrap:anywhere}
+.su .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.su-rc svg,.su-msg svg,.su-ticks svg{width:18px;height:18px;flex:none;margin-top:2px}
+.su-ticks{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.su-ticks li{display:flex;gap:var(--s2);align-items:flex-start}
+.su-codev{font-family:var(--mono);font-size:var(--fs);color:var(--ink2);overflow-wrap:anywhere;margin:var(--s2) 0 0}
+/* the buttons under a screen: Back at the left, the main button at the right, a quieter one beside it */
+.su-go{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s5)}
+.su-go-r{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);flex-wrap:wrap;margin-left:auto}
+.su-go .btn.pri{min-height:44px;padding:8px 18px;white-space:normal;text-align:center}
+.su-act{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin:0 0 var(--s2)}
+.su-act .btn{white-space:normal;text-align:left}
+.su-says{margin-top:var(--s4);border-top:1px dashed var(--line)}
+.su .set:first-of-type{border-top:1px solid var(--line)}
+.su .su-st{align-items:flex-start}
+.su .su-st .lab{flex:1;min-width:0}
+.su .su-st .lab .btn{margin-top:var(--s2)}
+.su-opt{border:1px dashed var(--edge);border-radius:var(--r-sm);padding:12px 14px;display:grid;gap:var(--s2);justify-items:start}
+.su-opt p{margin:0;color:var(--ink2);font-size:var(--fs)}
+/* the fold under a screen, and the words an AI helper can be given */
+.su-more{margin-top:var(--s4);font-size:var(--fs);color:var(--ink2)}
+.su-more summary{display:inline-flex;align-items:center;min-height:var(--tap);cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px;list-style:none}
+.su-more summary::-webkit-details-marker{display:none}
+.su-more summary::before{content:"+";display:inline-block;width:1.1em;font-weight:600;text-decoration:none}
+.su-more[open] summary::before{content:"\2212"}
+.su-more p{margin:0 0 var(--s2);max-width:62ch}
+.su-ai{margin-top:0}
+.su-ai pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-family:var(--mono);background:var(--sunk);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 var(--s2);color:var(--ink);max-height:260px;overflow:auto}
+.su-smp{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin:var(--s2) 0 var(--s3)}
+.su-smp .su-fine{margin:0}
+/* the line at the foot of every screen: what has been saved, and what has been sent to a box, so far */
+.su-sent{display:flex;flex-wrap:wrap;gap:4px var(--s5);border-top:1px solid var(--line);margin-top:var(--s4);padding-top:var(--s3);font-size:var(--fs);color:var(--ink2)}
+.su-sent b{display:block;font-size:var(--fx);font-weight:600;color:var(--ink)}
+/* the stand-in for the password box that Windows draws */
+.su-win{border:1px solid var(--edge);border-radius:8px;box-shadow:var(--shadow);overflow:hidden;max-width:400px;margin-top:var(--s3);background:var(--surface)}
+.su-win-t{background:var(--sunk);padding:8px 12px;font-size:var(--fs);font-weight:600;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.su-win-b{padding:12px;display:grid;gap:var(--s2)}
+.su-win-b .su-fine,.su-win-b .rowx{margin:0}
+.su-win-b .rowx{justify-content:flex-end}
+/* the drawing of a browser's certificate window, with the three places to look numbered */
+.su-brow{border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--surface);font-size:var(--fs)}
+.su-brow-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);background:var(--sunk);padding:8px 10px;border-bottom:1px solid var(--line)}
+.su-ns{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:var(--r-pill);padding:2px 10px 2px 3px;font-weight:600;white-space:nowrap;background:var(--surface)}
+/* an address is never broken inside a number: where the bar is too narrow, the whole address takes a row of its own */
+.su-url{display:inline-flex;align-items:center;gap:6px;flex:1 0 auto;background:var(--surface);border-radius:var(--r-pill);padding:3px 10px 3px 3px;white-space:nowrap}
+.su-addr{white-space:nowrap;color:var(--ink)}
+.su-ol .btn{margin:4px 4px 4px 0;vertical-align:baseline}
+.su-n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--surface);font:700 12px/1 var(--sans);flex:none}
+.su-cert{padding:12px;display:grid;gap:var(--s2)}
+.su-ch{font-weight:600}
+.su-cr{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 10px;border-radius:var(--r-sm);border:2px solid var(--ink)}
+.su-cr>span{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.su-cr code{font-family:var(--mono);font-size:var(--fx);overflow-wrap:anywhere;line-height:1.5}
+.su-cr.no{border:1px dashed var(--line);color:var(--ink2)}
+.su-cr.no>span{text-decoration:line-through;font-weight:500}
+.su-ol{margin:var(--s3) 0 var(--s4);padding-left:1.4em;display:grid;gap:4px;font-size:var(--fs);color:var(--ink2)}
+.su-ol li::marker{font-weight:700;color:var(--ink)}
+@media (min-width:560px){.su-in{padding:var(--s4) var(--s3)}.su-picks.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:420px){.su-go-r{width:100%}.su-go-r .btn.pri{flex:1 1 100%;order:-1}.su-go-r .btn.quiet,.su-go-r .tag{margin:0 auto}}
+@media (max-width:360px){.su-draw>span{width:50px}.su-draw em{font-size:10px}}
+/* the lit house: the title takes the house's lettering, and a choice its ink outline */
+:root[data-style="house"] .su-t{font:900 var(--fh)/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em}
+:root[data-style="house"] .su-pick{border:1.5px solid var(--ink)}
+:root[data-style="house"] .su-pick.on{box-shadow:3px 3px 0 var(--funk);background:var(--surface)}
+:root[data-style="house"] .su-ck{color:var(--ink)}
+:root[data-style="dusk"] .su-pick,:root[data-style="dusk"] .su-f input,:root[data-style="dusk"] .su-f textarea{border-color:var(--line)}
+@media (prefers-contrast:more){.su-pick.on{outline:2px solid var(--ink)}}
+@media (forced-colors:active){.su-pick.on{outline:2px solid Highlight}.su-bar i.on{background:Highlight}}

@@ -1,6 +1,6 @@
 @echo off
-rem Double-click to use the monitor without typing a command: the first time it runs setup, after that it starts
-rem the monitor if it is not running and opens the page.
+rem Double-click to use the monitor without typing a command: the first time it opens setup in the browser, after that
+rem it starts the monitor if it is not running and opens the page.
 rem shortcut: it looks for the page on the default port 8787; change it everywhere below if you set another port.
 setlocal
 title Home network monitor
@@ -12,17 +12,18 @@ where node >nul 2>nul || (
 rem A monitor that already answers is never started a second time.
 curl.exe -s -o nul -m 3 http://localhost:8787/ && (start "" http://localhost:8787/ & exit /b 0)
 if defined NETMON_HOME (set "NM_HOME=%NETMON_HOME%") else (set "NM_HOME=%LOCALAPPDATA%\homenet-monitor")
-if not exist "%NM_HOME%\config.json" (
-  set "FIRST=1"
-  node bin\netmon.js setup
-) else (
-  node bin\netmon.js start --background
-)
+if not exist "%NM_HOME%\config.json" goto first
+node bin\netmon.js start --background
 curl.exe -s -o nul -m 3 --retry 5 --retry-connrefused --retry-delay 1 http://localhost:8787/ || goto down
 start "" http://localhost:8787/
-if not defined FIRST exit /b 0
+exit /b 0
+:first
+rem The last screen of setup opens the page itself, so it is not opened a second time here.
+node bin\netmon.js setup screens
+curl.exe -s -o nul -m 3 --retry 5 --retry-connrefused --retry-delay 1 http://localhost:8787/ || goto down
 echo.
-echo The page is open in your browser. Read the lines above, then press any key to close this window.
+echo The monitor is running. Its page is http://localhost:8787
+echo Read the lines above, then press any key to close this window.
 pause >nul
 exit /b 0
 :down

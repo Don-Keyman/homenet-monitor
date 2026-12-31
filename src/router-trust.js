@@ -36,8 +36,10 @@ export async function trustCertificate({ host, port, localAddress, before = () =
 export const howToFind = (host, port) => `The code to type is the fingerprint of the router's certificate. Your web browser shows it.
 No page of the router does, so there is nothing to look for in the router's own menus.
 
-  1. On a computer that is on the router's own network (this one will do), open Chrome or Edge and go to:
+  1. On a computer that is on the router's own network, open Chrome or Edge and go to:
        https://${host}:${port}
+     Another computer than this one is the stronger check: whatever could fool this one could
+     fool its browser the same way. If this is the only one, it will do.
      The browser may warn that the connection is not private. That is expected for a router.
      There is no need to go past the warning or to sign in, and it does not matter which page comes up.
   2. Click "Not secure" at the left end of the address bar.

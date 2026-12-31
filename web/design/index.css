@@ -2,5 +2,6 @@
    One @import line for each file, and each file sits in this folder. Nothing else written here reaches the page. */
 @import "tokens.css";
 @import "page.css";
+@import "setup.css";
 @import "dusk.css";
 @import "acid.css";

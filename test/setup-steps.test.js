@@ -2,7 +2,7 @@
 // what is saved on this computer only. Made-up settings; nothing here reaches the network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -170,6 +170,7 @@ test('setup that is broken off leaves no settings file, so the double-click file
   assert.equal(run(home, 'setup', '--boxes', 'three', '--start', 'no').status, 1); assert.equal(existsSync(join(home, 'config.json')), false);
   const cmd = readFileSync(new URL('../Home network monitor.cmd', import.meta.url), 'utf8');
   assert.ok(!/[^\r]\n/.test(cmd), 'every line ends the way Windows needs it to');
+  assert.match(cmd, /if not exist "%NM_HOME%\\config\.json" goto first\r\n/); assert.match(cmd, /\r\n:first\r\n(rem [^\r]*\r\n)?node bin\\netmon\.js setup screens\r\n/, 'the first double-click opens the screens');
 });
 
 test('setup beside a running monitor says when what was changed takes effect, and only when something was', async (t) => {
@@ -235,4 +236,15 @@ test('netmon parts: the list, one step to switch a part off, and no shortcut to 
   const on = run(home, 'parts', 'on', 'router-list'); assert.match(on.stdout, /not switched on\. It needs a login/);
   assert.equal(JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')).router, undefined, 'a router way is never switched on from here');
   assert.notEqual(run(home, 'parts', 'off', 'nothing').status, 0);
+});
+
+test('every test that runs setup or autostart keeps the real Startup folder out of it', () => {
+  // Both commands write or delete the start-at-sign-in shortcut under APPDATA. Run with the real one, a test run on a Windows PC rewrites that PC's own shortcut.
+  const dir = fileURLToPath(new URL('.', import.meta.url)); const bad = [];
+  for (const name of readdirSync(dir).filter((f) => f.endsWith('.test.js'))) {
+    const lines = readFileSync(join(dir, name), 'utf8').split('\n');
+    if (!lines.some((l) => /\b\w+\(\s*\w+\s*,\s*'(setup|autostart)'|\[\s*[A-Z]+\s*,\s*'(setup|autostart)'/.test(l))) continue;
+    lines.forEach((l, i) => { if (/\.\.\.process\.env, NETMON_HOME/.test(l) && !/APPDATA/.test(l)) bad.push(`${name}:${i + 1}`); });
+  }
+  assert.deepEqual(bad, []);
 });

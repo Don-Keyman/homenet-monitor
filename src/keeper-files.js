@@ -1,5 +1,6 @@
 // The keeper's one small file in the data folder, `keeper.json`, and the real "start the monitor and wait for it to end".
-// The file is the keeper's licence: it holds a random token and the time it was made (for a person reading it; nothing decides by it).
+// The file is the keeper's licence: it holds a random token, the time it was made (for a person reading it; nothing decides by it), and the
+// --bind and --port it was started with, so that the router walk can look for that monitor and start it again the same way.
 // A keeper runs while the file is there and holds its token. `netmon stop` removes the file, and a newer keeper writes its own token over it.
 // No process number, no clock and no uptime is used to decide anything, so a file left behind by a shutdown or a crash blocks nothing.
 // `start --background` makes the token and writes the file itself before it starts the keeper, so a stop typed at once is not lost.
@@ -22,13 +23,13 @@ const pauseFor = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 
 /**
  * Writes the licence over whatever is there: to a temporary file in the same folder, then renamed over, so nobody reads half a file.
  * On Windows the rename fails now and then while another process is reading the file, so it is tried again, about two seconds at most.
- * @param {{rename?: Function, pause?: (ms: number) => void}} [o]  for tests
+ * @param {{started?: {bind?: string|null, port?: string|null}, rename?: Function, pause?: (ms: number) => void}} [o]  started: what the hidden start was given; the others are for tests
  */
-export function writeLicence(home, token, now = Date.now, { rename = renameSync, pause = pauseFor } = {}) {
+export function writeLicence(home, token, now = Date.now, { started = null, rename = renameSync, pause = pauseFor } = {}) {
   const tmp = join(home, `.${KEEPER_RECORD}.${process.pid}.tmp`);
   try {
     mkdirSync(home, { recursive: true });
-    writeFileSync(tmp, JSON.stringify({ token, startedAt: new Date(now()).toISOString() }), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify({ token, startedAt: new Date(now()).toISOString(), ...(started ? { bind: started.bind ?? null, port: started.port ?? null } : {}) }), { mode: 0o600 });
     for (let i = 1; ; i++) {
       try { rename(tmp, join(home, KEEPER_RECORD)); return true; } catch (e) { if (i >= RENAME_TRIES) throw e; pause(RENAME_WAIT_MS); }
     }
@@ -45,6 +46,12 @@ export function licenceState(home, token) {
   try { text = readFileSync(join(home, KEEPER_RECORD), 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? 'gone' : 'mine'; }
   try { const r = JSON.parse(text); return r && r.token === token ? 'mine' : 'other'; } catch { return 'other'; }
 }
+/** The --bind and --port the hidden monitor was started with, each null when it was given none. Null when the licence does not say (one from before it did, or no licence) or says what a start would refuse. */
+export function startedWith(home) {
+  try { const { bind, port } = JSON.parse(readFileSync(join(home, KEEPER_RECORD), 'utf8')); if (bind === undefined || port === undefined) return null; carryArgs({ bind, port }); return { bind, port }; } catch { return null; }
+}
+/** The token the file holds, or null. Sent along with a stop, so that a monitor this file is not about is left running. */
+export function tokenIn(home) { try { const { token } = JSON.parse(readFileSync(join(home, KEEPER_RECORD), 'utf8')); return isToken(token) ? token : null; } catch { return null; } }
 /** True when the file is there, whoever holds it. */
 export const recordExists = (home) => existsSync(join(home, KEEPER_RECORD));
 /**
@@ -70,11 +77,11 @@ export function removeLicenceIf(home, token, o) {
 /**
  * Starts the hidden keeper for `start --background`: makes the token, writes the licence, then starts the keeper with the token in NETMON_KEPT.
  * Throws one plain sentence when the licence cannot be written (nothing is started) or the keeper cannot be started (the licence is removed again).
- * @param {{home: string, script: string, args?: string[], cwd?: string, stdio: any, write?: Function}} o  (write is for tests)
+ * @param {{home: string, script: string, args?: string[], started?: {bind?: string|null, port?: string|null}, cwd?: string, stdio: any, write?: Function}} o  started is kept in the licence (write is for tests)
  */
-export function launchKeeper({ home, script, args = [], cwd, stdio, write = writeLicence }) {
+export function launchKeeper({ home, script, args = [], started, cwd, stdio, write = writeLicence }) {
   const token = makeToken();
-  if (!write(home, token)) throw new Error('The record that keeps the monitor running could not be written in the data folder, so nothing was started.');
+  if (!write(home, token, Date.now, { started })) throw new Error('The record that keeps the monitor running could not be written in the data folder, so nothing was started.');
   const failed = () => { removeLicenceIf(home, token); return new Error('The keeper could not be started, so nothing is kept running.'); };
   let child;
   const before = process.env.NETMON_KEPT; process.env.NETMON_KEPT = token; // the keeper inherits it; put back as soon as it is started

@@ -10,10 +10,11 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { loadConfig, saveConfig, dataHome, gatewayProblem, pickGateway, parseRouteList, ownAddresses, isPushKey, PUSH_KEY_NAME, demoListen, pageAlsoFrom, pageAddressFor, dialFrom, NO_ROUTER_SIDE, merge, DEFAULTS } from '../src/config.js';
 import { createApp, createDemoApp } from '../src/app.js';
 import { createServer } from '../src/server.js';
+import { selfHost, onlyHere, inLink, hereAt, linkProblem } from '../src/page-link.js';
 import { keptRun } from '../src/kept.js';
 import { parseLog } from '../src/sources/router-log.js';
 import { fetchGateway } from '../src/sources/gateway.js';
-import { hasSecret, promptAndStore, forgetSecret, readSecret, storeSecret, HOW_TO_PASTE } from '../src/secrets.js';
+import { hasSecret, promptAndStore, askInBox, forgetSecret, swapSecret, readSecret, storeSecret, HOW_TO_PASTE, NEW_LOGIN } from '../src/secrets.js';
 import { CODE_FILE, packCode, readCode } from '../src/code-bundle.js';
 import { systemExe, dropPsModulePath } from '../src/win-paths.js';
 import { firewallAdvice } from '../src/firewall-rule.js';
@@ -22,6 +23,7 @@ import { routerSender } from '../src/router-sender.js';
 import { trustRouter } from '../src/router-trust.js';
 import { serveStdio } from '../src/mcp.js';
 import { pushScriptFor } from '../src/push-script.js';
+import { openRest, byHand } from '../src/setup-rest.js';
 import { openGuard } from '../src/router-guard.js';
 import { captureRouter } from '../src/router-capture.js';
 import { routerCheck, renderLine } from '../src/router-check.js';
@@ -30,16 +32,17 @@ import { scrubLog, leaks } from '../src/scrub.js';
 import { coverage } from '../src/coverage.js';
 import { loadSdk } from '../src/ask-claude.js';
 import { cleanText, houseNames, isRouterAddress, nameLabel } from '../src/util.js';
-import { setupSteps, renderSteps, routerWalk, restartWaitMs, layoutOf, bareAddress, routerAddressProblem, PARTS, partIsOn, partPatch, renderParts, pageSwitches } from '../src/setup-steps.js';
+import { setupSteps, renderSteps, routerWalk, restartWaitMs, layoutOf, bareAddress, routerAddressProblem, gatewayAddressProblem, USUAL_GATEWAY, PARTS, partIsOn, partPatch, renderParts, pageSwitches } from '../src/setup-steps.js';
 import { runKeep } from '../src/keep-run.js';
 import { MIN_WAIT_MS } from '../src/keeper.js';
-import { recordExists, removeLicence, launchKeeper, isToken, keeperRefusal, carryArgs, logLine, KEEPER_RECORD } from '../src/keeper-files.js';
+import { recordExists, removeLicence, launchKeeper, isToken, tokenIn, keeperRefusal, carryArgs, startedWith, logLine, KEEPER_RECORD } from '../src/keeper-files.js';
 import { keepPingLog, askPingLog, pingTargetOk } from '../src/ping-keep.js';
 import { guessBox, whatWorks } from '../src/box-guess.js';
-import { autostartStatus, setAutostart, applySwitch, shortcutCommand, shortcutLine, startupDir, SHORTCUT } from '../src/autostart.js';
+import { autostartStatus, setAutostart, applySwitch, switchFailed, shortcutCommand, shortcutLine, startupDir, SHORTCUT } from '../src/autostart.js';
 import { takeHome, cleanHome, homeToCarry } from '../src/home-flag.js';
 import { createAuth, loadPasscode, savePasscode, removePasscode, passcodeProblem, MIN_PASSCODE } from '../src/auth.js';
 import { typedFrom, typedWords } from '../src/typed.js';
+import { createSetup, SCREENS_PORT, PHONE_STEPS, KEEPS_OLD } from '../src/setup-page.js';
 
 dropPsModulePath(); // before anything is started: see win-paths.js
 // --home <folder> is applied first, before any setting is read: it becomes NETMON_HOME, so the keeper and the monitor it starts inherit it.
@@ -96,10 +99,6 @@ function firstBox() {
   } catch { return null; }
 }
 
-// Where to knock to see if the monitor is up: its own address, or this computer when it listens on every adapter.
-const selfHost = (bind) => (/^(0\.0\.0\.0|::)$/.test(bind) ? '127.0.0.1' : bind);
-const onlyHere = (bind) => /^(127\.|::1$|localhost$)/.test(String(bind));
-
 /** Reads one line typed by the owner without showing it. Piped input (no keyboard) is read as a plain line. */
 function readHidden(prompt) {
   const { stdin, stdout } = process;
@@ -150,14 +149,12 @@ function lineAsker() {
   });
   return async () => { if (!lines) lines = await readAll(); return lines.shift() ?? ''; };
 }
-/** The addresses a phone in the house can open the page at: the one it listens on, or every one when that cannot be told. */
+/** The addresses a phone in the house can open the page at, as a link holds them: the one it listens on, or every one when that cannot be told. */
 function phoneAddresses(cfg) {
-  if (cfg.bind !== '0.0.0.0' && cfg.bind !== '::') return [cfg.bind]; // the settings name one address: the page answers at no other
+  if (cfg.bind !== '0.0.0.0' && cfg.bind !== '::') return [inLink(cfg.bind)]; // the settings name one address: the page answers at no other
   if (cfg.bind === '0.0.0.0') { try { return [pageAddressFor(cfg)]; } catch { /* it listens on every address */ } }
   return ownAddresses();
 }
-/** The name this computer opens the page by: localhost, but the address itself when the settings name one, for the page answers at no other. */
-const hereAt = (cfg) => (onlyHere(selfHost(cfg.bind)) ? 'localhost' : cfg.bind);
 async function serve(app, cfg, autostart = null, parts = null) {
   const port = Number(flag('port', cfg.port));
   const auth = cfg.home ? createAuth({ home: cfg.home }) : null;
@@ -171,11 +168,13 @@ async function serve(app, cfg, autostart = null, parts = null) {
   // that listens on every address, and that question leaves rules that block the page. With no house address found it listens as before.
   let houseSide = null;
   if (app.mode !== 'demo' && cfg.bind === '0.0.0.0') { try { pageAddressFor(cfg); houseSide = () => { try { return pageAddressFor(cfg); } catch { return null; } }; } catch { /* no house address: every address, as before */ } }
-  const run = keptRun({ app, home: cfg.home, token, buildWeb: (onStop) => createServer(app, { port, bind: houseSide ? '127.0.0.1' : cfg.bind, houseSide, auth, allowHosts: cfg.allowHosts || [], alsoFrom, autostart, parts, onStop, look: cfg.look, words: pageWords }) });
+  const run = keptRun({ app, home: cfg.home, token, buildWeb: (onStop) => createServer(app, { port, bind: houseSide ? '127.0.0.1' : cfg.bind, houseSide, auth, allowHosts: cfg.allowHosts || [], alsoFrom, autostart, parts, onStop, kept: token, look: cfg.look, words: pageWords }) });
   const bound = await run.run();
   if (bound === null) return; // stopped while the port was being bound, or the keeper's licence was already gone; the stop is already exiting
+  if (app.mode !== 'demo' && !token) byHand(cfg.home, { started: true }); // a setup window that was going to start it does not have to any more
   say(`Home network monitor is running${app.mode === 'demo' ? ' on made-up sample data' : ''}.`);
   say(`  On this computer:   http://${hereAt(cfg)}:${bound}`);
+  if (linkProblem(cfg)) say(`  ${linkProblem(cfg)}`);
   if (app.mode === 'demo') say('  This is sample data and it opens on this computer only.');
   else if (onlyHere(cfg.bind)) say('  Only this computer can open it.');
   else if (auth && auth.isSet()) for (const a of phoneAddresses(cfg)) say(`  Around the house:   http://${a}:${bound}  (asks for the passcode)`);
@@ -187,18 +186,23 @@ async function serve(app, cfg, autostart = null, parts = null) {
   // exit timer in src/lifecycle.js is longer than the grace and both of those together. More than one stop signal still stops once.
 }
 
-/** Starts the keeper as its own hidden process and returns. The keeper starts the monitor and starts it again after an unexpected stop. Used by the start-at-sign-in shortcut. */
-async function background(cfg) {
-  const keep = carryArgs({ bind: given('bind'), port: given('port') }); // checked before anything is opened or started; only these two carry over
-  const port = Number(flag('port', cfg.port));
-  if (await canConnect(selfHost(cfg.bind), port, { ms: 1500 })) { say(`Something already answers on port ${port}, most likely the monitor: http://${hereAt(cfg)}:${port}`); say('  If you changed an answer or a setting, it counts from the next start: netmon stop, then netmon start --background'); return; }
+/** Starts the keeper as its own hidden process and returns. The keeper starts the monitor and starts it again after an unexpected stop. Used by the start-at-sign-in shortcut. still is looked at last: a start that was planned may have been called off meanwhile. */
+async function background(cfg, started = { bind: given('bind'), port: given('port') }, still = () => true) {
+  const keep = carryArgs(started); // checked before anything is opened or started; only these two carry over
+  cfg.bind = started.bind || cfg.bind; const port = Number(started.port || cfg.port);
+  const was = tokenIn(cfg.home);
+  if (await canConnect(selfHost(cfg.bind), port, { ms: 1500 })) { say(`Something already answers on port ${port}, most likely the monitor: http://${hereAt(cfg)}:${port}`); if (linkProblem(cfg)) say(`  ${linkProblem(cfg)}`); say('  If you changed an answer or a setting, it counts from the next start: netmon stop, then netmon start --background'); return; }
+  const other = tokenIn(cfg.home); if (other && other !== was) { say('The monitor was started from another window just now, so it is not started a second time.'); return; }
+  if (!still()) { say('The monitor was started or stopped from another window meanwhile, or setup was opened there, so nothing is started here.'); return; }
   mkdirSync(cfg.home, { recursive: true });
   const out = openSync(join(cfg.home, 'netmon.out.log'), 'a'); const err = openSync(join(cfg.home, 'netmon.err.log'), 'a');
   // The licence is written here, before the keeper exists, so a stop typed at once finds it. The keeper takes the token from NETMON_KEPT.
-  const child = launchKeeper({ home: cfg.home, script: SCRIPT, args: ['keep', ...keep], cwd: APP, stdio: ['ignore', out, err] });
+  const child = launchKeeper({ home: cfg.home, script: SCRIPT, args: ['keep', ...keep], started, cwd: APP, stdio: ['ignore', out, err] });
+  byHand(cfg.home, { started: true }); // a setup window that was going to start it does not have to any more
   say(`Started in the background (keeper process ${child.pid}).`);
   say('  It starts again by itself if it stops unexpectedly. `netmon stop` stops it for good.');
   say(`  Page:        http://${hereAt(cfg)}:${port}`);
+  if (linkProblem(cfg)) say(`  ${linkProblem(cfg)}`);
   if (!onlyHere(cfg.bind) && loadPasscode(cfg.home)) for (const a of phoneAddresses(cfg)) say(`  On a phone:  http://${a}:${port}  (asks for the passcode)`);
   say(`  Error log:   ${join(cfg.home, 'netmon.err.log')}`);
   say('  To stop it:  netmon stop');
@@ -236,24 +240,31 @@ async function yesNo(rl, question, def) {
 async function routerSetup(standing, seenBox) {
   const cfg = loadConfig(); const n = houseNames(cfg.house);
   if (!process.stdin.isTTY) throw new Error('netmon setup router asks before each step, so it needs a terminal window. Nothing was changed.');
-  const host = selfHost(given('bind') || cfg.bind); const port = Number(flag('port', cfg.port));
-  const kept = recordExists(cfg.home); const up = await canConnect(host, port, { ms: 1500 });
+  const kept = recordExists(cfg.home); const walk = { bind: given('bind'), port: given('port') };
+  const pause = openRest(cfg.home); const paused = pause.get(); // the setup screens may have stopped the monitor, and be waiting to start it again
+  const started = startedWith(cfg.home) || (paused.again && paused.started) || walk; // read now, for a stop takes the record away: a hidden monitor is started again the way it was, not the way this walk was
+  const startIt = ['netmon start --background', ...carryArgs(started)].join(' '); // a bad address or port ends it here, before anything is stopped
+  const host = selfHost(walk.bind || started.bind || cfg.bind); const port = Number(walk.port || started.port || cfg.port);
+  const up = await canConnect(host, port, { ms: 1500 });
   let again = false; let stoppedAt = 0;
   if (kept || up) {
     say(up ? `The monitor is running${kept ? ', and is set to be kept running hidden' : ''}.` : 'The monitor is set to be kept running hidden, and could start during this.');
     say('  This walk changes settings the monitor reads when it starts, so the monitor has to be stopped while the walk runs.');
-    // Something answers on the page's port, and this data folder keeps no monitor running: it may be a monitor that uses another data folder.
-    if (!kept) say(`  This walk changes the settings in ${cfg.home}. If the monitor that is running uses another data folder, answer no: it is not this walk's to stop.`);
+    // What answers on the page's port may be a monitor that uses another data folder, also when this folder keeps one: nothing there says whose it is.
+    if (up) say(`  This walk changes the settings in ${cfg.home}. If the monitor that is running uses another data folder, answer no: it is not this walk's to stop.`);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     let yes; try { yes = await yesNo(rl, kept && up ? '  Stop it now, and start it again when the walk ends?' : '  Stop it now?', kept); } finally { rl.close(); }
     if (!yes) { say('  Nothing was changed. To do it yourself: netmon stop, then netmon setup router again.'); return; }
     if (!(await stopForWalk(cfg, host, port, { kept, up }))) return;
-    again = kept && up; stoppedAt = Date.now();
-    say(again ? '  Stopped. It is started again, hidden, when the walk ends. If this window is closed before that: netmon start --background'
+    again = kept && up; stoppedAt = Date.now(); if (again) pause.set({ again, stoppedAt, started }); // for the setup screens, and for a stop typed elsewhere
+    say(again ? `  Stopped. It is started again, hidden, when the walk ends. If this window is closed before that: ${startIt}`
       : '  Stopped. Start it again yourself when the walk has ended, the way you usually do.');
     say();
+  } else if (paused.again) {
+    pause.set({ again: true }); again = true; stoppedAt = paused.stoppedAt; // taken over: a setup window that waits to start it leaves that to this walk
+    say(`The monitor was stopped for the router steps on the setup screens. It is started again, hidden, when this walk ends. If this window is closed before that: ${startIt}`); say();
   }
-  let lastLive = 0; // when the walk itself last connected to the router
+  let lastLive = paused.askedAt; // when the walk itself, or the setup screens before it, last connected to the router
   let signs = false; let asked = false;
   try { await routerSteps(cfg, n, seenBox, () => { lastLive = Date.now(); }); } finally {
     // A monitor with the whole hookup in place signs in to the router when it starts, so that start is asked for, with the name it uses.
@@ -261,7 +272,8 @@ async function routerSetup(standing, seenBox) {
     if (again && signs) {
       asked = true; say(); const rl = createInterface({ input: process.stdin, output: process.stdout });
       try { again = await yesNo(rl, `The monitor signs in to the router when it starts, as "${clean(c.router.web.user)}". Is that the name you sign in to the router's own page with, and shall it start now?`, false); } finally { rl.close(); }
-      if (!again) say('  It stays stopped. To try one sign-in by itself first: netmon router-check --sign-in. To start the monitor: netmon start --background');
+      if (!again) pause.set({ again: false });
+      if (!again) say(`  It stays stopped. To try one sign-in by itself first: netmon router-check --sign-in. To start the monitor: ${startIt}`);
     }
     if (again) {
       // A monitor reads at its start and remembers nothing of how long the one before it was waiting after a slow answer. So, as for
@@ -270,15 +282,15 @@ async function routerSetup(standing, seenBox) {
       say();
       if (wait > 0) {
         say(`Starting the monitor again in ${wait >= 90 ? `about ${Math.round(wait / 60)} minutes` : `${wait} seconds`}, so the gateway and the router get a rest between its last reading and its next.`);
-        say('  Keep this window open until it says it has started. If it is closed first: netmon start --background');
+        say(`  Keep this window open until it says it has started. If it is closed first: ${startIt}`);
         await sleep(wait * 1000);
       }
-      await background(loadConfig());
+      await background(loadConfig(), started, () => pause.get().again && pause.mine());
     }
   }
   say(); for (const l of standing({ short: true })) say(l);
   const g = openGuard(cfg.home).state(); // after a refusal the login is checked first, not tried again
-  if (signs && !again && !asked && !g.stopped && !g.refused) say("To try the login once: netmon router-check --sign-in. When it says 'Signed in to the router', start the monitor: netmon start --background. The devices are then on the page, under Network, Router.");
+  if (signs && !again && !asked && !g.stopped && !g.refused) say("To try the login once: netmon router-check --sign-in. When it counts the router's devices and says the router answered the sign-out, start the monitor: netmon start --background. The devices are then on the page, under Network, Router.");
 }
 
 /**
@@ -287,12 +299,15 @@ async function routerSetup(standing, seenBox) {
  * a minute of losing its licence, so that minute is waited out.
  */
 async function stopForWalk(cfg, host, port, { kept, up }) {
+  const token = tokenIn(cfg.home); const startAs = ['netmon start --background', ...carryArgs(startedWith(cfg.home) || {})].join(' '); // read before they go. A file left behind by a power cut says nothing about the monitor that answers now
   if (!removeLicence(cfg.home)) { say(`  ${KEEPER_RECORD} could not be removed, so the monitor may be started again during the walk. Nothing else was changed. It is in ${cfg.home}`); return false; }
   if (up) {
-    try { await fetch(`http://${host}:${port}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) }); } catch { /* looked at below: what counts is that nothing answers any more */ }
+    let theirs = false;
+    try { const r = await fetch(`http://${inLink(host)}:${port}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(token ? { kept: token } : {}), signal: AbortSignal.timeout(5000) }); theirs = r.status === 409; } catch { /* looked at below: what counts is that nothing answers any more */ }
+    if (theirs) { say(`  The monitor that answers on port ${port} is another one, not the hidden one of ${cfg.home}, so it was left running and the walk has not started. Stop it where it was started, then try again.${kept ? `\n  The hidden one is no longer set to be kept running. To start it again: ${startAs}` : ''}`); return false; }
     // It signs out of the router and saves its history before it ends.
     for (let i = 0; i < 30; i++) { if (!(await canConnect(host, port, { ms: 1000 }))) return true; await sleep(1000); }
-    say(`  Something still answers on port ${port} after half a minute, so the walk has not started. Nothing else was changed. Try: netmon stop`);
+    say(`  Something still answers on port ${port} after half a minute, so the walk has not started. Try: netmon stop${kept ? `\n  The monitor is no longer set to be kept running, so it may still stop by itself. To start it again: ${startAs}` : ''}`);
     return false;
   }
   if (kept) { say('  The page did not answer, so a kept monitor may be running where this cannot see it. It stops by itself within a minute: waiting for that.'); await sleep(65e3); }
@@ -342,6 +357,79 @@ async function routerSteps(cfg, n, seenBox, wasLive = () => {}) {
   }
 }
 
+/**
+ * netmon setup screens: the first-time questions as screens in the browser, from a small page of its own that only this computer can
+ * open. It works while the monitor is stopped, and ends when the person leaves the screens or closes the window. The basic steps ask no
+ * box anything. The optional router steps (src/setup-router.js) stop the monitor, connect to the router only on a press that says so,
+ * and leave the monitor to be started again at the end.
+ */
+async function setupScreens(standing, seenBox) {
+  carryArgs({ bind: given('bind'), port: given('port') }); // the same check background() makes, before anything is opened
+  const port = Number(given('screens-port') ?? SCREENS_PORT); const closing = new AbortController(); // a password box that is still open goes with setup
+  // A hidden monitor is looked for, and started again after the router steps, the way it was started: a stop takes that record away, so it is kept in the file of src/setup-rest.js.
+  const pause = openRest(dataHome()); const asked = { bind: given('bind'), port: given('port') };
+  const how = () => startedWith(dataHome()) || pause.get().started || asked;
+  const asStarted = () => { const c = loadConfig(); const k = how(); return { ...c, bind: k.bind || c.bind, port: Number(k.port || c.port) }; };
+  let rebound = false; // an answer given here says who can open the page, so the --bind of the monitor that is stopped no longer counts
+  /** How the monitor is started again. Never open to the house against the settings, also when they were changed since it was stopped. */
+  const back = () => { const s = pause.get().started; return !s ? asked : s.bind && !onlyHere(s.bind) && onlyHere(loadConfig().bind) ? { ...s, bind: null } : s; };
+  const startLine = () => ['netmon start --background', ...carryArgs(back())].join(' ');
+  // A monitor that was running when setup opened goes on answering where it did, also after an answer here moved the page: it is looked for in both places, so it is never taken for a stopped one.
+  let at = asStarted(); const opened = at;
+  const setup = createSetup({
+    load: () => loadConfig(), isNew: () => !existsSync(loadConfig().file), firstBox: seenBox,
+    write: (patch) => { saveConfig(dataHome(), patch); const s = patch.bind && pause.get().started; rebound = rebound || Boolean(patch.bind); if (s) pause.set({ started: { ...s, bind: null } }); },
+    passcode: { has: () => Boolean(loadPasscode(dataHome())), keep: (p) => savePasscode(dataHome(), p) },
+    autostart: { status: () => autostartStatus(), apply: (on, st) => applySwitch(on, st, { bind: given('bind'), port: given('port'), home: homeToCarry() }) },
+    monitor: {
+      running: async () => {
+        at = asStarted(); if (await canConnect(selfHost(at.bind), at.port, { ms: 1500 })) return true;
+        if (selfHost(opened.bind) === selfHost(at.bind) || !(await canConnect(selfHost(opened.bind), opened.port, { ms: 1500 }))) return false;
+        at = opened; return true;
+      },
+      start: () => { const planned = pause.get().again; return background(loadConfig(), back(), () => !planned || (pause.get().again && pause.mine())); }, line: startLine,
+      kept: () => recordExists(dataHome()),
+      stop: async (o) => {
+        const c = asStarted(); at = c; const was = how(); pause.set({ started: { bind: rebound ? null : was.bind, port: was.port } });
+        if (!(await stopForWalk(c, selfHost(c.bind), c.port, o))) return 'The monitor could not be stopped, so the router steps have not started. The window setup was started from says how to go on.';
+        say(`The monitor was stopped for the router steps. It starts again when they are done${was.bind && back().bind !== was.bind ? ', and your settings then say who can open its page' : ''}. If this window is closed before that: ${startLine()}`);
+        return null;
+      },
+      url: () => `http://${hereAt(at)}:${at.port}`, phones: () => { const c = { ...asStarted(), bind: loadConfig().bind }; return phoneAddresses(c).map((a) => `http://${a}:${c.port}`); },
+    },
+    routerFacts: () => ({ routerLogin: hasSecret(dataHome(), 'router-login'), routerStopped: Boolean(openGuard(dataHome()).state().stopped) }),
+    router: {
+      guard: openGuard(dataHome()), rest: pause,
+      login: { has: () => hasSecret(dataHome(), 'router-login'), password: () => readSecret(dataHome(), 'router-login'),
+        ask: async (user, save) => { const n = await askInBox(dataHome(), NEW_LOGIN, user, { signal: closing.signal }); swapSecret(dataHome(), NEW_LOGIN, 'router-login', save); return n; } },
+    },
+    windows: process.platform === 'win32', log: (l) => sayErr(clean(l)),
+  });
+  let last = null; const page = { state: setup.state, save: async (body) => { const r = await setup.save(body); if (!r.error) last = r; return r; } };
+  let end; const ended = new Promise((resolve) => { end = resolve; });
+  const web = createServer({}, { port, setup: page, look: loadConfig().look, words: pageWords, onStop: () => end() });
+  let bound; try { bound = await web.listen(); } catch (e) { throw e.code === 'EADDRINUSE' ? new Error(`Something already answers on port ${port}, most likely setup that is still open: http://localhost:${port}`) : e; }
+  const url = `http://localhost:${bound}`;
+  say(`Setup is open in your browser: ${url}`); say('  Only this computer can open it, and nothing is saved until you press the save button there.'); say('  Leave this window open until you are done. To stop: Close setup in the browser, or Ctrl+C here.');
+  process.once('SIGINT', () => end()); // the same way out as Close setup, so a monitor that was stopped here comes back. A second Ctrl+C ends the wait for it.
+  if (await setup.open()) say(`  ${pause.get().stoppedAt ? 'The monitor was stopped for the router steps the last time. It starts again by itself when it has had its rest and they are done.' : 'The monitor was still to be started when setup ended the last time. It starts by itself when the router has had its rest.'} If this window is closed before that: ${startLine()}`);
+  if (process.platform === 'win32' && !rest.includes('--no-open')) spawn(systemExe('powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `Start-Process '${url}'`], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
+  await ended; closing.abort(); say(); say('Closing setup.');
+  // A press that is still under way ends first: the sign-out of a test sign-in, or a monitor that is stopping.
+  const slow = setTimeout(() => say('A step is still under way and ends first, which can take a minute. Please do not press Ctrl+C again: that cuts it off.'), 1500);
+  const left = await setup.leave(); clearTimeout(slow); process.removeAllListeners('SIGINT'); await web.close(); say('Setup is closed.');
+  // This window is free again, so what the last screen named to type is said here once more, with where setup stands.
+  if (last) for (const n of last.notes) say(`  ${n}`);
+  say(); for (const l of standing({ short: true })) say(l);
+  say('Change any of this later: netmon setup screens, or netmon setup to answer in this window.');
+  if (left === null) return;
+  say(); say(`The monitor starts again in ${left >= 90e3 ? `about ${Math.round(left / 60e3)} minutes` : `${Math.ceil(left / 1000)} seconds`}. Keep this window open until it says it has started.`);
+  await sleep(left);
+  if (!pause.get().again) say('The monitor was started or stopped from another window meanwhile, so nothing is started here.');
+  else if (!setup.mine()) say(`Setup was opened again meanwhile, so that window starts the monitor when it is done. If that window is closed already: ${startLine()}`);
+  else try { await setup.start(); } catch (e) { say(`The monitor could not be started, so it is still stopped. To start it: ${startLine()}`); throw e; }
+}
+
 // The sample page has a port of its own. On the monitor's port, the file that is double-clicked would find the sample there and never run setup.
 const DEMO_PORT = 8790;
 
@@ -375,12 +463,13 @@ const commands = {
     let cfg; try { cfg = loadConfig(); } catch (e) { sayErr(e.message); cfg = { ...DEFAULTS, home: dataHome() }; }
     const port = Number(flag('port', cfg.port));
     const kept = recordExists(cfg.home); const cleared = removeLicence(cfg.home); // always, whether or not anything answers: a keeper that is waiting to start the monitor again ends at its next look, and a kept monitor at its next look (within a minute)
+    const planned = byHand(cfg.home); // a setup window that was going to start it again leaves it stopped now
     const stuck = (what) => { say(`${what} It is in ${cfg.home}`); process.exitCode = 1; };
     let r;
-    try { r = await fetch(`http://${selfHost(given('bind') || cfg.bind)}:${port}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) }); }
+    try { r = await fetch(`http://${inLink(selfHost(given('bind') || cfg.bind))}:${port}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000) }); }
     catch {
       if (!cleared) { stuck(`The page did not answer and ${KEEPER_RECORD} could not be removed, so a monitor may still be running or be started again.`); return; }
-      say(kept ? 'The page did not answer. The monitor was set to be kept running and that has been called off; a monitor that is still running stops by itself within a minute.' : 'The monitor is not running.');
+      say(kept ? 'The page did not answer. The monitor was set to be kept running and that has been called off; a monitor that is still running stops by itself within a minute.' : `The monitor is not running.${planned ? ' Setup was going to start it again, and that has been called off.' : ''}`);
       return;
     }
     say(r.ok ? 'Stopped.' : `The monitor answered ${r.status} and was left running.`);
@@ -394,7 +483,7 @@ const commands = {
     const minutes = word === undefined ? 15 : Number(word);
     if (!Number.isFinite(minutes) || minutes < 0 || minutes > 240) throw new Error('Say a number of minutes from 0 to 240: netmon router-release 15 (0 takes the sign-in up again).');
     let r;
-    try { r = await fetch(`http://${selfHost(given('bind') || cfg.bind)}:${port}/api/router/pause`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ minutes }), signal: AbortSignal.timeout(15000) }); }
+    try { r = await fetch(`http://${inLink(selfHost(given('bind') || cfg.bind))}:${port}/api/router/pause`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ minutes }), signal: AbortSignal.timeout(15000) }); }
     catch { say('The monitor is not running.'); return; }
     if (r.status === 409) { say('The monitor is not signing in to the router through its admin page, so there is nothing to let go of.'); return; }
     if (!r.ok) { say(`The monitor answered ${r.status} and nothing changed.`); return; }
@@ -421,11 +510,12 @@ const commands = {
     // The answers are saved together, once the questions about the house are done: setup that is broken off leaves nothing behind, so the double-click file runs it again.
     let answers = {}; const save = (p) => { answers = merge(answers, p); }; const soFar = () => loadConfig({ overrides: answers });
     const cfg = loadConfig(); const st = autostartStatus();
-    // The first box on this computer's way out, as Windows already holds it (nothing is sent): looked up once, and only when it is needed.
-    let box; const seenBox = () => { if (box === undefined) { const f = firstBox(); box = f ? { ip: f.ip, kind: guessBox(f) } : null; } return box; };
+    // The first box on this computer's way out, as Windows already holds it (nothing is sent): looked up once, and only when it is needed (again: once more, where none was found).
+    let box; const seenBox = (again) => { if (box === undefined || (again && !box)) { const f = firstBox(); box = f ? { ip: f.ip, kind: guessBox(f) } : null; } return box; };
     const standing = (o) => { const c = loadConfig(); return renderSteps(setupSteps(c, { passcode: Boolean(loadPasscode(c.home)), autostart: autostartStatus(), routerLogin: hasSecret(c.home, 'router-login'), routerStopped: Boolean(openGuard(c.home).state().stopped), pushKey: hasSecret(c.home, PUSH_KEY_NAME), claudeKey: hasSecret(c.home, 'claude-admin'), firstBox: seenBox() }), o); };
     if (flag('status')) { for (const l of standing()) say(l); return; }
     if (rest[0] === 'router') { await routerSetup(standing, seenBox); return; }
+    if (rest[0] === 'screens') { await setupScreens(standing, seenBox); return; }
     const ask = () => createInterface({ input: process.stdin, output: process.stdout });
     let rl = process.stdin.isTTY ? ask() : null;
     const pick = async (name, yes, no, question, def) => { const v = given(name); if (v === yes) return true; if (v === no) return false; return rl ? yesNo(rl, question, def) : def; };
@@ -477,8 +567,8 @@ const commands = {
         if (!(await yesNo(rl, 'Is the box from your internet company an AT&T fiber gateway? It is the only make of gateway the monitor can read so far.', false))) {
           save({ gateway: { enabled: false } }); say('  The gateway reader is switched off: the monitor has no reader for that box yet.'); say(`  ${ASK_AGAIN}`);
         } else {
-          const at = bareAddress(await rl.question("The gateway's own address. An AT&T gateway uses 192.168.1.254 unless someone changed it. Press Enter for that, or type another [192.168.1.254] ")) || '192.168.1.254';
-          const wrong = !isRouterAddress(at) ? 'That is not an address inside a house (four plain numbers in a private range).' : (guess === 'asus' && at === first.ip) || at === String(cfg.router.host || '').trim() ? "That is the router's address, not the gateway's." : null;
+          const at = bareAddress(await rl.question("The gateway's own address. An AT&T gateway uses 192.168.1.254 unless someone changed it. Press Enter for that, or type another [192.168.1.254] ")) || USUAL_GATEWAY;
+          const wrong = gatewayAddressProblem(at, cfg, first);
           if (wrong) { save({ gateway: { enabled: false } }); say(`  ${wrong} The gateway reader is switched off for now.`); say(`  ${ASK_AGAIN}`); }
           else { save({ gateway: { host: at } }); say(`  The gateway reader will ask ${at}, once a minute at most. The gateway line on the page says whether it answers.`); }
         }
@@ -504,21 +594,17 @@ const commands = {
       }
       if (house !== wasHouse) save({ bind: house ? '0.0.0.0' : '127.0.0.1' });
       say(house ? '  Page: open to devices in the house, with the passcode.' : '  Page: this computer only.');
-      if (house && process.platform === 'win32') {
-        say('  One thing is left before a phone can open it: Windows Firewall has to let phones in. This prints the one line to run: netmon firewall-rule page');
-        say('  If Windows asks whether to allow access, choose Cancel: that box would open every port of the program.');
-      }
+      if (house && process.platform === 'win32') for (const l of PHONE_STEPS) say(`  ${l}`);
       const changed = Object.keys(answers).length > 0; if (changed || !existsSync(cfg.file)) saveConfig(cfg.home, answers);
       if (st.supported) {
         const on = await pick('autostart', 'on', 'off', 'Start the monitor when you sign in to this computer?', st.on);
         let failed = null; try { applySwitch(on, st, { bind: given('bind'), port: given('port'), home: homeToCarry() }); } catch (e) { failed = e; }
         say(`  ${autostartLine(autostartStatus())}`);
-        // the program that writes the shortcut says only that its command failed; a folder that cannot go in one says why
-        if (failed) say(`  The start-at-sign-in shortcut could not be ${on ? 'made' : 'removed'}${/^Command failed|ETIMEDOUT/.test(failed.message) ? '' : `: ${failed.message}`}. The rest of setup is saved. To try it again: netmon autostart ${on ? 'on' : 'off'}`);
+        if (failed) say(`  ${switchFailed(on, failed)}`);
       } else say(`  ${autostartLine(st)}`);
       if (await pick('start', 'yes', 'no', 'Start the monitor now?', Boolean(rl))) { say(); await background(loadConfig()); } // it says itself when one is already running
       else if (!wasUp) say('  To start it later: netmon start --background');
-      else if (changed) say('  The monitor that is running keeps the settings it started with. For what you changed here: netmon stop, then netmon start --background');
+      else if (changed) say(`  ${KEEPS_OLD}`);
     } finally { if (rl) rl.close(); }
     say(); for (const l of standing({ short: true })) say(l);
     say('Change any of this later: run netmon setup again.');
@@ -559,6 +645,7 @@ const commands = {
     const port = Number(flag('port', cfg.port));
     say(await canConnect(selfHost(cfg.bind), port, { ms: 1500 }) ? `Something answers on port ${port}, most likely the monitor: http://${hereAt(cfg)}:${port}`
       : `The monitor is not running (nothing answers on port ${port}). To start it: netmon start --background`);
+    if (linkProblem(cfg)) say(`  ${linkProblem(cfg)}`);
     say(`  Its error log, if it has written one: ${join(cfg.home, 'netmon.err.log')}`);
     const asked = cfg.gateway.enabled !== false; const gw = asked ? gatewayHost(cfg) : null;
     // One request at most, and none at all when the address set as the gateway is the router's.
@@ -677,14 +764,17 @@ const commands = {
       say(`  ${HOW_TO_PASTE}`);
       await keyboardFree();
     }
-    promptAndStore(cfg.home, 'router-login', user);
-    if (user !== cfg.router.web.user) saveConfig(cfg.home, { router: { web: { user } } });
+    if (user === cfg.router.web.user) promptAndStore(cfg.home, 'router-login', user);
+    else {
+      promptAndStore(cfg.home, NEW_LOGIN, user); // beside the one in use, which stays until the new one is whole
+      swapSecret(cfg.home, NEW_LOGIN, 'router-login', () => saveConfig(cfg.home, { router: { web: { user } } }));
+    }
     say(`Saved: the router login for the admin name "${clean(user)}", on this computer for this Windows user only. To remove it: netmon forget-router-login`);
     // Only after the password was stored: the record of wrong sign-ins starts again from nothing.
     const guard = openGuard(cfg.home); const before = guard.state(); guard.clear();
     if (before.refused || before.stopped) say('The monitor may try the router sign-in again.');
   },
-  async 'forget-router-login'() { forgetSecret(loadConfig().home, 'router-login'); say('Removed.'); },
+  async 'forget-router-login'() { const { home } = loadConfig(); forgetSecret(home, 'router-login'); forgetSecret(home, NEW_LOGIN); say('Removed.'); },
 
   /** The owner types a Claude admin key here, for the usage card. It is never shown or logged, and goes only to Anthropic. */
   async 'claude-usage-key'() {
@@ -842,11 +932,12 @@ New here? These three, in this order:
   demo                  see the page with a made-up house; it reads nothing real
   supported             see what will work in your house; it sends nothing and changes nothing
   setup                 set it up for your house: a few questions, then it starts
-${process.platform === 'win32' ? `                        (double-clicking "Home network monitor.cmd" in this folder does the same)\n` : ''}
+${process.platform === 'win32' ? `                        (double-clicking "Home network monitor.cmd" here asks them in your browser)\n` : ''}
 Day to day:
   start --background    start the monitor hidden; it opens on http://localhost:8787
   stop                  stop it, and keep it stopped
   setup --status        where every step of setup stands
+  setup screens         the same questions as setup, as screens to click through in your browser
   parts                 what is switched on, with one switch for each part
   check                 what this computer can reach; it changes nothing
   passcode              choose the passcode phones and tablets sign in with
@@ -865,6 +956,9 @@ function helpText() {
   setup [--status]              first-time questions: one box or two, names, who can open the page,
                                 whether to start at sign-in and now; it ends with where every step
                                 stands (--status prints only that list and changes nothing)
+  setup screens                 the same questions as screens to click through in the browser,
+                                on this computer only. The router steps are there too: they end
+                                with one test sign-in that is a press of its own
   parts [on|off <name>]         what is switched on, and one switch for each part: reading this
                                 computer, the gateway, the router ways, name look-ups, the Ask tab,
                                 saved logs. Off is one step; on says what a part needs first
@@ -971,6 +1065,9 @@ Options
                                 What this house calls the computer the monitor runs on, its gateway
                                 and its router, without being asked. The page and its sentences use
                                 these names. A name is at most 40 characters.
+  --screens-port <number>, --no-open (setup screens)
+                                Which port the screens use, 8791 if none is given, and do not open
+                                the browser by itself.
   --status (setup)
                                 Print where every step of going live stands, from what is saved on
                                 this computer. It asks nothing of the gateway or the router and

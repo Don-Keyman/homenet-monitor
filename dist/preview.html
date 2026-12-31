@@ -776,6 +776,132 @@ dialog::backdrop{background:rgba(0,0,0,.45);animation:fade var(--slow) ease}
 .stream .suggest{flex-wrap:wrap;overflow:visible} /* the devices to pick from: every one in view at any width, not a row to slide through */
 .stream .suggest .fchip{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left} /* a long name wraps inside the card instead of running off a narrow screen */
 .stream .suggest .fchip .c{flex:none;white-space:nowrap}
+/* ---- setup, as screens ---------------------------------------------------------------------
+   First-time setup drawn as screens to click through (the page's script: look for vSetup). One narrow panel, one question at a time.
+   Three ideas: the answer already chosen is marked with a tick and a word, never by colour alone; a press that sends something to a
+   box carries a tag that says so; and one line at the foot of every screen says what has been saved and sent so far. */
+:root[data-setup] .tabs{display:none}
+:root[data-app=setup] :is(#lookbtn,.tabs){display:none}
+:root[data-setup] .app{padding-bottom:calc(var(--s5) + env(safe-area-inset-bottom))}
+.su{width:100%;max-width:640px;justify-self:center}
+.su-in{display:grid;grid-template-columns:minmax(0,1fr);padding:var(--s2) 0}
+.su-all{display:contents}
+.su button:disabled,.su input:disabled{opacity:.5;cursor:default}
+.su-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;font-size:var(--fs);color:var(--ink2)}
+.su-top .tag{margin-left:6px}
+.su-top .linkish{min-height:var(--tap);display:inline-flex;align-items:center}
+.su-bar{display:flex;gap:5px;margin:var(--s1) 0 var(--s4)}
+.su-bar i{flex:1;height:5px;border-radius:3px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+.su-bar i.on{background:var(--accent);box-shadow:none}
+.su-t{font:700 var(--fh)/1.2 var(--sans);letter-spacing:-.012em;color:var(--ink);margin:var(--s2) 0 var(--s2);text-wrap:balance;outline:0}
+.su-help{font-size:var(--fm);color:var(--ink2);margin:0 0 var(--s4);max-width:56ch}
+.su-fine{font-size:var(--fs);color:var(--ink2);margin:var(--s2) 0 0}
+/* what the save had to say: a thing left to do, each in a line of its own */
+.su-note{font-size:var(--fs);background:var(--sunk);border-radius:var(--r-sm);padding:10px 12px;margin:var(--s2) 0 0}
+.su-note+.su-opt{margin-top:var(--s4)}
+.su-note+.set,.su-fine+.su-q{margin-top:var(--s3)}
+.su-q{font-size:var(--fl);font-weight:600;margin:0 0 var(--s3)}
+/* what the computer found by itself, said before the question it helps with */
+.su-found{display:flex;gap:var(--s2);align-items:flex-start;font-size:var(--fs);color:var(--ink2);background:var(--sunk);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 var(--s3)}
+.su-found .i{width:16px;height:16px;flex:none;margin-top:1px}
+/* choices: big things to press, one of them already chosen */
+.su-picks{display:grid;gap:var(--s2);grid-template-columns:minmax(0,1fr)}
+.su-pick{display:grid;gap:3px;justify-items:start;text-align:left;border:1px solid var(--edge);background:var(--surface);color:inherit;border-radius:var(--r-sm);padding:12px 14px;min-height:var(--tap);font:inherit;transition:background var(--fast),border-color var(--fast)}
+.su-pick:hover{background:var(--hover)}
+.su-pick.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.su-pick b{font-size:var(--fm);font-weight:600}
+.su-pick small{font-size:var(--fs);color:var(--ink2)}
+.su-ck{display:inline-flex;align-items:center;gap:4px;font-size:var(--fx);font-weight:600;color:var(--accent);margin-top:2px}
+.su-ck .i{width:14px;height:14px}
+/* the little drawing on a choice: what the internet passes through on its way to this computer */
+.su-draw{display:flex;align-items:flex-start;width:100%;color:var(--ink2);margin-bottom:var(--s2)}
+.su-draw>span{display:grid;justify-items:center;gap:3px;flex:none;width:58px}
+.su-draw .i{width:26px;height:26px}
+.su-draw em{font-style:normal;font-size:11px;line-height:1.2;text-align:center}
+.su-draw>i{flex:1;min-width:6px;border-top:2px dotted var(--axis);margin-top:12px}
+.su-pick.on .su-draw{color:var(--ink)}
+/* a box to type in, with its label over it */
+.su-f{display:grid;gap:5px;margin:0 0 var(--s3)}
+.su-picks+.su-f,.su-picks+.su-rc{margin-top:var(--s4)}
+.su-f label{font-weight:500}
+.su-f input,.su-f textarea,.su-win input{border:1px solid var(--edge);background:var(--surface);color:inherit;border-radius:var(--r-sm);padding:10px 12px;font:inherit;font-size:max(16px,var(--fm));min-height:44px;width:100%;min-width:0}
+.su-f textarea{font-family:var(--mono);font-size:max(16px,var(--fs));line-height:1.5;resize:vertical;overflow-wrap:anywhere}
+.su-f input[readonly]{background:var(--sunk);color:var(--ink2)}
+.su-live{font-size:var(--fs);color:var(--ink2);min-height:1.5em;margin:-4px 0 0}
+/* a receipt (it arrived, here is how much) and a fault (what went wrong, and that nothing was saved): an icon and words */
+.su-rc,.su-msg{display:flex;gap:var(--s2);align-items:flex-start;border-radius:var(--r-sm);padding:10px 12px;margin:var(--s3) 0 0}
+.su-rc{background:var(--sunk);font-weight:500}
+.su-msg{border:1px solid var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,var(--line));background:color-mix(in srgb,var(--warn) 13%,var(--surface))}
+.su-msg[hidden]{display:none}
+/* a long name with no spaces in it breaks where it must, so no screen grows wider than the window */
+.su-in{overflow-wrap:anywhere}
+.su .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.su-rc svg,.su-msg svg,.su-ticks svg{width:18px;height:18px;flex:none;margin-top:2px}
+.su-ticks{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.su-ticks li{display:flex;gap:var(--s2);align-items:flex-start}
+.su-codev{font-family:var(--mono);font-size:var(--fs);color:var(--ink2);overflow-wrap:anywhere;margin:var(--s2) 0 0}
+/* the buttons under a screen: Back at the left, the main button at the right, a quieter one beside it */
+.su-go{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s5)}
+.su-go-r{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);flex-wrap:wrap;margin-left:auto}
+.su-go .btn.pri{min-height:44px;padding:8px 18px;white-space:normal;text-align:center}
+.su-act{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin:0 0 var(--s2)}
+.su-act .btn{white-space:normal;text-align:left}
+.su-says{margin-top:var(--s4);border-top:1px dashed var(--line)}
+.su .set:first-of-type{border-top:1px solid var(--line)}
+.su .su-st{align-items:flex-start}
+.su .su-st .lab{flex:1;min-width:0}
+.su .su-st .lab .btn{margin-top:var(--s2)}
+.su-opt{border:1px dashed var(--edge);border-radius:var(--r-sm);padding:12px 14px;display:grid;gap:var(--s2);justify-items:start}
+.su-opt p{margin:0;color:var(--ink2);font-size:var(--fs)}
+/* the fold under a screen, and the words an AI helper can be given */
+.su-more{margin-top:var(--s4);font-size:var(--fs);color:var(--ink2)}
+.su-more summary{display:inline-flex;align-items:center;min-height:var(--tap);cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px;list-style:none}
+.su-more summary::-webkit-details-marker{display:none}
+.su-more summary::before{content:"+";display:inline-block;width:1.1em;font-weight:600;text-decoration:none}
+.su-more[open] summary::before{content:"\2212"}
+.su-more p{margin:0 0 var(--s2);max-width:62ch}
+.su-ai{margin-top:0}
+.su-ai pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-family:var(--mono);background:var(--sunk);border-radius:var(--r-sm);padding:10px 12px;margin:0 0 var(--s2);color:var(--ink);max-height:260px;overflow:auto}
+.su-smp{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin:var(--s2) 0 var(--s3)}
+.su-smp .su-fine{margin:0}
+/* the line at the foot of every screen: what has been saved, and what has been sent to a box, so far */
+.su-sent{display:flex;flex-wrap:wrap;gap:4px var(--s5);border-top:1px solid var(--line);margin-top:var(--s4);padding-top:var(--s3);font-size:var(--fs);color:var(--ink2)}
+.su-sent b{display:block;font-size:var(--fx);font-weight:600;color:var(--ink)}
+/* the stand-in for the password box that Windows draws */
+.su-win{border:1px solid var(--edge);border-radius:8px;box-shadow:var(--shadow);overflow:hidden;max-width:400px;margin-top:var(--s3);background:var(--surface)}
+.su-win-t{background:var(--sunk);padding:8px 12px;font-size:var(--fs);font-weight:600;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.su-win-b{padding:12px;display:grid;gap:var(--s2)}
+.su-win-b .su-fine,.su-win-b .rowx{margin:0}
+.su-win-b .rowx{justify-content:flex-end}
+/* the drawing of a browser's certificate window, with the three places to look numbered */
+.su-brow{border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--surface);font-size:var(--fs)}
+.su-brow-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);background:var(--sunk);padding:8px 10px;border-bottom:1px solid var(--line)}
+.su-ns{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:var(--r-pill);padding:2px 10px 2px 3px;font-weight:600;white-space:nowrap;background:var(--surface)}
+/* an address is never broken inside a number: where the bar is too narrow, the whole address takes a row of its own */
+.su-url{display:inline-flex;align-items:center;gap:6px;flex:1 0 auto;background:var(--surface);border-radius:var(--r-pill);padding:3px 10px 3px 3px;white-space:nowrap}
+.su-addr{white-space:nowrap;color:var(--ink)}
+.su-ol .btn{margin:4px 4px 4px 0;vertical-align:baseline}
+.su-n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--surface);font:700 12px/1 var(--sans);flex:none}
+.su-cert{padding:12px;display:grid;gap:var(--s2)}
+.su-ch{font-weight:600}
+.su-cr{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 10px;border-radius:var(--r-sm);border:2px solid var(--ink)}
+.su-cr>span{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.su-cr code{font-family:var(--mono);font-size:var(--fx);overflow-wrap:anywhere;line-height:1.5}
+.su-cr.no{border:1px dashed var(--line);color:var(--ink2)}
+.su-cr.no>span{text-decoration:line-through;font-weight:500}
+.su-ol{margin:var(--s3) 0 var(--s4);padding-left:1.4em;display:grid;gap:4px;font-size:var(--fs);color:var(--ink2)}
+.su-ol li::marker{font-weight:700;color:var(--ink)}
+@media (min-width:560px){.su-in{padding:var(--s4) var(--s3)}.su-picks.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:420px){.su-go-r{width:100%}.su-go-r .btn.pri{flex:1 1 100%;order:-1}.su-go-r .btn.quiet,.su-go-r .tag{margin:0 auto}}
+@media (max-width:360px){.su-draw>span{width:50px}.su-draw em{font-size:10px}}
+/* the lit house: the title takes the house's lettering, and a choice its ink outline */
+:root[data-style="house"] .su-t{font:900 var(--fh)/1.2 var(--disp);font-synthesis:none;letter-spacing:.01em}
+:root[data-style="house"] .su-pick{border:1.5px solid var(--ink)}
+:root[data-style="house"] .su-pick.on{box-shadow:3px 3px 0 var(--funk);background:var(--surface)}
+:root[data-style="house"] .su-ck{color:var(--ink)}
+:root[data-style="dusk"] .su-pick,:root[data-style="dusk"] .su-f input,:root[data-style="dusk"] .su-f textarea{border-color:var(--line)}
+@media (prefers-contrast:more){.su-pick.on{outline:2px solid var(--ink)}}
+@media (forced-colors:active){.su-pick.on{outline:2px solid Highlight}.su-bar i.on{background:Highlight}}
 /* ---- dusk: calm evening colours ------------------------------------------------------------
    Dusk style only: every rule starts from :root[data-style="dusk"], so the other two never see it.
    Three ideas: panels rest on a soft shadow (a faint lavender glow at night) instead of an outline,
@@ -1191,8 +1317,13 @@ function routerGap(snap) {
   const others = ups.filter((d) => d.id !== 'd-pc'); // this computer measures itself, so its speed says nothing of what the router counts for each device
   const blind = others.filter((d) => d.hasRate === false);
   const seen = ups.filter((d) => d.hasRate !== false).reduce((a, d) => [a[0] + (d.down || 0), a[1] + (d.up || 0)], [0, 0]);
-  return { down: Math.max(0, Math.round((router.down || 0) - seen[0])), up: Math.max(0, Math.round((router.up || 0) - seen[1])),
-    devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: others.length > 0 && blind.length === others.length,
+  const left = [(router.down || 0) - seen[0], (router.up || 0) - seen[1]];
+  // With one router the count is the internet alone. When this computer is not being read, or the measured devices move over 1 Mbps more than that count either way
+  // (some of it stays in the house), what is left for the others cannot be told: none is given, and `unknown` says why.
+  const unknown = oneBox(snap) && (left.some((v) => v < -INSIDE_SAID) || (snap.links.find((l) => l.id === 'pc') || {}).known === false);
+  if (unknown) left.fill(0);
+  return { down: Math.max(0, Math.round(left[0])), up: Math.max(0, Math.round(left[1])),
+    ...(unknown ? { unknown } : {}), devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: others.length > 0 && blind.length === others.length,
     unread: Boolean(snap.router && snap.router.listing === false) }; // the router is not being read at all, so what is left over is not known to be cabled devices
 }
 const INSIDE_SAID = 125000; // 1 Mbps in bytes a second: smaller amounts of traffic inside the house are not worth a sentence
@@ -1395,7 +1526,8 @@ function answer(question, snap) {
     }
     case 'top': {
       const tops = [...on].sort((a, b) => total(b) - total(a)).filter((d) => total(d) > 20e3).slice(0, 5);
-      const gp = snap.routerGap || routerGap(snap);
+      const gp = snap.routerGap || routerGap(snap); const net = snap.links.find((l) => l.id === 'internet') || {};
+      if (!tops.length && gp && gp.unknown && net.known !== false && net.down + net.up > 250e3) return say(`${fmtBits(net.down)} is coming in and ${fmtBits(net.up)} is going out, but which device that is for is not known right now.`);
       if (!tops.length && !(gp && gp.down + gp.up > 250e3)) return say('The network is quiet. Nothing is using more than a trickle.');
       tops.forEach((d) => refs.push(d.id));
       return say('Using the most right now:\n' + tops.map((d) => `- ${d.name}${onlyPc(snap) ? '' : ` (${floorName(snap, d.floor)})`}: ${fmtBits(d.down)} in, ${fmtBits(d.up)} out, ${guessActivity(d)}`).join('\n') + (gp && gp.down + gp.up > 250e3 ? '\n' + gapLines(snap, gp).join(' ') : ''));
@@ -2640,6 +2772,7 @@ try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function
 // a few words: the page tells the lines apart by it), and a plain sentence or two. The list goes out with the code, so it holds no
 // house's own names or addresses and no ticket numbers. Keep the newest 30. Nothing is fetched: an update brings its own lines.
 var NEWS=[
+ ['2026-12-27','Wi-Fi hiccups say when it is only heard','When only the router\'s live log says the device watching left Wi-Fi, the stream report card now says that log is not checked.'],
  ['2026-12-26','One router: this computer is counted once','In a house with only an ASUS router, the internet figure had this computer in it twice. It now shows just what the router counts.'],
  ['2026-12-26','A stream card that is easier to read','Each session\'s length sits beside its time, and each hiccup is set apart. With a device picked, the small print is short until you open the times.'],
  ['2026-12-26','Outages told at their full length','Windows takes about five seconds to call a ping lost, and the report counted that as one. From now on, an outage shows how long it really was.'],
@@ -2837,6 +2970,10 @@ if(Demo){
     // A pause or resume that has no answer after 15 seconds is given up on, so the button is not left greyed out.
     pauseRouter:function(minutes){var ac=new AbortController(),t=setTimeout(function(){ac.abort()},15000);
       return j('api/router/pause',{minutes:minutes},ac.signal).then(function(r){clearTimeout(t);return r},function(e){clearTimeout(t);throw e})}};
+  // netmon setup screens: this page from a small server that holds the setup screens and nothing of the monitor. A refusal comes back as words to show.
+  if(document.documentElement.getAttribute('data-app')==='setup'){
+    var plain=function(r){return r.json().catch(function(){return{}}).then(function(b){if(!r.ok&&!b.error)b.error='Setup answered '+r.status+'.';return b})};
+    backend={mode:'setup',setup:function(){return fetch('api/setup').then(plain)},save:function(b){return post('api/setup',b).then(plain)},finish:function(){return post('api/stop')}}}
 }
 
 // ---- state ---------------------------------------------------------------
@@ -2847,14 +2984,18 @@ var NETPAGES=[['gateway','Gateway','gateway'],['router','Router','router'],['pc'
 function isNetPage(k){return NETPAGES.some(function(x){return x[0]===k})}
 S.net=(function(k){return isNetPage(k)?k:'gateway'})(load('netmon.net','gateway'));
 function route(){
+  if(S.suHash&&S.suHash===location.hash&&Date.now()-S.suT<600){S.suHash='';return} // a setup screen has just drawn itself and then set the address: that change of address is not a second move
   var h=(location.hash||'#now').slice(1),p=h.split('/');
   if(h==='pc'){p=['network','pc'];try{history.replaceState(null,'','#network/pc')}catch(e){}} // the PC used to be a section of its own, under an older name; old links and saved choices land on its page
-  if(p[0]==='network'){S.view='network';if(isNetPage(p[1])){S.net=p[1];save('netmon.net',S.net)}}
+  if(backend.mode==='setup'){if(!S.su)return;S.view='setup';suAt(p[0]==='setup'?p[1]:'')} // setup itself: there is nothing else to go to
+  else if(p[0]==='setup'&&backend.mode==='demo'){S.view='setup';suAt(p[1])} // the sample of setup as screens
+  else if(p[0]==='network'){S.view='network';if(isNetPage(p[1])){S.net=p[1];save('netmon.net',S.net)}}
   else S.view=(h==='sees'||h==='alerts'||h==='new'||VIEWS.some(function(v){return v[0]===h}))?h:'now';
   if(p[2]==='autostart'){if(folds['pc:l1']){delete folds['pc:l1'];save('netmon.folds',folds)}try{history.replaceState(null,'','#network/pc')}catch(e){}} // a link to the switch opens the card it is in ("The monitor itself"), when that is folded shut; a reload after it is an ordinary visit
   S.hover=null;S.enter=true;S.newsNew=null;render();
   if(S.snap&&S.view==='network'&&S.net==='pc')loadAuto(); // the switch as it stands now: the shortcut can have gone since the page was opened
-  var at=p[2]==='autostart'&&S.snap&&document.getElementById(p[2]);if(at)at.scrollIntoView({block:'center'});else window.scrollTo(0,0)}
+  var at=p[2]==='autostart'&&S.snap&&document.getElementById(p[2]);if(at)at.scrollIntoView({block:'center'});else window.scrollTo(0,0);
+  if(S.view==='setup')suFocus()}
 window.addEventListener('hashchange',route);
 
 function openAlerts(){return(S.snap.alerts||[]).filter(function(a){return!a.acked})}
@@ -2878,7 +3019,8 @@ function part(k){var p=S.snap&&S.snap.parts;return p&&typeof p[k]==='string'?p[k
 function gwGone(){return part('gateway')!=='on'} // no gateway in this house, or its reader is switched off
 function oneBox(){return part('gateway')==='none'} // the router is the way out itself, so its cable carries just what the internet figure says
 function besidePc(A,ST){ // what is left of the router's internet count beside this computer, which has a line of its own
-  if(!oneBox()||ST.known===false||A.known===false)return A;
+  if(!oneBox()||A.known===false)return A;
+  if(ST.known===false)return{known:false,why:'not known: this computer is part of what the router counts, and it is not being read'};
   var d=num(A.down)-num(ST.down),u=num(A.up)-num(ST.up);
   return d<-125e3||u<-125e3?{known:false,why:'not known: this computer moves more than the router counts from the internet'}:{down:Math.max(0,d),up:Math.max(0,u)}; // over 1 Mbps more: some of it stays in the house, so what is left cannot be told
 }
@@ -3040,7 +3182,7 @@ function talkersCard(){
   var rows=on.map(function(d){return{v:d.down+d.up,h:'<button class="li" data-dev="'+esc(d.id)+'"><span class="ic dw l'+lvOf(d)+'">'+ico(d.kind)+'</span><span class="tx"><b>'+esc(d.name)+'</b><small>'+nb(esc(where(d)))+'</small></span>'+bar(d.down,d.up)+rate(d.down,d.up)+'</button>'}});
   if(showGap)rows.push({v:g.down+g.up,h:'<a class="li" href="#sees" style="text-decoration:none;color:inherit"><span class="ic">'+ico('router')+'</span><span class="tx"><b>'+esc(g.all?prefs.floors.up+', not split by device yet':'Cabled into the router')+'</b><small>'+esc(g.all?'Per-device speeds there are not being read yet':(g.names.slice(0,3).join(', ')||'Devices on a cable')+' · counted together, not one by one')+'</small></span>'+bar(g.down,g.up)+rate(g.down,g.up)+'</a>'});
   rows.sort(function(a,b){return b.v-a.v});
-  return '<section class="card"><h2>Busiest right now <a class="linkish small" href="#devices">All devices</a></h2><div class="list">'+rows.slice(0,6).map(function(r){return r.h}).join('')+'</div></section>';
+  return '<section class="card"><h2>Busiest right now <a class="linkish small" href="#devices">All devices</a></h2>'+(rows.length?'<div class="list">'+rows.slice(0,6).map(function(r){return r.h}).join('')+'</div>':'<p class="muted" style="margin:0">No device has a speed to show right now.</p>')+'</section>';
 }
 function tile(k,v,u,s){return'<div class="card tile"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</div>'+(s?'<div class="s">'+esc(s)+'</div>':'')+'</div>'}
 function countedWord(t){return t.counted==='none'?'not measured':t.counted==='pc'?'on this computer':t.counted==='internet'?'from the internet':t.counted==='part'?'part from the internet':'through the gateway'}
@@ -3096,14 +3238,14 @@ function dropsCard(r){
 // The stream report card: one line for each game-streaming session, from the streaming host's own log. The monitor sends times and kinds;
 // the words are written here. A hiccup the ping log cannot explain is said to have no known cause, never guessed at.
 // h.wifi is what was last read of each device marked as the one the stream is watched on, around that hiccup: said as read, and nothing more is made of it.
-var STREAM_WHY={network:'while the ping log lost pings or ran slow',wifi:'while the device watching had weak Wi-Fi, or had just left or joined it',unknown:'with no cause found',unwatched:'with no ping log to check against',wait:'still being checked',send:'when this computer could not send',screen:'when this computer\'s screen capture stumbled'};
-var STREAM_SHORT={wifi:'the ping log lost nothing',unknown:'cause not known, the ping log lost nothing',unwatched:'cause not known, no ping log covers it',wait:'still being checked',send:'this computer could not send',screen:'this computer\'s screen capture stumbled'};
-function streamWhy(h){return h.cause===null?'wait':h.cause==='pc'?h.kind:h.cause}
+var STREAM_WHY={network:'while the ping log lost pings or ran slow',wifi:'while the device watching had weak Wi-Fi, or had just left or joined it',heard:'as the device watching left or joined Wi-Fi, going by the router\'s live log, which is not checked',unknown:'with no cause found',unwatched:'with no ping log to check against',wait:'still being checked',send:'when this computer could not send',screen:'when this computer\'s screen capture stumbled'};
+var STREAM_SHORT={wifi:'the ping log lost nothing',heard:'the ping log lost nothing',unknown:'cause not known, the ping log lost nothing',unwatched:'cause not known, no ping log covers it',wait:'still being checked',send:'this computer could not send',screen:'this computer\'s screen capture stumbled'};
+function streamWhy(h){return h.cause===null?'wait':h.cause==='pc'?h.kind:h.cause==='wifi'&&h.unverified===true?'heard':h.cause}
 function streamWifi(h){
   return(Array.isArray(h.wifi)?h.wifi:[]).map(function(w){var d=dev(w.id),n=d?d.name:'a device no longer listed',ago=Math.round((h.ts-num(w.leftAt))/1000),when=ago>0?' '+pl(ago,'second')+' before':ago>=-15?' at that moment':' '+spanWords(-ago)+' after'+(num(h.n)>1?' the first':''); // a hiccup counted several times runs on past the time shown
     var link=num(w.linkMbps)>0?', link '+Math.round(num(w.linkMbps))+' Mbps':'',sig=w.signal?w.signal+' Wi-Fi signal'+link:link.slice(2); // the link speed is said whether or not the signal is known
     if(w.wired)return n+' was on a cable';
-    if(w.left)return(w.left==='steered'?'the router nudged '+n+' off a weak Wi-Fi link':n+(w.left==='joined'?' joined Wi-Fi':' left Wi-Fi'))+when+(sig?' ('+sig+')':'');
+    if(w.left)return(w.left==='steered'?'the router nudged '+n+' off a weak Wi-Fi link':n+(w.left==='joined'?' joined Wi-Fi':' left Wi-Fi'))+when+(sig||w.unverified===true?' ('+(w.unverified===true?'unverified'+(sig?'; ':''):'')+sig+')':'');
     return n+(w.signal?' had a '+sig:' was on Wi-Fi, signal not known'+link)}).join('; ')}
 // The devices a session is held against: its own when the streaming host named the one watching, else the ones marked for sessions with no name.
 function streamOn(x){return Array.isArray(x.watch)?x.watch:Array.isArray(S.snap.watch)?S.snap.watch:[]}
@@ -3168,7 +3310,9 @@ function troubleList(r){
    '<p class="small muted" style="margin:8px 0 0">'+esc(TROUBLE_LIMIT)+'</p>'}
 // Copies text for pasting elsewhere. The page is often opened over plain http on the home network, where the newer clipboard is not offered, so the older way is the fallback.
 function copyText(text){
-  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text);
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text).then(null,function(){return copyOld(text)});
+  return copyOld(text)}
+function copyOld(text){
   return new Promise(function(ok,no){var a=document.createElement('textarea');a.value=text;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
     var did=false;try{did=document.execCommand('copy')}catch(e){}document.body.removeChild(a);did?ok():no()})}
 function lineCard(r){
@@ -3581,7 +3725,8 @@ function vLook(){
     '<div class="set"><span class="lab">Spacing</span>'+seg('density',[['cozy','Roomy'],['compact','Compact']],'Spacing')+'</div>'+
     '<div class="set"><span class="lab">Movement<small>The moving dashes on the wires, the windows lighting up and bumping, '+(!isLit()?'':'the ship over the house, ')+'and new items sliding in.</small></span>'+seg('motion',[['auto','Match device'],['off','Off']],'Movement')+'</div>'+
     '<div class="set"><span class="lab">Speeds shown in<small>Mbps is what internet plans use. MB/s is what downloads show.</small></span>'+seg('units',[['bits','Mbps'],['bytes','MB/s']],'Speed units')+'</div>'+
-    (backend.mode==='demo'?'<div class="set"><span class="lab">Sample house<small>A gateway with a router behind it, or one router of a make the monitor cannot read yet.</small></span>'+seg('sampleHouse',[['two','Gateway and router'],['one','One box']],'Sample house')+'</div>':'')+'</section>'+
+    (backend.mode==='demo'?'<div class="set"><span class="lab">Sample house<small>A gateway with a router behind it, or one router of a make the monitor cannot read yet.</small></span>'+seg('sampleHouse',[['two','Gateway and router'],['one','One box']],'Sample house')+'</div>'+
+      '<div class="set"><span class="lab">Setup, as screens<small>A sample of first-time setup that you click through. Nothing is saved, and no box is asked anything.</small></span><a class="btn" href="#setup">Try the setup screens</a></div>':'')+'</section>'+
    (gwGone()||rtGone()?'':'<section class="card"><h2>Names for the two sides of the house</h2>'+
     '<div class="set tg"><label for="fl-up">Devices on the '+nb(esc(nm('router')))+'<small>For example Upstairs</small></label><input type="text" id="fl-up" data-floor="up" maxlength="20" value="'+esc(prefs.floors.up)+'"></div>'+
     '<div class="set tg"><label for="fl-down">Devices on the gateway<small>For example Downstairs</small></label><input type="text" id="fl-down" data-floor="down" maxlength="20" value="'+esc(prefs.floors.down)+'"></div></section>')+
@@ -3590,6 +3735,370 @@ function vLook(){
    '<section class="card"><h2>What\'s new</h2><div class="set"><span class="lab">What changed in the monitor lately<small>Newest: '+esc(NEWS[0][1])+'</small></span><a class="btn" href="#new">See the list</a></div></section>'+
    '<section class="card"><h2>Start over</h2><div class="set"><span class="lab">Put the look back to how it started<small>Device names you gave are kept.</small></span><button class="btn" data-reset="1">Reset the look</button></div></section>';
 }
+
+// ---- setup, as screens ---------------------------------------------------
+// First-time setup as screens to click through, in place of typed questions. It is drawn in two places. "netmon setup screens" opens
+// them for real (u.real): the server hands over what this computer found and what is saved, and carries out each press that saves or
+// sends something. On the sample page nothing is real: nothing typed is saved or sent, no box is asked anything, and every result is made up. Both keep the rules of the typed setup:
+// one question a screen with its answer already chosen, the page never opened to the house without a passcode, nothing sent to the
+// router before its address, login and code are all in place, the code brought from the browser by the person, and one refused
+// sign-in means stop. The router password is never typed into the page: a box that Windows draws takes it, and the page is told
+// only how many characters came in.
+var SU_AT={ip:'192.168.50.1',gw:'192.168.1.254',port:8443}; // what the sample computer found, and the usual address of an AT&T gateway
+var SU_CODE='5E1F9A3C7D2B48E06F91A4C3D7B25E8019F4A6C2D8B37E5041F9A2C6D3B87E15'; // the sample router's code: 64 made-up characters
+var SU_BASIC=['house','box','names','page','check'],SU_ROUTER=['addr','login','code','try'];
+var SU_PICK={boxes:['two','one'],box:['att','asus','other'],att:['no','yes'],who:['here','house'],auto:['off','on'],says:['yes','no']}; // the choices the screens draw, and no others
+function suNew(){return{at:'house',boxes:'two',box:'asus',att:'no',names:{pc:lab('pc'),gateway:lab('gateway'),router:lab('router')},who:'here',passN:0,pass:'',passOld:false,repass:false,auto:'off',autoOk:true,seen:false,saved:false,started:false,own:false,real:false,moves:false,gwOff:'',was:null,rt:'',busy:'',notes:[],url:'',
+  found:'Found: this computer reaches the internet through a box at '+SU_AT.ip+'. It looks like an ASUS router.',ip:SU_AT.ip,gw:SU_AT.gw,gw0:SU_AT.gw,notGw:[SU_AT.ip],def:{box:'asus',att:'no'},
+  port:SU_AT.port,offer:SU_AT.ip,asus:true,pin:false,codeOk:'',bad:'',cut:false,held:'',lock:'',startsIn:null,watch:0,unlock:'',dev:0,
+  host:SU_AT.ip,hostIn:'',hostOk:false,user:'admin',pwN:0,pw:false,code:'',trust:'',says:'yes',sign:'',refs:0,looks:0,signs:0,err:'',note:'',kept:null}}
+function su(){return S.su||(S.su=suNew())}
+// The real screens start from what the server found and what is saved, and every save answers with the same facts again.
+// gw is the address the gateway is read at, and is empty where it is found by itself (gw0: as it was handed over).
+function suTake(u,r){
+  var a=r.answers,k;for(k in a)u[k]=a[k];
+  u.was=JSON.parse(JSON.stringify(a)); // a copy: the names in u change as they are typed
+  u.def={box:a.box,att:a.att};u.gw0=a.gw;u.saved=r.saved;u.started=r.running;u.own=r.own;u.url=r.url;u.notes=r.notes;u.autoOk=r.autostart;u.passOld=r.passcode;u.passN=0;u.pass='';u.repass=false;
+  u.found=r.found;u.ip=r.ip;u.notGw=r.notGateway;u.moves=r.moves;u.gwOff=r.readerOff;u.rt=r.router;suSteps(u,r.steps);if(u.saved)suKept(u)}
+// Where the router steps stand, as the server holds it. A password saved before counts as one of unknown length (-1), and as none after a refusal: it has to be entered again.
+function suSteps(u,s){
+  u.held=s.held;u.startsIn=s.startsIn;u.port=s.port;u.offer=s.offer;u.asus=s.asus;u.unlock=s.unlock;u.lock=s.lock;u.host=s.host||s.offer;u.hostOk=!!s.host;u.login=s.login;u.pwN=s.login&&!s.stop?u.pwN||-1:0;
+  if(u.pwN||u.fresh)u.user=s.user; // a name that was typed stays until a password is saved with it
+  if(s.stop||s.lock)u.bad=s.user;u.cut=s.cut; // the name that was refused, which is not the one typed since
+  u.pin=s.code;if(s.code)u.code=u.codeOk; // the only code drawn as the trusted one is the one that matched
+  u.trust=s.code?'ok':'';u.refs=s.lock?2:s.refused?1:0;u.sign=s.lock||s.stop?'no':s.on&&s.login&&s.code?'yes':'';u.looks=s.looks;u.signs=s.signs;u.dev=s.devices||0}
+function suSoon(u){var n=u.startsIn;return n>=90?'in about '+Math.round(n/60)+' minutes':n>0?'in less than two minutes':'now'}
+function suLoad(){
+  S.err=null;if(!S.snap)render();
+  backend.setup().then(function(r){
+    if(r.error){S.snap=null;S.err='Setup hit a problem. The window it was started from says why.';render();return}
+    var u=suNew();u.real=u.fresh=true;suTake(u,r);
+    S.su=u;S.snap={ts:Date.now(),mode:'setup',title:'Home network monitor',links:[],devices:[],alerts:[],events:[]};route();suWatch()
+  }).catch(function(){S.snap=null;S.err='The window that setup was started from may be closed. Start setup there again, then press Try again.';render()})}
+function suKept(u){u.kept={boxes:u.boxes,box:u.box,att:u.att,gw:u.gw,gwOff:u.gwOff,who:u.who,names:{pc:u.names.pc,gateway:u.names.gateway,router:u.names.router}}}
+function suPassOk(u){return u.passN>0||(u.passOld&&!u.repass)} // a passcode was chosen here, or before
+function suGwAt(u){return u.gw||u.ip} // where the gateway is read: the address given for it, or the first box, which is it
+function suGwBad(u){ // why the address given for the gateway is not taken, or nothing
+  if(!u.gw0||u.boxes!=='two'||u.att!=='yes'||(u.real&&u.gw===u.gw0))return'';
+  return!suInside(u.gw)?'That is not an address inside a house (four plain numbers in a private range). Nothing was saved.':u.notGw.indexOf(u.gw)>=0?'That is the router\'s address, not the gateway\'s. Nothing was saved.':''}
+function suGwIs(u){return suGwOn(suK(u))&&u.host===suGwAt(suK(u))} // the address held for the router is the one the gateway is read at
+function suK(u){return u.kept||u} // the answers as they were last saved: a choice pressed since then is not the house's yet
+function suGw(u){return u.boxes==='two'||u.box==='att'} // the house has a box from the internet company
+function suGwOn(u){return u.boxes==='two'?u.att==='yes':u.box==='att'&&!u.gwOff} // and it is of the one make the monitor reads
+function suRt(u){return u.boxes==='two'||u.box!=='att'} // the house has a router of its own
+function suRtOk(u){return u.boxes==='two'||u.box==='asus'} // and the monitor can read it, once the router steps are done
+function suHouse(u){return u.boxes==='two'?'Two boxes: one from the internet company, and your own router behind it':u.box==='att'?'One box: an AT&T fiber gateway':u.box==='asus'?'One box: an ASUS router':'One box, of a make the monitor cannot read yet'}
+function suShows(u){return u.box==='att'&&u.gwOff?'This computer\'s own numbers. '+u.gwOff+'.':u.box==='att'?'This computer\'s own numbers, and the gateway\'s device list and line.':u.box==='asus'?'This computer\'s own numbers now. Every device on the router after the optional router steps.':'This computer\'s own numbers only, for now.'}
+function suNames(u){return[u.names.pc].concat(suGw(u)?[u.names.gateway]:[],suRt(u)?[u.names.router]:[]).join(', ')}
+// A screen asked for by its address is only drawn once the ones before it are done; otherwise the first one still missing is.
+function suLand(k,u){
+  if(SU_BASIC.indexOf(k)>=0)return k;
+  if(!u.saved)return'house';
+  if(k==='running'||k==='done')return k;
+  if(u.real&&!u.held&&!u.lock)return'running'; // the router steps begin with the press that stops the monitor for them
+  if(SU_ROUTER.indexOf(k)<0||!suRtOk(suK(u)))return'running';
+  if(u.refs>=2)return'try'; // refused twice: the router steps are closed, and that screen says so
+  if(k!=='addr'&&(!u.hostOk||suGwIs(u)))return'addr'; // no step past the address without one that was accepted, and that is not the gateway's
+  if((k==='code'||(k==='try'&&u.sign!=='no'))&&!u.pwN)return'login';
+  if(k==='try'&&u.trust!=='ok')return'code';
+  return k}
+function suPrev(u){var k=u.at,b=SU_BASIC.indexOf(k),r=SU_ROUTER.indexOf(k);return u.refs>=2&&k==='try'?'':b>0?SU_BASIC[b-1]:k==='running'?'check':r>0?SU_ROUTER[r-1]:r===0?'running':''}
+function suAt(k){
+  var fresh=!S.su||S.su.fresh,u=su(),to=suLand(u.real&&fresh&&k!=='running'?'house':k||u.at,u);u.fresh=false;if(to!==k)try{history.replaceState(null,'','#setup/'+to)}catch(e){}
+  if(u.at!==to){u.err='';u.pw=false;u.hostIn='';if(!u.passN)u.repass=false} // another passcode that was not finished leaves the old one standing
+  // Another screen than the one asked for is never shown without a word about why.
+  u.note=!k||to===k?'':fresh?(u.real?'Setup starts at the beginning when its page is loaded again. '+(u.saved?'What was saved is still saved.':'Nothing was saved yet.'):'The sample starts at the beginning: it keeps nothing when the page is loaded again.'):to==='running'||u.refs>=2?'':'That step comes later. This one comes first.';
+  if(to==='check')u.seen=true;u.at=to}
+// Going to another screen draws it at once and then sets the address, so the browser's Back button steps back through the screens.
+// Where the browser refuses that, the address is set the plain way, and the change of address that follows is not taken for a second move.
+function suGo(k){var h='#setup/'+k,pushed=true;try{history.pushState(null,'',h)}catch(e){pushed=false;location.hash=h}route();if(!pushed){S.suHash=h;S.suT=Date.now()}}
+function suFocus(){
+  var u=su(),fine=false;try{fine=matchMedia('(pointer:fine)').matches}catch(e){}
+  // The keyboard starts on the main button, so Enter takes the answer already chosen. With a mouse it starts in the one box that has to be looked at.
+  var id=fine&&u.at==='login'&&!u.pwN?(u.pw?'su-pw':'su-user'):fine&&u.at==='code'&&u.trust!=='ok'?'su-code':'su-go',el=$(id);
+  if(!el||el.disabled)el=$('su-t'); // a button that cannot be pressed yet takes no focus, so the keyboard starts at the title
+  if(el)try{el.focus({preventScroll:true});if(id==='su-user')el.select()}catch(e){}}
+function suInside(a){var m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a),i;if(!m)return false;for(i=1;i<5;i++)if(+m[i]>255||String(+m[i])!==m[i])return false;return+m[1]===10||(+m[1]===172&&+m[2]>=16&&+m[2]<=31)||(+m[1]===192&&+m[2]===168)}
+function suChars(s){return String(s||'').match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g)||[]} // one for each character as a person counts them: a picture character is one, not two
+function suPass(a,b){var c=suChars(a);return c.length<6?'Use at least 6 characters.':c.length>200?'That is too long.':c.every(function(x){return x===c[0]})?'A passcode cannot be one character repeated.':a!==b?'The two did not match.':''}
+function suHex(s){return String(s||'').replace(/^\s*certificate\b/i,'').replace(/[\s:]/g,'').replace(/[a-f]/g,function(c){return c.toUpperCase()})} // the line's own name may come along with a copy
+function suPairs(h){return h.replace(/(..)(?=.)/g,'$1:')}
+function suTitle(k,u,bare){return k==='house'?'How does the internet reach this computer?':k==='box'?(u.boxes==='two'?'Is the internet company\'s box from AT&T?':'What is that one box?'):k==='names'?'What do you call them?':k==='page'?'Who can open the monitor\'s page?':k==='check'?'Check, then start':
+  k==='running'?'The basic setup is done':k==='addr'?'Your router\'s address':k==='login'?'The name you sign in to the router with':k==='code'?'Copy the router\'s code from your browser':k==='try'?(u.lock==='router'?'The router has locked its sign-in page':u.refs>=2?'The router refused twice':u.sign==='no'?(u.cut?'The test sign-in was cut off':'The router refused the sign-in'):'One test sign-in'+(bare?'':', as "'+u.user+'"')):'Where setup stands'}
+function suStep(k){var b=SU_BASIC.indexOf(k),r=SU_ROUTER.indexOf(k);return b>=0?'Basic setup, step '+(b+1)+' of '+SU_BASIC.length:r>=0?'Router (optional), step '+(r+1)+' of '+SU_ROUTER.length:'Setup'}
+// What the line under a box says while it is typed in: how much came in, never what.
+function suLive(u){
+  var a,b,f,h;
+  if(u.at==='page'){a=$('su-p1');b=$('su-p2');if(!a||!b||(!a.value&&!b.value))return'';f=suPass(a.value,b.value);
+    return f==='The two did not match.'&&b.value.length<a.value.length&&a.value.indexOf(b.value)===0?plural(suChars(a.value).length,'character')+'. Now type it once more'+(b.value?': '+suChars(b.value).length+' so far.':'.'):f||plural(suChars(a.value).length,'character')+'. The two match.'}
+  if(u.at==='code'){h=suHex(u.code);return/[^0-9A-F]/.test(h)?'That holds a character that is not part of the code.':h.length===64?'64 of 64 characters. Ready to compare.':h.length>64?h.length+' characters came in. The code has 64, so something extra came along.':h.length?h.length+' of 64 characters. Copy the whole line.':'Nothing pasted yet.'}
+  return''}
+function suLiveDraw(){
+  var u=su(),l=$('su-live'),g=$('su-go'),c=$('su-msg');
+  // What was said about the last try is about what was typed then, so it goes once the typing changes.
+  if(c)c.hidden=true;u.err='';u.note='';if(u.trust==='no')u.trust='';
+  if(u.at==='code'&&u.trust!=='ok'){c=$('su-code');if(c)u.code=String(c.value||'')}
+  if(l)l.textContent=suLive(u);
+  if(u.at==='login'&&!u.pwN&&!u.pw&&g){c=$('su-user');g.textContent='Enter the password for "'+((c&&String(c.value||'').trim())||u.user)+'"'}
+  if(u.at==='names'&&g)g.textContent='Use these names';
+  c=$('su-ait');if(c)c.textContent=suAiText(u,suScreen(u))} // the words for a helper never say more, or less, than the screen does now
+// What is typed on the screen now is kept before the screen is drawn again or left. A password or passcode is never kept: only its length.
+function suKeep(u){
+  var el,v;
+  if(u.at==='names')['pc','gateway','router'].forEach(function(n){el=$('su-n-'+n);v=el?String(el.value||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,40):'';if(v)u.names[n]=v});
+  if(u.at==='box'){el=$('su-gw');if(el){v=String(el.value||'').trim();u.gw=v===u.gw0?v:suBare(v)||u.gw0}}
+  // What is typed for the address is kept apart from the address that was accepted. A pasted web address is cut down to its four numbers.
+  if(u.at==='addr'){el=$('su-host');if(el){u.hostIn=suBare(el.value)||String(el.value||'').trim()}}
+  if(u.at==='login'&&!u.pwN&&!u.pw){el=$('su-user');v=el?String(el.value||'').trim():'';if(v)u.user=v}
+  if(u.at==='code'&&u.trust!=='ok'){el=$('su-code');if(el)u.code=String(el.value||'')}}
+function suBare(s){return String(s||'').trim().replace(/^https?:\/\//i,'').replace(/[:\/].*$/,'')}
+function suSaid(id,text){var el=$(id);if(el)el.textContent=text}
+function suCopy(text,ok,no){var p;try{p=copyText(text)}catch(e){p=Promise.reject(e)}p.then(ok,no)}
+function suDo(a){
+  var u=su(),i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1),at=u.at,e,h,n,f;
+  if(k==='copy'){suCopy(suAiText(u,suScreen(u)),function(){suSaid('su-cpd','Copied. Paste it to your helper, then add your question.')},function(){
+    var got=false;try{window.getSelection().selectAllChildren($('su-ait'));got=true}catch(x){} // selecting only these words keeps a select-all from taking the rest of the screen along
+    suSaid('su-cpd',got?'That did not copy by itself. The words are selected: copy them yourself.':'That did not copy. Select the words above and copy them yourself.')});return}
+  if(k==='url'){suCopy('https://'+u.host+':'+u.port,function(){suSaid('su-urld','Copied.')},function(){suSaid('su-urld','That did not copy. Select the address and copy it yourself.')});return}
+  if(k==='sample'){suCopy(suPairs(SU_CODE),function(){suSaid('su-smpd','Copied. Now paste it in the box below.')},function(){var c=$('su-code');if(c)c.value=suPairs(SU_CODE);suLiveDraw();suSaid('su-smpd','Copying is not allowed here, so the sample code was put in the box for you.')});return}
+  if(u.busy)return; // one press at a time: the answers are on their way to be saved
+  suKeep(u);u.err='';u.note='';
+  if(k==='pick'){e=v.split('=');if(!SU_PICK[e[0]]||SU_PICK[e[0]].indexOf(e[1])<0||u[e[0]]===e[1])return;u[e[0]]=e[1];if(e[0]==='boxes'){u.box=u.def.box;u.att=u.def.att}if(e[0]==='who'){u.passN=0;u.pass='';u.repass=false}render();if(document.activeElement===document.body)suFocus()}
+  else if(k==='go'){suGo(v)}
+  else if(k==='back'){if(at==='page'&&u.who==='house'&&!suPassOk(u)){if(u.repass&&u.passOld)u.repass=false;else u.who='here';render();suFocus()} // Back from the passcode boxes first takes back what opened them
+    else suGo(suPrev(u))}
+  else if(k==='skip'){u.seen=true;suGo('check')}
+  else if(k==='later'){suDone()}
+  else if(k==='begin'){if(u.real)suAsk({router:{do:'begin'}},u.started?'Stopping the monitor':'One moment',function(){suGo(suLand('try',u))})}
+  else if(k==='fresh'){S.su=null;suGo('house')}
+  else if(k==='save'||k==='start'){
+    if(at==='check'){
+      // The rule is kept at the save as well as on its own screen, so no way round that screen opens the page to the house without a passcode.
+      if(u.who==='house'&&!suPassOk(u)){suGo('page');u.err='No passcode is chosen yet. Nothing was saved, and the page stays on this computer until one is.';render();return}
+      if(e=suGwBad(u)){suGo('box');u.err=e;render();return}
+      if(u.real){suSave(k==='start'&&!u.started,k==='save');return} // "Save the changes" starts nothing, also where the monitor was stopped meanwhile
+      suKept(u);u.saved=true;
+      if(suGwIs(u)){u.hostOk=false;u.trust='';u.code='';if(u.sign==='yes')u.sign=''}} // a change that makes the held address the gateway's takes the router's address back
+    if(!u.saved)return;
+    if(u.real){suSave(true);return}
+    if(k==='start')u.started=true;if(at==='check')suGo('running');else render()}
+  else if(k==='open'){e=function(){location.href=u.url};backend.finish().then(e,e)} // the monitor's own page takes over, and setup closes behind it
+  else if(k==='end'){e=function(){S.snap=null;S.ended=u.held==='again'||u.held==='asked'||u.startsIn!=null?2:1;render()};backend.finish().then(e,e)}
+  else if(k==='repass'){u.passN=0;u.pass='';u.repass=true;render();suFocus()}
+  else if(k==='pw'){
+    if(u.user.length>64||/[\u0000-\u001f\u007f]/.test(u.user)){u.err='That is not a name a router signs in with (64 characters at most, and only ones a key types). Nothing was saved.';render();return}
+    if(u.real){suAsk({router:{do:'login',user:u.user}},'Waiting for the password box',function(r){u.pwN=r.received;render();suFocus()});return}
+    u.pw=true;render();suFocus()}
+  else if(k==='pwno'){u.pw=false;u.err='The box was closed, so nothing was saved.';render()}
+  else if(k==='pwok'){if(u.real)return;e=$('su-pw');n=e?suChars(e.value).length:0;if(e)e.value='';u.pw=false;if(n){u.pwN=n;u.sign=''}else u.err='Nothing was typed, so nothing was saved.';render();suFocus()}
+  else if(k==='relogin'){if(u.refs>=2)return;u.pwN=0;u.sign='';if(at==='login'){render();suFocus()}else suGo('login')}
+  else if(k==='recode'){u.trust='';u.code=u.codeOk='';if(u.sign==='yes')u.sign='';render();suFocus()} // the code trusted before stays saved until another one matches
+  else if(k==='compare'){
+    h=suHex(u.code);
+    if(/[^0-9A-F]/.test(h)||h.length!==64){u.trust='';u.err=(/[^0-9A-F]/.test(h)?'That holds a character that is not part of the code.':'The whole code is 64 characters, and '+h.length+' came in.')+' Nothing was sent to the router. Paste only the letters and numbers that come after the word Certificate.';render();return}
+    if(u.real){suAsk({router:{do:'compare',code:h}},'Asking the router once',function(){render();suFocus()});return}
+    u.looks++;u.trust=h===SU_CODE?'ok':'no';render();suFocus()}
+  else if(k==='signin'){if(u.sign||u.refs>=2||at!=='try'||suLand('try',u)!=='try')return; // only from its own screen, and only when every step before it still stands
+    if(u.real){suAsk({router:{do:'signin'}},'Signing in once',function(){render();suFocus()});return}
+    u.signs++;if(u.says==='no'){u.sign='no';u.refs++}else{u.sign='yes';u.refs=0}render();suFocus()}
+  else if(k==='next'){
+    if(at==='house')suGo('box');
+    else if(at==='box'){if(e=suGwBad(u)){u.err=e;render();return}suGo(u.seen?'check':'names')}
+    else if(at==='names')suGo(u.seen?'check':'page');
+    else if(at==='page'){
+      if(u.who==='house'&&!suPassOk(u)){e=$('su-p1');h=$('su-p2');e=e?String(e.value||''):'';f=suPass(e,h?String(h.value||''):'');
+        if(f){u.err=f+' Nothing was saved, and '+(u.passOld?'the passcode chosen before still counts.':'the page stays on this computer until a passcode is chosen.');render();return}
+        u.passN=suChars(e).length;if(u.real)u.pass=e} // held only until it is saved
+      suGo('check')}
+    else if(at==='check')suDo('start');
+    else if(at==='addr'){
+      h=u.hostIn||(u.hostOk?u.host:''); // a box left empty keeps an address only if one was accepted before
+      if(!suInside(h)){u.err='That is not an address inside a house (four plain numbers in a private range). Nothing was saved.';render();return}
+      if(suGwOn(suK(u))&&h===suGwAt(suK(u))){u.err='That is the gateway\'s address, not the router\'s. Nothing was saved.';render();return}
+      // Another address is another box: its code is compared afresh. A refusal stands until the password is entered again, whatever the address.
+      if(u.hostOk&&h!==u.host){u.trust='';u.code='';if(u.sign!=='no')u.sign=''}
+      if(u.real){suAsk({router:{do:'address',host:h}},'Saving',function(){u.hostIn='';suGo('login')});return}
+      u.host=h;u.hostIn='';u.hostOk=true;suGo('login')}
+    else if(at==='login'){if(u.pwN)suGo(u.trust==='ok'?'try':'code');else suDo('pw')}
+    else if(at==='code'){if(u.trust==='ok')suGo('try');else suDo('compare')}
+    else if(at==='try'){if(u.sign==='no')suDo('relogin');else suDone()}
+  }
+}
+// Hands the answers to the server, which checks them again, saves them, and starts the monitor when asked to. "was" is what they were when they were read.
+function suSave(start,off){ // off: "Save, do not start", which also calls off a start that was on its way
+  var u=su(),b={start:start,off:!!off};
+  if(u.at==='check'){b.was=u.was;b.answers={boxes:u.boxes,box:u.box,att:u.att,gw:u.gw,names:u.names,who:u.who,auto:u.auto};if(u.who==='house'&&u.passN)b.answers.passcode=u.pass}
+  suAsk(b,start?'Starting the monitor':'Saving',function(){suGo('running')})}
+// One press that the server carries out. It answers with the facts as they now are, or with words for the screen they belong to.
+function suAsk(b,busy,then){
+  var u=su(),from=u.at,cmp=b.router&&b.router.do==='compare',code=u.code;u.busy=busy;render();
+  backend.save(b).then(function(r){
+    u.busy='';if(r.error){if(r.steps){u.started=r.running;if(u.started)u.notes=[];suSteps(u,r.steps)} // where the steps stand counts, also when the press came to nothing
+      if(cmp){u.trust='';u.code=code} // a code trusted before is still saved, but it is not the one that was pasted now
+      if((r.at||from)!==u.at)suGo(r.at||from);u.err=r.error;render();suFocus();suWatch();return}
+    if(cmp)u.codeOk=code;suTake(u,r);if(u.at!==from)suGo(from);then(r);suWatch() // the browser's Back may have left the screen the answer belongs to
+  }).catch(function(){u.busy='';u.err='Setup is not answering. The window it was started from may be closed. Start setup there again and load this page again.';render();suFocus()})}
+// The end of the router steps: the monitor that was stopped for them is started again, whatever came of them.
+function suDone(){var u=su();if(u.real&&u.held)suAsk({router:{do:'finish'}},'One moment',function(){suGo('done')});else suGo('done')}
+// A start that is on its way is followed until the monitor's page answers.
+function suWatch(){
+  var u=su();if(!u.real||u.watch||u.startsIn==null||u.started)return;
+  u.watch=setTimeout(function(){
+    u.watch=0;if(S.su!==u||S.ended)return;
+    if(u.busy){suWatch();return}
+    backend.setup().then(function(r){
+      var was=suSoon(u);if(r.error||u.busy){suWatch();return}
+      if(u.at==='running'||u.at==='done'){suTake(u,r);if(u.started||suSoon(u)!==was){
+        var y=window.scrollY,open=[].map.call(document.querySelectorAll('.su-more'),function(d){return d.open});render(); // what was unfolded stays unfolded
+        [].forEach.call(document.querySelectorAll('.su-more'),function(d,i){d.open=!!open[i]});if(document.activeElement===document.body)suFocus();window.scrollTo(0,y)}} // and the page stays where it was
+      else{u.held=r.steps.held;u.startsIn=r.steps.startsIn;u.started=r.running;u.own=r.own;
+        if(u.started&&!u.held&&!u.lock&&SU_ROUTER.indexOf(u.at)>=0){suKeep(u);suGo('running');u.note='The monitor has started again meanwhile.'+(u.sign==='yes'?'':' Press "Connect my router" to go on with the router.');render();suFocus()} // none of the router steps works while it runs
+        else{var l=$('su-led');if(l)l.innerHTML=suSent(u)}} // on a screen with boxes only the line about the monitor is drawn again, so nothing typed is lost
+      suWatch()
+    }).catch(suWatch)},u.startsIn>10?5000:1500)}
+function suPick(u,f,v,t,s,draw){var on=u[f]===v;return'<button class="su-pick'+(on?' on':'')+'" data-su="pick:'+f+'='+v+'" aria-pressed="'+on+'">'+(draw||'')+'<b>'+esc(t)+'</b>'+(s?'<small>'+esc(s)+'</small>':'')+(on?'<span class="su-ck">'+ico('check')+'Chosen</span>':'')+'</button>'}
+function suDraw(a){return'<span class="su-draw" aria-hidden="true">'+a.map(function(p){return'<span>'+ico(p[0])+'<em>'+p[1]+'</em></span>'}).join('<i></i>')+'</span>'}
+function suField(id,label,val,more){return'<div class="su-f"><label for="'+id+'">'+esc(label)+'</label><input type="text" id="'+id+'" value="'+esc(val)+'" autocomplete="off" autocapitalize="off" spellcheck="false"'+(more||'')+'></div>'}
+function suRc(t){return'<p class="su-rc">'+SEV.good.svg+'<span>'+t+'</span></p>'}
+function suSeg(u,f,opts,label){return'<div class="seg" role="group" aria-label="'+esc(label)+'">'+opts.map(function(o){var on=u[f]===o[0];return'<button data-su="pick:'+f+'='+o[0]+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+o[1]+'</button>'}).join('')+'</div>'}
+// The browser's certificate window, drawn: where the code is, with the three places to look numbered in the order they are met.
+function suBrowser(u){
+  return'<div class="su-brow" role="img" aria-label="A drawing of a browser window at the address '+esc(u.host)+':'+u.port+'. Beside the address is the mark Not secure. In the certificate window, under SHA-256 Fingerprints, the line named Certificate holds the code.">'+
+    '<div class="su-brow-bar"><span class="su-ns"><b class="su-n">2</b>Not secure</span><span class="su-url"><b class="su-n">1</b>'+esc(u.host)+':'+u.port+'</span></div>'+
+    '<div class="su-cert"><span class="su-ch">SHA-256 Fingerprints</span><div class="su-cr"><span><b class="su-n">3</b>Certificate</span><code>'+(u.real?'this line: 64 letters and numbers':suPairs(SU_CODE))+'</code></div><div class="su-cr no"><span>Public Key</span><code>not this line</code></div></div></div>'+
+    (u.real?'':'<div class="su-smp"><button class="btn sm" data-su="sample">Copy the sample code</button><span class="su-fine" id="su-smpd" role="status">Sample: this stands in for copying it from your own browser.</span></div>')}
+// One screen: its help line, what is drawn, the main button ([words, what it does, a tag for a press that sends something] or a link),
+// a quieter button beside it, what sits behind "More about this step", and what the step asks, in words an AI helper can be given.
+function suScreen(u){
+  var k=u.at,s=suK(u),q='"'+esc(u.user)+'"',qb=u.bad?'"'+esc(u.bad)+'"':q,url='https://'+esc(u.host)+':'+u.port,sm=function(t){return u.real?'':' '+t},row=function(l,v,to){return'<div class="set"><span class="lab">'+esc(l)+'<small>'+esc(v)+'</small></span><button class="btn sm" data-su="go:'+to+'" aria-label="Change: '+esc(l)+'">Change</button></div>'};
+  if(k==='house')return{help:'Pick the picture that looks like your house. It can be changed later.',
+    body:'<p class="su-found">'+ico('search')+'<span>'+esc(u.found)+'</span></p>'+
+      '<div class="su-picks two" role="group" aria-label="How the internet reaches this computer">'+
+      suPick(u,'boxes','two','Two boxes','One from the internet company, and your own router behind it',suDraw([['globe','Internet'],['gateway','Company box'],['router','Your router'],['pc','Computer']]))+
+      suPick(u,'boxes','one','One box','',suDraw([['globe','Internet'],['router','One box'],['pc','Computer']]))+'</div>',
+    main:['Next','next'],side:u.seen?'':'<button class="btn quiet" data-su="skip">Skip to the review</button>',
+    more:['Not sure? Count the boxes with lights between the wall and this computer. The internet company\'s box and a router of your own make two.','Setup only read what Windows already knows. Nothing has been sent to any box and nothing has been changed.','Skip to the review takes the answers already chosen on every screen and shows them in one list.'],
+    ask:'whether the internet reaches this computer through two boxes (one from the internet company, and my own router behind it) or through one box'};
+  if(k==='box'&&u.boxes==='two')return{help:'AT&T fiber boxes are the only internet company boxes the monitor can read so far. A box from any other company is left alone.',
+    body:'<div class="su-picks" role="group" aria-label="The box from your internet company">'+suPick(u,'att','no','No, or not sure','That box is left alone. Nothing asks it anything.')+suPick(u,'att','yes','Yes, an AT&T fiber box','Also called a gateway. The monitor reads it once a minute at most'+(u.gw0||!u.ip?'':', at '+u.ip)+'.')+'</div>'+(u.att==='yes'&&u.gw0?suField('su-gw','The gateway\'s own address',u.gw,' inputmode="decimal" maxlength="60"')+'<p class="su-fine">An AT&amp;T gateway uses '+SU_AT.gw+' unless someone changed it.</p>':''),
+    main:['Next','next'],more:[u.gw0?'The gateway\'s address is asked for because the first box this computer reaches is another one.':'An AT&T gateway uses '+SU_AT.gw+' unless someone changed it.','The monitor asks a gateway or router at most once a minute, one request at a time, and slows down when a box answers slowly. That limit is built in.','Nothing is asked during setup.'],
+    ask:'whether the box from my internet company is an AT&T fiber gateway, the only make of gateway the monitor can read so far'};
+  if(k==='box')return{help:'This decides what the page can show. The make that was found is already picked.',
+    body:'<div class="su-picks" role="group" aria-label="The one box">'+suPick(u,'box','att','An AT&T fiber gateway','The page shows this computer\'s own numbers, and the gateway\'s device list and line.')+suPick(u,'box','asus','An ASUS router','This computer\'s own numbers now. Every device on the router after the optional router steps.')+suPick(u,'box','other','Something else, or not sure','This computer\'s own numbers only, for now.')+'</div>',
+    main:['Next','next'],more:['The monitor reads an AT&T fiber gateway or an ASUS router. With any other box it still measures this computer.','Nothing is asked during setup.'],
+    ask:'what make the one box is: an AT&T fiber gateway, an ASUS router, or something else'};
+  if(k==='names')return{help:'These names only label the page. Keep them, or type your own, such as Office PC.',
+    body:suField('su-n-pc','This computer',u.names.pc,' maxlength="40"')+(suGw(u)?suField('su-n-gateway','The box from your internet company',u.names.gateway,' maxlength="40"'):'')+(suRt(u)?suField('su-n-router','Your own router',u.names.router,' maxlength="40"'):''),
+    main:['Keep these names','next'],more:['A name can be 40 characters. A box left empty keeps the name it had.'],
+    ask:'what I want to call this computer and the boxes. They are only labels on the page'};
+  if(k==='page')return{help:'The page is where the monitor shows your network. '+(u.kept&&u.kept.who==='house'?'Phones and tablets in the house can open it now.':'The safe choice is already picked, and you can let phones in later.'),
+    body:'<div class="su-picks" role="group" aria-label="Who can open the page">'+suPick(u,'who','here','This computer only','The page opens on this computer and nowhere else.')+suPick(u,'who','house','Phones and tablets in the house too','They sign in with a passcode you choose.')+'</div>'+
+      (u.who!=='house'?'':suPassOk(u)?suRc(u.passN?'A passcode of '+plural(u.passN,'character')+' is chosen. It is not shown.':'The passcode chosen before still counts. It is not shown.')+'<p><button class="btn sm" data-su="repass">Choose another</button></p>':
+        '<div class="su-f"><label for="su-p1">Choose a passcode</label><input type="password" id="su-p1" autocomplete="new-password" maxlength="200"></div><div class="su-f"><label for="su-p2">Type it once more</label><input type="password" id="su-p2" autocomplete="new-password" maxlength="200"></div>'+
+        '<p class="su-live" id="su-live" role="status"></p>'+(u.real?'':'<p class="su-fine">Sample: type any made-up passcode, not one you use.</p>')),
+    main:['Next','next'],side:u.who==='house'?'<button class="btn quiet" data-su="pick:who=here">No, this computer only</button>':'',more:['A passcode has at least 6 characters, and is not one character repeated. Only a scrambled form of it is saved, and it is never shown back.','Do not reuse a passcode from anywhere else.','These setup screens only ever work on the computer the monitor runs on, whatever you choose here.'],
+    ask:'whether only this computer may open the page, or phones and tablets in the house too. For the second I choose a passcode, which is a secret'};
+  if(k==='check')return{help:u.moves&&u.att==='no'&&u.boxes==='two'?'One answer is not what is saved: the internet company\'s box is read now, and would not be any more, because the first box found is another one. Nothing changes until you press the button at the bottom.':u.saved?'Your answers are saved. A change is saved when you press the button at the bottom.':'Nothing is saved until you press the button at the bottom.',
+    body:row('House',suHouse(u)+'.','house')+(u.boxes==='two'?row('The internet company\'s box',u.att==='yes'?'Read'+(suGwAt(u)?' at '+suGwAt(u):'')+', once a minute at most.':'Not read. The monitor cannot read that box yet.','box'):row('What the page can show',suShows(u),'box'))+
+      row('Names',suNames(u),'names')+row('Who can open the page',u.who!=='house'?'This computer only.':suPassOk(u)?'Phones and tablets in the house too, with the passcode.':'Phones and tablets in the house too. No passcode is chosen yet.','page')+
+      (!u.autoOk?'':'<div class="set"><span class="lab">Start the monitor<small>'+(u.auto==='on'?'One shortcut goes into your Windows Startup folder.':'It runs when you start it.')+'</small></span>'+suSeg(u,'auto',[['off','Only when I start it'],['on','Each time I sign in']],'Start the monitor')+'</div>')+
+      '<p class="su-fine">'+(u.started?'The monitor is already running'+(u.real?'. It keeps the settings it started with until it is stopped and started again':'')+'.':u.real&&(suGwOn(u)||u.rt==='asks')?'Starting also starts reading '+(!suGwOn(u)?'the router':u.rt==='asks'?'the gateway and the router, each':'the gateway')+' once a minute at most.':suGwOn(u)?'Starting is the first time a box is asked anything: the gateway, once a minute at most.':'Starting reads this computer only, not a gateway or a router.')+'</p>',
+    main:u.started?['Save the changes','start']:['Save and start the monitor','start'],side:u.started?'':'<button class="btn quiet" data-su="save">Save, do not start</button>',
+    more:['The monitor starts again by itself if it stops unexpectedly.','Starting each time you sign in adds one shortcut to your Windows Startup folder. Nothing else on Windows is changed.'],
+    ask:'me to check my answers before anything is saved, and whether the monitor should also start each time I sign in to Windows'};
+  var stops=u.started||u.held==='again'||u.held==='asked'; // a monitor is running, or was stopped for the router steps and comes back
+  if(k==='running')return{help:u.started?'The monitor is running. You can stop here.':'Your answers are saved. The monitor '+(u.startsIn!=null?'starts '+suSoon(u)+'.':'is not running yet.'),
+    body:u.notes.map(function(n){return'<p class="su-note">'+esc(n)+'</p>'}).join('')+(suRtOk(s)&&(u.sign==='yes'||u.rt==='asks'||u.rt==='fed')?'<p class="su-fine">Your router is connected.</p>':suRtOk(s)&&u.refs>=2?'<p class="su-fine">Reading the router is locked, after '+(u.lock==='router'?'wrong sign-ins':'it refused two sign-ins')+'.</p>'+(u.real?'<p class="su-fine">'+suUnlock(u)+'</p>':''):suRtOk(s)?'<div class="su-opt"><b>'+(u.real&&(u.hostOk||u.pwN)?'Half done: connecting your router':'Optional: connect your router')+'</b><p>It adds every device on the router and its Wi-Fi to the page. It asks four things and changes nothing on the router.'+(stops?' The monitor stops while you do it, and starts again at the end.':'')+'</p><button class="btn" data-su="'+(u.real?'begin':'go:addr')+'"'+(u.busy?' disabled':'')+'>Connect my router</button></div>':
+      '<p class="su-fine">'+(s.box==='att'?'The gateway is the only box in this house, so there is nothing more to set up.':'This house has no router of a make the monitor can read yet, so there is nothing more to set up.')+'</p>')+(u.real&&u.notes.length?'<p class="su-fine">Anything to type goes in the window setup was started from. Press "'+(u.started?'Open the page':'Close setup')+'" first: it closes setup, and that window then lists what is left to do.</p>':''),
+    side:u.real&&!u.started?'<button class="btn quiet" data-su="end">Close setup</button>':'',main:suLast(u),
+    more:suRtOk(s)&&!(u.real&&(u.sign==='yes'||u.rt==='asks'||u.rt==='fed'))?['Connecting the router asks for its address, the name and the password you sign in to the router\'s own page with, and a code your browser shows. All of it is saved on this computer only.'].concat(stops?['The monitor stops for these steps so that it never signs in with a name or password that is being changed. It starts again at the end, five minutes after it stopped at the soonest.'+sm('This sample does not make you wait.')]:[],['ASUS routers only, so far.']):null,
+    ask:'whether I also want to connect my router. That part is optional, and the basic setup is done'};
+  if(k==='addr')return{help:'This is where the router\'s own page lives inside your house. Saving it sends nothing to the router.',
+    body:(u.offer?'<p class="su-found">'+ico('search')+'<span>Found: this computer reaches the internet through '+esc(u.offer)+(u.asus?', which looks like an ASUS router':'')+'.</span></p>':'')+suField('su-host','The router\'s address',u.hostIn||u.host,' inputmode="decimal" maxlength="60"'),
+    main:['Use this address','next'],more:['If you do not know it: a phone on the router\'s Wi-Fi shows it in the Wi-Fi details, as Router or Gateway.','Nothing is sent to the router until the login and the code are also in place.'],
+    ask:'the address of my router inside the house, which is four numbers'+(u.offer?'. The one this computer found is already filled in':'')};
+  if(k==='login')return{help:'This is the name for the router\'s own page, not the name of your Wi-Fi. Many routers use admin, but yours may differ.',
+    body:u.pwN?suRc((u.pwN>0?'Received '+plural(u.pwN,'character')+'. They are not shown.<br>Saved':'A password is saved. It is not shown.<br>It is')+' for the name '+q+', on this computer, for your Windows sign-in only.')+'<p><button class="btn sm" data-su="relogin">Change the name or password</button></p>':
+      suField('su-user','Name on the router\'s own sign-in page',u.user,' maxlength="64"'+(u.pw||u.busy?' readonly':''))+'<p class="su-fine">'+(u.refs?(u.cut?'The test sign-in was cut off, and counts as refused.':u.bad||!u.real?'The router refused '+qb+(u.real?'':' a moment ago')+'.':'The router refused the last sign-in.')+' Only enter a name and password that you have just seen work on the router\'s own page.':(u.user==='admin'?'The usual one is filled in. It has not been checked. ':'')+'The password comes next: the one for the router\'s own page, not the Wi-Fi password.')+'</p>'+(u.busy?'<p class="su-note" role="status">A box has opened on this computer, outside this page. Type or paste the password there, then press OK. If you do not see it, look behind this window.</p>':'')+
+      (u.pw?'<div class="su-win" role="group" aria-label="Password box"><div class="su-win-t">Router admin password for user '+esc(u.user)+'</div><div class="su-win-b"><p class="su-fine">The password for the router\'s own page, not the Wi-Fi password. Type it or paste it.</p><p class="su-fine">Sample: this stands in for a box that Windows itself draws, outside the page. Use any made-up word, not a real password.</p>'+
+        '<label class="vh" for="su-pw">Password</label><input type="password" id="su-pw" autocomplete="off" maxlength="200"><div class="rowx"><button class="btn sm pri" data-su="pwok">OK</button><button class="btn sm" data-su="pwno">Cancel</button></div></div></div>':''),
+    main:u.pwN?['Next','next']:['Enter the password for "'+u.user+'"','pw','',u.pw],
+    more:['Not sure of the name? Sign in to the router\'s own page yourself to check, then sign out there: the router lets one in at a time.','Why a Windows box: a web page is the wrong place for a router password. Windows takes it, typed or pasted, and locks it so that only your own Windows sign-in can read it. The page is told only how many characters came in.','This step sends nothing anywhere.'],
+    ask:'the name I sign in to my router\'s own page with. Its password is then entered in a box that Windows draws, never in the page. It is not the Wi-Fi password, and it is a secret'};
+  if(k==='code')return{help:'The code is in your browser, behind the "Not secure" mark beside the address. It is not on any page of the router.',
+    body:u.trust==='ok'?(u.real&&(u.err||!u.code)?'<p class="su-fine">A code that matched before is saved on this computer.</p>':suRc('What you pasted matches what the router showed. Saved on this computer.'))+(u.real&&!u.code?'':'<p class="su-codev">'+suPairs(u.real?suHex(u.code):SU_CODE)+'</p>')+'<p><button class="btn sm" data-su="recode">Paste another code</button></p>':
+      suBrowser(u)+'<ol class="su-ol"><li>Open <b class="su-addr">'+url+'</b> in Chrome or Edge on this computer. <button class="btn sm" data-su="url">Copy the address</button> <span id="su-urld" role="status"></span><br>A page that says your connection is not private is expected. Stay on it: press nothing on that page, and do not sign in.</li>'+
+      '<li>Click "Not secure" beside the address. In Chrome, then click "Certificate is not valid". In Edge, then click "Your connection to this site isn\'t secure", and then the small certificate picture at the top of that box.</li>'+
+      '<li>Under SHA-256 Fingerprints, copy the line named Certificate. Not the one named Public Key.</li></ol>'+
+      '<div class="su-f"><label for="su-code">Paste the whole code here</label><textarea id="su-code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false">'+esc(u.code)+'</textarea></div><p class="su-live" id="su-live" role="status">'+esc(suLive(u))+'</p>',
+    last:u.trust==='no'?'What you pasted did not match what the router showed, so nothing was saved. No sign-in was tried. A mismatch can mean a copying slip, or a different device answering as the router. Copy the line named Certificate again, not Public Key.':'',
+    main:u.trust==='ok'?['Next','next']:['Compare with the router','compare','Connects to the router once'],
+    more:['Colons and spaces do not matter, and neither do capitals or small letters.','A phone\'s browser usually cannot show this, so use a computer.','Why: the code proves that the box answering is your router, before any password is sent to it. The router\'s own code is shown here only after a match.','The router is never asked more often than once a minute.'+sm('This sample does not make you wait.')],
+    ask:'a code of 64 characters (the SHA-256 fingerprint of my router\'s certificate). I have to copy it from the certificate window of my own browser and paste it in'};
+  var calm='<p class="su-fine">The internet in your house is not affected. Routers lock their sign-in page after several wrong tries in a row, which is why setup stops this early.</p>';
+  if(k==='try'&&u.refs>=2)return{help:u.lock==='router'?'It does that after wrong tries. Nothing more is sent to it from here.':'The router did not accept a second sign-in either. Sign-ins from this computer are now locked, so a third wrong try cannot happen.',say:u.lock==='router'?'The router has locked its own sign-in page after wrong tries, so nothing more is sent to it.':'The router did not accept the sign-in a second time. Sign-ins from this computer are now locked, so a third wrong try cannot happen.',raw:true,
+    body:calm+'<p class="su-fine">The rest of the monitor works as before. '+(u.real?suUnlock(u):'Sample: "Start the sample again" on the last screen clears this.')+'</p>',
+    main:['Finish without the router','later'],
+    ask:'nothing. The router refused the test sign-in twice, and setup has locked sign-ins from this computer'};
+  if(k==='try'&&u.sign==='no')return{help:u.cut?'Setup was cut off during the test sign-in, so how that ended is not known. It counts as refused, and nothing will try again by itself.':'The router did not accept the sign-in as '+qb+'. Nothing more was sent, and nothing will try again by itself.',say:u.cut?'Setup was cut off during the test sign-in, so how that ended is not known. It counts as refused, and nothing will try again by itself.':'The router did not accept the sign-in. Nothing more was sent, and nothing will try again by itself.',raw:true,
+    body:calm+'<p class="su-fine"><b>To check:</b> open the router\'s own page the way you usually do, often by typing '+esc(u.host)+' into your browser, and sign in there yourself. The name and password that work there are the ones to save. Then sign out there.</p>',
+    main:['Enter the name and password again','relogin'],side:'<button class="btn quiet" data-su="later">Finish without the router</button>',
+    more:['A second refusal locks sign-ins from this computer.','One more try is offered only after the password has been entered again, and never within a minute.'+sm('This sample does not make you wait.')],
+    ask:'nothing. '+(u.cut?'The one test sign-in was cut off before its answer was known':'The router refused the one test sign-in')+', and setup has stopped trying'};
+  if(k==='try'&&u.sign==='yes')return{help:'The router accepted the sign-in, and the monitor signed out again.',
+    body:'<ul class="su-ticks"><li>'+SEV.good.svg+'The router\'s sign-in page answers</li><li>'+SEV.good.svg+'Its code is the one you trusted</li><li>'+SEV.good.svg+'Signed in once, read the device list, and signed out</li></ul><p class="su-fine">'+plural(u.real?u.dev:S.snap.devices.length,'device')+' read.</p>',
+    main:['Next','next'],ask:'nothing more. The one test sign-in worked'};
+  if(k==='try')return{help:'One sign-in, one look at the device list, one sign-out. If the router refuses, everything stops until you have checked the name and password.',say:'One sign-in, one look at the device list, one sign-out. If the router refuses, everything stops until I have checked the name and password.',
+    body:(u.refs?'<p class="su-fine"><b>'+(u.cut?'The sign-in that was cut off counts as refused.':'The router has refused once already.')+'</b> A second refusal locks sign-ins from this computer.'+sm('This sample does not make you wait the minute a real setup would.')+'</p>':'')+'<p class="su-q">Is '+q+' the name you sign in to the router\'s own page with?</p><div class="su-act"><button class="btn" data-su="signin"'+(u.busy?' disabled':'')+'>Yes, sign in once as '+q+'</button><span class="tag">Signs in to the router once</span></div><p><button class="linkish" data-su="relogin">No, change the name</button></p>'+(u.busy?'<p class="su-note" role="status">This takes about 15 seconds.</p>':'')+
+      (u.real?'':'<div class="set su-says"><span class="lab">On this sample, the router<small>So you can see both outcomes.</small></span>'+suSeg(u,'says',[['yes','Accepts'],['no','Refuses']],'What the sample router does')+'</div>'),
+    main:['Not now','later'],
+    more:['It first checks the connection and the code, and stops there if anything is off. Then it signs in once, reads the device list twice ten seconds apart, and signs out.','If the router\'s own page is open and signed in anywhere, sign out there first: the router lets one in at a time.','After a refusal, one more try is offered only once the password has been entered again, and never within a minute.'],
+    ask:'whether the saved name is the one I sign in to my router\'s own page with, before one test sign-in is made'};
+  var half=suRtOk(s)&&u.sign!=='yes'&&(u.hostOk||u.pwN),nx=half&&u.sign!=='no'?(u.trust!=='ok'?!u.hostOk?'addr':!u.pwN?'login':'code':!u.pwN?'login':'try'):'',on=u.sign==='yes'||u.rt==='asks'||u.rt==='fed',to=function(a){return u.real?'begin':a},
+    rw=!suRt(s)?'':!suRtOk(s)?'off, because the monitor cannot read this make of router yet':u.sign==='yes'?'on':u.refs>=2?'locked, after the router refused two sign-ins':u.sign==='no'?'stopped, after the router refused a sign-in':half?'half done':'off, and optional',st=function(c,w,t,l,b){return'<div class="set su-st"><span class="lab">'+esc(t)+'<small>'+esc(l)+'</small>'+(b||'')+'</span><span class="tag st '+c+'">'+w+'</span></div>'};
+  return{help:'Change any of this later by opening setup again.',say:'Change any of this later by opening setup again.'+(rw?' Reading the router: '+rw+'.':''),
+    body:(u.real&&!u.started&&u.startsIn!=null?'<p class="su-note" role="status">The monitor starts '+(u.held==='asked'?'':'again ')+suSoon(u)+'. It waits so that the gateway and the router get a rest. Keep the window setup was started from open.</p>':'')+st('ok','Done','This house',suHouse(s)+'.')+st('ok','Done','Names',suNames(s))+st('ok','Done','Who can open the page',s.who==='house'?'Phones and tablets in the house too, with the passcode.':'This computer only.')+
+      (suGw(s)?st(suGwOn(s)?'ok':'off',suGwOn(s)?'On':'Off','Reading the internet company\'s box',suGwOn(s)?'Once a minute at most, with no sign-in.':'The monitor cannot read that box yet.'):'')+
+      (!suRt(s)?'':!suRtOk(s)?st('off','Off','Reading the router','The monitor cannot read this make of router yet.'):on?st('ok','On','Reading the router',u.real&&!u.dev?'Once a minute at most.':plural(u.real?u.dev:S.snap.devices.length,'device')+' at the first sign-in.'):
+        u.refs>=2?st('error','Locked','Reading the router',(u.lock==='router'?'The router has locked its sign-in page.':'The router refused twice.')+' Setup will not sign in again.'):
+        u.sign==='no'?st('error','Stopped','Reading the router',(u.cut?'The test sign-in was cut off, and counts as refused.':'The router refused the sign-in.')+' Nothing tries again by itself.','<button class="btn sm" data-su="'+to('relogin')+'">Enter the name and password again</button>'):
+        half?st('waiting','Half done','Reading the router','Next: '+suTitle(nx,u).charAt(0).toLowerCase()+suTitle(nx,u).slice(1)+'.','<button class="btn sm" data-su="'+to('go:'+nx)+'">Carry on</button>'):
+        st('off','Off','Reading the router','Optional. It adds every device on the router to the page.','<button class="btn sm" data-su="'+to('go:addr')+'">Connect my router</button>'))+
+      '<p class="su-fine">'+(u.refs>=2&&half?'Reading the router is locked. Everything else is done.':u.sign==='no'&&half?'One thing is stopped: reading the router. Nothing more is sent to it until you have checked the name and password.':half?'One thing is half done: reading the router. Nothing more is sent to it until you carry on.':'Nothing is half done.')+'</p>',
+    main:suLast(u),side:!u.real?'<button class="btn quiet" data-su="fresh">Start the sample again</button>':u.started?'':'<button class="btn quiet" data-su="end">Close setup</button>',
+    more:['Optional parts of the page stay off until you switch them on.'],ask:'nothing. It lists where setup stands'};
+}
+// The main button once everything is saved: the monitor's page, or the start that is still to come.
+function suLast(u){return u.started?u.real?['Open the page','open']:{t:'Open the page',href:'#now'}:u.startsIn!=null?['The monitor starts '+suSoon(u),'start','',true]:['Start the monitor','start']}
+function suUnlock(u){return'To start over, once you have seen the name and password work on the router\'s own page, close setup and type this in the window it was started from: <code>'+esc(u.unlock)+'</code>'}
+// What "Copy this step for an AI helper" copies. It is built from fixed words, the step and the last message. It holds no password,
+// passcode, name, address or code, and it ends with rules for the helper, because the advice an outside helper is most likely to
+// give (try another password, try again, go past the warning) is what locks a router.
+function suAiText(u,sc){
+  var last=u.err||sc.last||(u.at==='try'&&u.sign==='yes'?'The one test sign-in worked.':'');
+  last=last.replace(/(https?:\/\/)?\d+\.\d+\.\d+\.\d+(:\d+)?/g,'(its address)');
+  return['I am setting up Home network monitor on my own Windows computer. It is a page that shows what my home network is doing.',
+    'Where I am: '+suStep(u.at)+', on the screen "'+suTitle(u.at,u,true)+'".','The screen says: '+(sc.say||sc.help),'It asks for: '+sc.ask+'.'].concat(last?['What happened last: '+last]:[],
+    u.refs?['What happened before: '+(u.cut?'a test sign-in was cut off, and counts as refused':'the router has refused '+plural(u.refs,'test sign-in'))+'. More wrong tries can lock its sign-in page.']:[],
+    ['Please keep to these rules. Do not ask for my router password, my page passcode or my admin name, and do not ask for a picture or a copy of the screen. Do not suggest passwords to try. If a sign-in was refused, do not tell me to try again: tell me to check the name and password on the router\'s own page first, because the router locks its sign-in page after wrong tries. Do not tell me to reset the router. Do not give me a certificate code: it only counts when I read it in my own browser. Do not tell me to go past a browser warning on any page but my own router\'s, at its address inside my house. Do not tell me to change settings on the router, the gateway or Windows Firewall.','My question:']).join('\n\n')}
+function suSent(u){
+  var s=suK(u),gw=suGwOn(s),on=(u.sign==='yes'&&suRtOk(s))||u.rt==='asks',saved=!u.saved?'nothing yet':'your answers'+((u.real?u.login:u.pwN)?', the router login':'')+((u.real?u.pin:u.trust==='ok')?', the router\'s code':''),sent=u.looks||u.signs?'to the router, '+plural(u.looks,'look')+' at its code and '+(u.signs?plural(u.signs,'sign-in'):'no sign-in'):'nothing';
+  return'<span><b>Saved on this computer</b>'+saved+'</span><span><b>Sent to your boxes by setup</b>'+sent+'</span>'+(u.held==='again'||u.held==='asked'?'<span><b>The monitor</b>'+(u.held==='again'?'stopped for the router steps, and starts again ':'starts ')+(u.startsIn!=null?suSoon(u):'at the end')+'</span>':!u.started?'':SU_ROUTER.indexOf(u.at)>=0&&(!u.real||u.held)?'<span><b>The monitor</b>stopped for the router steps, and starts again at the end</span>':'<span><b>Now running</b>'+(u.real&&!u.own?'the monitor, with the settings it started with':gw&&on?'the gateway and the router are each asked once a minute at most':gw?'the gateway is asked once a minute at most':on?'the router is asked once a minute at most':'only this computer is read, not a gateway or a router')+'</span>')}
+function vSetup(){
+  var u=su(),k=u.at,sc=suScreen(u),bi=SU_BASIC.indexOf(k),ri=SU_ROUTER.indexOf(k),n=bi>=0?SU_BASIC.length:ri>=0?SU_ROUTER.length:0,ix=bi>=0?bi:ri,bar='',i,m=sc.main,msg=u.err||sc.last||u.note;
+  for(i=0;i<n;i++)bar+='<i'+(i<=ix?' class="on"':'')+'></i>';
+  return'<section class="card su" aria-label="Setup"><div class="su-in"><fieldset class="su-all" role="presentation"'+(u.busy?' disabled':'')+'>'+ // one press at a time: while one is under way no other button works
+    '<div class="su-top"><span>'+suStep(k)+'</span>'+(ri>=0?'<button class="linkish" data-su="later">Stop here</button>':u.real?'':'<a class="linkish" href="#look">Leave setup</a>')+'</div>'+
+    (n?'<div class="su-bar" aria-hidden="true">'+bar+'</div>':'')+
+    // The keyboard lands on the main button, which is described by the title and the help line, so a screen reader says the new question with it.
+    '<h2 class="su-t" tabindex="-1" id="su-t">'+esc(suTitle(k,u))+'</h2><p class="su-help" id="su-h"'+(k==='try'&&u.sign==='no'?' role="alert"':k==='try'&&u.sign==='yes'?' role="status"':'')+'>'+(sc.raw?sc.help:esc(sc.help))+'</p>'+sc.body+
+    (msg?'<p class="su-msg" id="su-msg" role="alert">'+SEV.warn.svg+'<span>'+esc(msg)+'</span></p>':'')+
+    '<div class="su-go">'+(suPrev(u)?'<button class="btn quiet" data-su="back">Back</button>':'<span></span>')+'<span class="su-go-r">'+(sc.side||'')+(m.href?'':m[2]?'<span class="tag">'+esc(m[2])+'</span>':'')+
+      (m.href?'<a class="btn pri" id="su-go" aria-describedby="su-t su-h" href="'+m.href+'">'+esc(m.t)+'</a>':'<button class="btn pri" id="su-go" aria-describedby="su-t su-h" data-su="'+m[1]+'"'+(m[3]||u.busy?' disabled':'')+'>'+esc(u.busy||m[0])+'</button>')+'</span></div></fieldset>'+
+    (sc.more?'<details class="su-more"><summary>More about this step</summary>'+sc.more.map(function(t){return'<p>'+esc(t)+'</p>'}).join('')+'</details>':'')+
+    '<div class="su-sent" id="su-led">'+suSent(u)+'</div>'+
+    '<details class="su-more su-ai"><summary>Copy this step for an AI helper</summary><p>This is everything that will be copied. No password, passcode, name, address or code is in it.</p><pre id="su-ait" tabindex="0" aria-label="The words that will be copied">'+esc(suAiText(u,sc))+'</pre><div class="su-smp"><button class="btn sm" data-su="copy">Copy</button><span class="su-fine" id="su-cpd" role="status"></span></div></details>'+
+    '</div></section>'}
 
 // ---- chart ---------------------------------------------------------------
 function niceMax(v){var m=v*8/1e6;if(prefs.units==='bytes')m=v/1e6;var steps=[.5,1,2,5,10,20,50,100,200,500,1000,2000,5000];for(var i=0;i<steps.length;i++)if(m<=steps[i]*4)return steps[i]*4;return Math.ceil(m/1000)*1000}
@@ -3746,7 +4255,7 @@ function chrome(){
   var tabs=VIEWS.filter(function(v){return v[0]!=='ask'||feat('ask')}).map(function(v){return'<a href="#'+v[0]+'" class="'+(cur===v[0]?'on ':'')+(v[0]==='look'?'look':'')+'"'+(cur===v[0]?' aria-current="page"':'')+'>'+ico(v[0])+'<span>'+esc(v[1])+'</span>'+(v[0]==='now'&&n?'<span class="badge" aria-label="'+n+' things to look at">'+n+'</span>':'')+'</a>'}).join('');
   if(tabs!==lastTabs){lastTabs=tabs;var tb=$('tabs'),fk=fkey(document.activeElement,tb);tb.innerHTML=tabs;refocus(fk,tb);$('lookbtn').innerHTML=ico('look')} // only when something changed, so focus and hover stay put
   $('lookbtn').className='iconbtn'+(S.view==='look'?' on':'');
-  if(S.snap){$('clock').textContent=clock(S.snap.ts);$('mode').textContent=S.err?'Not updating':S.snap.mode==='demo'?'Sample':'Live';$('mode').className='tag'+(S.err?' stale':'');$('title').textContent=S.snap.title||'Home network'}
+  if(S.snap){$('clock').textContent=S.snap.mode==='setup'?'':clock(S.snap.ts);$('mode').textContent=S.err?'Not updating':S.snap.mode==='demo'?'Sample':S.snap.mode==='setup'?'Setup':'Live';$('mode').className='tag'+(S.err?' stale':'');$('title').textContent=S.snap.title||'Home network'}
   $('pulse').className='pulse'+(S.err?' off':'');
 }
 // remember which control has the focus, so redrawing the screen does not drop it
@@ -3777,7 +4286,7 @@ function refocus(k,root){
   if(!k||!root)return;var el=null;try{el=k.id?$(k.id):root.querySelectorAll(k.sel)[k.ix]}catch(e){}
   if(el&&el!==document.activeElement)try{el.focus({preventScroll:true})}catch(e){}}
 function skeleton(){
-  return '<section class="card" aria-busy="true"><span class="vh">Reading the network</span><span class="sk h"></span><span class="sk w8"></span><span class="sk w6"></span></section>'+
+  return '<section class="card" aria-busy="true">'+(backend.mode==='setup'?'<p class="muted">Looking at what Windows already knows. This takes a few seconds.</p>':'<span class="vh">Reading the network</span>')+'<span class="sk h"></span><span class="sk w8"></span><span class="sk w6"></span></section>'+
     '<section class="card" aria-hidden="true"><span class="sk w4"></span><span class="sk box"></span></section>'+
     '<section class="card" aria-hidden="true"><span class="sk w4"></span><span class="sk w8"></span><span class="sk w8"></span><span class="sk w6"></span></section>'}
 function signInHtml(){
@@ -3787,14 +4296,16 @@ function signInHtml(){
 }
 function render(){
   chrome();var v=$('view');
+  if(backend.mode==='setup'&&!S.snap){$('mode').textContent='Setup';$('title').textContent='Home network monitor'}
   S.drawn=!!S.snap&&!S.lock;
   if(!S.drawn)v.style.minHeight='';
   if(S.lock){v.className='grid';v.innerHTML=signInHtml();var pc=$('passcode');if(pc)try{pc.focus()}catch(e){}return}
-  if(!S.snap){v.className='grid';v.innerHTML=S.err?'<section class="card">'+empty('offline','Can\'t reach the monitor',S.err,'<button class="btn" data-retry="1">Try again</button>')+'</section>':skeleton();return}
+  if(!S.snap){v.className='grid';v.innerHTML=S.ended?'<section class="card">'+empty('check','Setup is closed','The window it was started from lists what is left to do. '+(S.ended===2?'Keep that window open until it says the monitor has started. ':'')+'You can close this tab.')+'</section>':S.err?'<section class="card">'+empty('offline',backend.mode==='setup'?'Setup is not answering':'Can\'t reach the monitor',S.err,'<button class="btn" data-retry="1">Try again</button>')+'</section>':skeleton();return}
   if(S.view==='ask'&&!feat('ask'))S.view='now';if(feat('ask'))document.documentElement.removeAttribute('data-noask');else document.documentElement.setAttribute('data-noask','1');
+  if(S.view==='setup')document.documentElement.setAttribute('data-setup','1');else document.documentElement.removeAttribute('data-setup'); // setup is one thing at a time: the bar of sections is put away while it is open
   // the acid house runs hotter the more is moving: four steps, by what the main link carries in bits a second
   if(prefs.style==='acid'){var bz=mainLink(),bb=(num(bz.down)+num(bz.up))*8;document.documentElement.setAttribute('data-busy',bb<1e6?0:bb<2e7?1:bb<1e8?2:3)}
-  var f={now:vNow,devices:vDevices,network:vNetwork,activity:vActivity,ask:vAsk,look:vLook,sees:vSees,alerts:vAlerts,'new':vNew}[S.view];
+  var f={now:vNow,devices:vDevices,network:vNetwork,activity:vActivity,ask:vAsk,look:vLook,sees:vSees,alerts:vAlerts,'new':vNew,setup:vSetup}[S.view];
   var fk=fkey(document.activeElement,v),keep=S.enter?null:anchorOf(v),SL='.fchips,.suggest,.charttop .seg',sl=S.enter?[]:[].map.call(v.querySelectorAll(SL),function(e){return e.scrollLeft}); // a row slid sideways stays where the finger left it
   v.style.minHeight='';
   v.className='grid'+(S.enter?' enter':'');if(S.enter)S.enterUntil=Date.now()+1300;S.enter=false; // the entrance plays when you change section, not on every refresh
@@ -3804,6 +4315,7 @@ function render(){
   if(S.view==='ask'){var c=$('chat');if(c&&c.lastElementChild)c.lastElementChild.scrollIntoView({block:'nearest'})}
   if(sl.length)[].forEach.call(v.querySelectorAll(SL),function(e,i){if(sl[i])e.scrollLeft=sl[i]});
   refocus(fk,v);reanchor(keep,v);
+  if(S.view==='setup'&&!S.suF){S.suF=1;suFocus()} // a page opened straight on a setup screen starts with the keyboard on its main button too
   drawCharts();
 }
 function tick(){
@@ -3816,7 +4328,7 @@ function tick(){
     if(S.snap&&typing&&a.id==='devq'){var dl=$('devlist');if(dl)dl.innerHTML=devListHtml()}
     var pressing=S.down&&Date.now()-S.down<1200;
     // Screens with boxes and switches are not redrawn under the reader's hands, once they have been drawn with real numbers.
-    if((pressing||Date.now()<(S.enterUntil||0)||S.view==='ask'||S.view==='look'||S.view==='sees'||typing)&&S.drawn){chrome()}else render();
+    if((pressing||Date.now()<(S.enterUntil||0)||S.view==='ask'||S.view==='look'||S.view==='sees'||S.view==='setup'||typing)&&S.drawn){chrome()}else render();
   });
 }
 function ask(q){
@@ -3827,11 +4339,12 @@ function ask(q){
 
 // ---- events --------------------------------------------------------------
 document.addEventListener('click',function(e){
-  var t=e.target.closest('[data-dev],[data-nameit],[data-ack],[data-unack],[data-ask],[data-series],[data-devf],[data-actf],[data-prog],[data-pref],[data-reset],[data-resetalerts],[data-close],[data-savename],[data-clearimp],[data-seesf],[data-range],[data-drange],[data-kind],[data-watch],[data-tbl],[data-retry],[data-devclear],[data-signout],[data-pause],[data-then],[data-fold],[data-copy]');if(!t)return;
+  var t=e.target.closest('[data-dev],[data-nameit],[data-ack],[data-unack],[data-ask],[data-series],[data-devf],[data-actf],[data-prog],[data-pref],[data-reset],[data-resetalerts],[data-close],[data-savename],[data-clearimp],[data-seesf],[data-range],[data-drange],[data-kind],[data-watch],[data-tbl],[data-retry],[data-devclear],[data-signout],[data-pause],[data-then],[data-fold],[data-copy],[data-su]');if(!t)return;
   var d=t.dataset;
   try{var pc=t.closest('#view section.card'),row=t.closest('#view .seg,#view .fchips,#view .stream .suggest');S.press=pc||row?{ix:[].indexOf.call($('view').querySelectorAll('section.card'),pc),at:Date.now(),view:S.view,k:row?fkey(t,$('view')):null}:null}catch(e){S.press=null}
   if(d.close){closeSheet()}
-  else if(d.retry){tick()}
+  else if(d.su){if(e.detail>1)return;suDo(d.su)} // the second press of a double-click would land on whatever the next screen drew in that place
+  else if(d.retry){backend.mode==='setup'?suLoad():tick()}
   else if(d.pause){if(S.pauseBusy)return;var pm=d.pause==='resume'?0:15,tok=S.pauseTok=(S.pauseTok||0)+1;S.pauseBusy=true;S.pauseErr=null;render();
     backend.pauseRouter(pm).then(function(){
       // The button stays greyed out until the refresh after this press has finished, worked or not, so it never shows the old words.
@@ -3886,7 +4399,7 @@ document.addEventListener('change',function(e){
     fr.readAsText(t.files[0]);
   }
 });
-document.addEventListener('input',function(e){if(e.target.id==='thenat'){S.then.t=e.target.value;return}if(e.target.id==='devq'){S.dev.q=e.target.value;var dl=$('devlist');if(dl&&S.snap)dl.innerHTML=devListHtml()}});
+document.addEventListener('input',function(e){if(S.view==='setup'&&String(e.target.id||'').indexOf('su-')===0){suLiveDraw();return}if(e.target.id==='thenat'){S.then.t=e.target.value;return}if(e.target.id==='devq'){S.dev.q=e.target.value;var dl=$('devlist');if(dl&&S.snap)dl.innerHTML=devListHtml()}});
 document.addEventListener('submit',function(e){
   if(e.target.id==='askform'){e.preventDefault();var q=$('askq').value;$('askq').value='';ask(q)}
   else if(e.target.id==='signform'){e.preventDefault();var code=$('passcode').value;if(!code||!S.lock||S.lock.busy)return;S.lock.busy=true;
@@ -3896,9 +4409,19 @@ document.addEventListener('submit',function(e){
       function(){S.lock={canSign:true,busy:false,err:'Can\'t reach the monitor right now.'};render()})}
 });
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='devname'){e.preventDefault();var b=document.querySelector('[data-savename]');if(b)b.click()}});
+// In setup, Enter in a one-line box does what the main button does, and in the stand-in for the Windows password box it presses OK.
+// Enter in the box for the code does nothing: comparing connects to the router, so that is always a press of its own.
+document.addEventListener('keydown',function(e){
+  var t=e.target,b;if(e.key!=='Enter'||S.view!=='setup'||!t||String(t.id||'').indexOf('su-')!==0)return;
+  if(e.repeat){e.preventDefault();return} // a key held down is one press, or it would run through every screen
+  // Comparing connects to the router, so it stays a press of its own: Enter on a whole code only moves the keyboard to that button.
+  if(t.id==='su-code'){if(suHex(t.value).length===64&&(b=$('su-go'))){e.preventDefault();b.focus()}return}
+  if(t.tagName!=='INPUT')return;e.preventDefault();
+  if(t.id==='su-p1'&&(b=$('su-p2'))&&!b.value){b.focus();return} // Enter after the first passcode goes on to the second, not past it
+  suDo(t.id==='su-pw'?'pwok':'next')});
 
 function loadSession(){if(backend.session)backend.session().then(function(r){S.session=r;if(S.view==='look'||S.view==='network')render()},function(){})}
-route();tick();loadAuto();loadParts();loadSession();setInterval(tick,2000);
+if(backend.mode==='setup')suLoad();else{route();tick();loadAuto();loadParts();loadSession();setInterval(tick,2000)}
 })();
 </script>
 </body>

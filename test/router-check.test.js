@@ -404,3 +404,13 @@ test('with router.web.wlBands set, odd entries are named as ignored, and a clean
   const clean = await routerCheck({ config: cfg({ router: { host: null, web: { wlBands: { 1: '2.4 GHz' } } } }), hasLogin: false, guard: memoryGuard(), interfaces: quiet, networks: () => [], connect: async () => true });
   assert.equal(clean.lines.some((l) => l.item.includes('router.web.wlBands')), false);
 });
+
+test('why nothing was sent is told from the sign-in record as it is then, not as it was when the check began', { skip: tlsSkip() }, async () => {
+  const r = await startFakeRouter(); const real = memoryGuard(); let asked = 0;
+  // Another program is refused between the start of the check and its own turn.
+  const guard = { ...real, state: () => real.state(), mayTry: () => { if (!asked++) real.refused(); return real.mayTry(); } };
+  try {
+    const out = await routerCheck(base(r, { signIn: true, guard }));
+    assert.match(out.text, /Nothing was sent\. The router did not accept the last sign-in|Nothing was sent\. The record of router sign-ins says to stop/); assert.equal(r.loginAttempts, 0);
+  } finally { await r.stop(); }
+});

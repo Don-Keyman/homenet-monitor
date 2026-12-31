@@ -95,10 +95,12 @@ PLAIN=/tmp/netmon-push.$$.in
 ENC=/tmp/netmon-push.$$.out
 only_copy
 echo $$ > "$PIDFILE"
-SLEEPER=
-# The pid file goes only while it still names this copy. A stop ends the wait at once, not when the wait is over.
+SLEPT=
+# The pid file goes only while it still names this copy. A stop ends the wait at once, not when the wait is over:
+# $! is the newest sleep from the moment it starts, and SLEPT the last one that ended by itself. KILL, because a sleep
+# that is only just starting can miss a softer stop.
 trap 'rm -f "$PLAIN" "$ENC"; if [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ]; then rm -f "$PIDFILE"; fi' EXIT
-trap 'if [ -n "$SLEEPER" ]; then kill "$SLEEPER" 2>/dev/null; fi; exit 0' INT TERM HUP
+trap 'if [ "$!" != "$SLEPT" ]; then kill -KILL "$!" 2>/dev/null; fi; exit 0' INT TERM HUP
 
 WAIT=$EVERY
 while true; do
@@ -110,8 +112,8 @@ while true; do
   fi
   rm -f "$PLAIN" "$ENC"
   next_wait "$CODE"
-  sleep "$WAIT" & SLEEPER=$!
-  wait "$SLEEPER"; SLEEPER=
+  sleep "$WAIT" &
+  wait "$!"; SLEPT=$!
 done
 `;
 }

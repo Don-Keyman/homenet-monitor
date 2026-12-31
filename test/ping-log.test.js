@@ -301,3 +301,13 @@ test('the trouble list: three entries with dates, the rest behind a button, and 
   const calm = await loadPage(PAGE, { hash: '#activity', prefs: { style: 'plain' }, answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': snap } });
   assert.match(calm.html(), /No outages or slow stretches to list\./); assert.ok(!calm.html().includes('data-copy'));
 });
+
+test('a lost ping before a part of the log that was passed over does not lengthen one after it', () => {
+  let text = Buffer.from(`${hms(at(20, 0, 1))} ${OK}\r\n`); let now = at(20, 0, 1); const add = (t, words) => { text = Buffer.concat([text, Buffer.from(`${hms(t)} ${words}\r\n`)]); };
+  const io = { openSync: () => 1, fstatSync: () => ({ size: text.length }), readSync: (fd, buf, off, len, pos) => text.copy(buf, off, pos, pos + len), closeSync() {} };
+  const tail = createPingTail({ file: 'x', now: () => now, io }); tail.read();
+  add(at(20, 0, 10), GONE); now = at(20, 0, 11); tail.read();
+  text = Buffer.from('\r\n'); now = at(20, 0, 12); tail.read(); // the file was started again: what was in between is not known
+  add(at(20, 0, 15), GONE); now = at(20, 1, 5);
+  assert.deepEqual(tail.read().map((r) => [r.ok, r.miss]), [[0, 2]]); // two lost pings, not one of 1 second and one of 5
+});

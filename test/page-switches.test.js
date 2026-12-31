@@ -14,7 +14,8 @@ import { createServer } from '../src/server.js';
 import { coverage, COVERAGE } from '../src/coverage.js';
 
 const SCRIPT = fileURLToPath(new URL('../bin/netmon.js', import.meta.url));
-const run = (home, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, NETMON_HOME: home }, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
+// APPDATA points at the temporary folder too: on Windows `setup` keeps start-at-sign-in as it is by writing the shortcut again, which pointed the real one at this test's folder.
+const run = (home, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, NETMON_HOME: home, APPDATA: home }, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
 const tmp = (t) => { const home = mkdtempSync(join(tmpdir(), 'netmon-switch-')); t.after(() => rmSync(home, { recursive: true, force: true })); return home; };
 const post = (url, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 async function withServer(opts, fn) {

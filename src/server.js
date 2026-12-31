@@ -100,8 +100,9 @@ function heavyReads({ keepMs, keepMax, burst, refillMs } = HEAVY, now = Date.now
  * @param {string[]} [o.allowHosts]
  * @param {string|null} [o.alsoFrom]  one address outside the house ranges that may open the page as well: the router's, in a pass-through house (pageAlsoFrom in src/config.js). Such a caller is never this computer and signs in like any other device
  * @param {{status: () => object, set: (on: boolean) => object}|null} [o.autostart]
- * @param {(() => void)|null} [o.onStop]
+ * @param {(() => void)|null} [o.onStop]  @param {string|null} [o.kept]  the keeper's token this monitor runs under: a stop that names another one was meant for another monitor
  * @param {{list: () => object[], set: (id: string, on: boolean) => object}|null} [o.parts]  from pageSwitches(); without it the page has no switches for the monitor's parts
+ * @param {{state: () => Promise<object>, save: (body: object) => Promise<object>}|null} [o.setup]  from createSetup(): this server then holds the setup screens and nothing of the monitor, for this computer only
  * @param {(sock: object) => boolean} [o.isHere]  for tests: who counts as this computer
  * @param {{perAddress: number, others: number, here: number}} [o.seats]  [o.graceMs]  for tests: how many connections at once, and the pause before open ones are cut on close
  * @param {(line: string) => void} [o.log]  [o.now]  [o.setTimer]  [o.clearTimer]  for tests: where the error line goes, the clock, and the pause before a new bind
@@ -109,7 +110,7 @@ function heavyReads({ keepMs, keepMax, burst, refillMs } = HEAVY, now = Date.now
  * @param {((text: string) => string)|null} [o.words]  puts what a person really types in place of "netmon" in every answer but the page itself (src/typed.js)
  * @param {string|null} [o.look]  the look a browser that has saved none opens the page in (the "look" setting); without it the page's own first look, the plain one
  */
-export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide = null, auth = null, allowHosts = [], alsoFrom = null, autostart = null, onStop = null, parts = null, isHere = sameComputer, log = (line) => console.error(line), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, seats = SEATS, graceMs = GRACE_MS, readPage = assemblePage, look = null, words = null } = {}) {
+export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide = null, auth = null, allowHosts = [], alsoFrom = null, autostart = null, onStop = null, kept = null, parts = null, setup = null, isHere = sameComputer, log = (line) => console.error(line), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, seats = SEATS, graceMs = GRACE_MS, readPage = assemblePage, look = null, words = null } = {}) {
   const firstLook = LOOKS.includes(look) ? look : null;
   const heavy = heavyReads();
   // Who may ask at all: an address inside the house, or the one address the owner let in beside those. Anything that is not a
@@ -150,6 +151,10 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
       const path = url.pathname;
       if (crossSite(req.headers, req.method, path)) return send(403, { error: 'Requests from another site are not accepted.' });
       const here = isHere(req.socket) && local(req.socket.remoteAddress); // a caller let in through the router is never this computer
+      if (setup) {
+        if (!here) return send(403, { error: 'Setup only opens on the computer it runs on.' });
+        if (![...PAGE_ROUTES, '/api/setup', '/api/stop'].includes(path)) return send(404, { error: 'Not found' });
+      }
       const passcodeSet = Boolean(auth && auth.isSet());
       const session = cookieOf(req, COOKIE);
       const signedIn = here || (passcodeSet && auth.sessions.has(session));
@@ -171,10 +176,11 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
           }
           // The page itself holds no readings. Its one script only runs with the mark made for this answer.
           const nonce = randomBytes(16).toString('base64');
-          const html = (firstLook ? page.replace('<html lang="en"', `<html lang="en" data-look="${firstLook}"`) : page).replace('<script>', `<script nonce="${nonce}">`);
+          const html = page.replace('<html lang="en"', `<html lang="en"${firstLook ? ` data-look="${firstLook}"` : ''}${setup ? ' data-app="setup"' : ''}`).replace('<script>', `<script nonce="${nonce}">`);
           return send(200, html, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache',
             'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         }
+        if (setup) return path === '/api/setup' ? send(200, await setup.state()) : send(404, { error: 'Not found' });
         if (path === '/api/session') return send(200, { here, signedIn, passcodeSet });
         if (!signedIn) return refuse();
         if (path === '/api/snapshot') return send(200, withSignInCard(await app.snapshot()));
@@ -222,6 +228,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
         let body; try { body = JSON.parse((await readBody(req, path === '/api/import-log' ? LIMIT.importLog : LIMIT.json)).toString('utf8') || '{}'); } catch (e) { if (e.status) throw e; return send(400, { error: 'That was not valid JSON.' }); }
         if (body === null || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: 'That was not valid JSON.' });
 
+        if (setup && path === '/api/setup') { const r = await setup.save(body); return send(r.error ? 400 : 200, r); }
         if (path === '/api/login') {
           const r = auth.login(typeof body.passcode === 'string' ? body.passcode : '', bare(req.socket.remoteAddress));
           if (r.ok) return send(200, { ok: true }, undefined, { 'Set-Cookie': `${COOKIE}=${r.session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.round(auth.sessions.ttlMs / 1000)}` });
@@ -266,6 +273,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
         if (path === '/api/stop') {
           if (!onStop) return send(404, { error: 'Not offered here.' });
           if (!here) return send(403, { error: 'Stop it on the computer the monitor runs on.' });
+          if (body.kept && body.kept !== kept) return send(409, { error: 'That stop was meant for another monitor.' });
           send(200, { ok: true }); setTimeout(onStop, 50); return undefined;
         }
         if (path === '/api/import-log') return send(200, app.importLog(String(body.text || '')));

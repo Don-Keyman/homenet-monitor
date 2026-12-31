@@ -19,6 +19,7 @@ import { firewallRule, firewallListLines, firewallAdvice } from '../src/firewall
 import { DEFAULTS, merge } from '../src/config.js';
 import { promptAndStore } from '../src/secrets.js';
 import { sshArgs, runSsh, savedFingerprints } from '../src/sources/router-ssh.js';
+import { PHONE_STEPS } from '../src/setup-page.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** A file's text with Windows line ends turned into plain ones, as git on Windows may have checked it out. */
@@ -267,11 +268,13 @@ test('every netmon command the router-sender words name is one the help lists', 
 });
 
 test('setup tells the owner to choose Cancel at the Windows box', () => {
-  const bin = readText(join(ROOT, 'bin', 'netmon.js')).replaceAll("\\'", "'");
-  assert.ok(bin.includes("If Windows asks whether to allow access, choose Cancel: that box would open every port of the program."));
-  assert.doesNotMatch(bin, /page needs no rule/); // phones cannot open the page without it
-  assert.ok(bin.includes('Windows Firewall has to let phones in. This prints the one line to run: netmon firewall-rule page'));
-  assert.doesNotMatch(bin, /Windows may ask once/);
+  // the typed setup and the setup screens say the same two lines, kept in src/setup-page.js
+  const words = PHONE_STEPS.join('\n'); const bin = readText(join(ROOT, 'bin', 'netmon.js'));
+  assert.match(bin, /for \(const l of PHONE_STEPS\) say\(/);
+  assert.ok(words.includes("If Windows asks whether to allow access, choose Cancel: that box would open every port of the program."));
+  assert.doesNotMatch(bin + words, /page needs no rule/); // phones cannot open the page without it
+  assert.ok(words.includes('Windows Firewall has to let phones in. This prints the one line to run: netmon firewall-rule page'));
+  assert.doesNotMatch(bin + words, /Windows may ask once/);
 });
 
 test('netsh is never started by the app and no test starts it', () => {
@@ -607,7 +610,8 @@ function functionOfParam(sc, text, i) {
 // function the handed-in name may only be called, with a first argument that passes the same rule as a direct start call, or
 // handed on in the exact text given as `passedOn`.
 const START_HANDED_IN = {
-  'src/secrets.js': [{ name: 'run', made: /(?<![\w$.])run = spawnSync(?![\w$])/g, places: [{ fn: 'promptAndStore' }] }],
+  'src/secrets.js': [{ name: 'run', made: /(?<![\w$.])run = spawnSync(?![\w$])/g, places: [{ fn: 'promptAndStore' }] },
+    { name: 'run', made: /(?<![\w$.])run = spawn(?![\w$])/g, places: [{ fn: 'askInBox' }] }],
   'src/sources/router-ssh.js': [{ name: 'spawnProgram', made: /(?<![\w$.])spawnProgram = spawn(?![\w$])/g, places: [
     { fn: 'constructor', passedOn: /(?<![\w$.])runSsh\(\{ \.\.\.this\.opts, bindAddress \}, script, \{ spawnProgram, onChild:/g },
     { fn: 'runSsh' },
@@ -796,8 +800,9 @@ test('the program-name check refuses four more shapes: a start call handed in, a
   const refused = (rows) => rows.flatMap(([label, name, body]) => { const f = faults(name, body); return f.length ? [`${label}: ${f.join(' | ')}`] : []; });
   const crlf = (s) => s.replaceAll('\n', '\r\n');
   const X = 'src/x.js'; const SECRETS = 'src/secrets.js'; const SSH = 'src/sources/router-ssh.js'; const PROBE = 'src/net-probe.js';
-  // Made-up text in the shapes the app writes: the three places a start call is handed in, and the two readers.
-  const prompt = "export function promptAndStore(home, user, { platform = process.platform, env = process.env, run = spawnSync } = {}) {\n  if (platform !== 'win32') throw new Error('Made up.');\n  const shown = String(user);\n  const r = run(systemExe('powershell.exe', { platform, env }), ['-NoProfile'],\n    { encoding: 'utf8', env: { ...env, NETMON_ROUTER_USER: shown, NETMON_SECRET_FILE: file } });\n  return r.status;\n}\n";
+  // Made-up text in the shapes the app writes: the places a start call is handed in, and the two readers.
+  const box = "export function askInBox(home, user, { platform = process.platform, env = process.env, run = spawn } = {}) {\n  const shown = String(user);\n  return run(systemExe('powershell.exe', { platform, env }), ['-NoProfile'], { env: { ...env, NETMON_ROUTER_USER: shown, NETMON_SECRET_FILE: file } });\n}\n";
+  const prompt = "export function promptAndStore(home, user, { platform = process.platform, env = process.env, run = spawnSync } = {}) {\n  if (platform !== 'win32') throw new Error('Made up.');\n  const shown = String(user);\n  const r = run(systemExe('powershell.exe', { platform, env }), ['-NoProfile'],\n    { encoding: 'utf8', env: { ...env, NETMON_ROUTER_USER: shown, NETMON_SECRET_FILE: file } });\n  return r.status;\n}\n" + box;
   const ssh = "export class MadeUpSource {\n  constructor({ host, run = null, spawnProgram = spawn } = {}) {\n    this.opts = { host };\n    this.run = run || ((script, { bindAddress }) => runSsh({ ...this.opts, bindAddress }, script, { spawnProgram, onChild: (c) => { this.child = c; } }));\n  }\n}\n\nexport function runSsh(opts, script, { spawnProgram = spawn, platform = process.platform, env = process.env, onChild = null } = {}) {\n  return new Promise((resolve) => {\n    const exe = platform === 'win32' ? systemExe('ssh.exe', { platform, env }) : 'ssh';\n    const c = spawnProgram(exe, ['made-up'], { windowsHide: true });\n    if (onChild) onChild(c);\n    c.on('close', () => resolve(''));\n  });\n}\n";
   const probe = "const runPowerShell = (file, args) => new Promise((resolve, reject) => {\n  execFile(file, args, {}, (e, out) => (e ? reject(e) : resolve(out)));\n});\n\nexport async function readInterfaces({ platform = process.platform, run = runPowerShell } = {}) {\n  if (platform !== 'win32') return null;\n  return run(systemExe('powershell.exe', { platform }), []);\n}\n";
   const keys = "export function savedFingerprints(file, { platform = process.platform, env = process.env, run = (f, args) => execFileSync(f, args, { encoding: 'utf8' }) } = {}) {\n  if (!file) return null;\n  const exe = platform === 'win32' ? systemExe('ssh-keygen.exe', { platform, env }) : 'ssh-keygen';\n  return String(run(exe, ['-l', '-f', file]));\n}\n";
@@ -806,6 +811,7 @@ test('the program-name check refuses four more shapes: a start call handed in, a
   const inPrompt = (s) => prompt.replace('  const shown = String(user);\n', `  const shown = String(user);\n  ${s}\n`);
   const bad1 = [
     ['1a a plain name given to the handed-in start call', SECRETS, prompt.replace("run(systemExe('powershell.exe', { platform, env }),", "run('powershell.exe',")],
+    ['1a2 a plain name given to the one of the password box', SECRETS, prompt.replace(box, box.replace("systemExe('powershell.exe', { platform, env })", "'powershell.exe'"))],
     ['1b a name from somewhere else given to it', SECRETS, inPrompt('const exe = user.program;').replace("run(systemExe('powershell.exe', { platform, env }),", 'run(exe,')],
     ['1c a second call of it with a plain name', SECRETS, inPrompt("run('cmd.exe', []);")],
     ['1d the same, where the start call is spawn', SSH, ssh.replace('spawnProgram(exe,', "spawnProgram('ssh',")],

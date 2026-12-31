@@ -65,10 +65,22 @@ jobs:
         run: |
           $out = "$env:RUNNER_TEMP\launcher.txt" # a file, not a pipe: the hidden monitor would hold a pipe open
           function Use-Launcher { cmd /c "`"Home network monitor.cmd`" < nul > `"$out`" 2>&1"; $script:said = Get-Content $out -Raw; "---"; $said }
-          # Nobody types here, so setup asks nothing and starts nothing. The file has to say so, and how to go on.
+          # The first time it opens setup as screens in the browser. Nobody clicks here, so this sends what the screens send: a house
+          # with one box of an unknown make, saved and not started, and then "Close setup".
           $env:NETMON_HOME = "$env:RUNNER_TEMP\new folder"
-          Use-Launcher
-          if (-not (Test-Path "$env:NETMON_HOME\config.json")) { throw 'Setup did not run.' }
+          $first = Start-Process cmd -ArgumentList "/c `"`"$PWD\Home network monitor.cmd`" < nul > `"$out`" 2>&1`"" -PassThru -WindowStyle Hidden
+          $screens = 'http://localhost:8791'; $st = $null
+          foreach ($i in 1..30) { try { $st = Invoke-RestMethod "$screens/api/setup"; break } catch { Start-Sleep 1 } }
+          if (-not $st) { Get-Content $out; throw 'The setup screens did not open within 30 seconds.' }
+          if ($st.saved -or (Test-Path "$env:NETMON_HOME\config.json")) { throw 'Something was saved before anybody pressed save.' }
+          $answers = $st.answers | ConvertTo-Json -Depth 5 | ConvertFrom-Json; $answers.boxes = 'one'; $answers.box = 'other'
+          $sent = @{ answers = $answers; was = $st.answers; start = $false } | ConvertTo-Json -Depth 5
+          $after = Invoke-RestMethod "$screens/api/setup" -Method Post -ContentType 'application/json' -Body $sent
+          if (-not $after.saved -or $after.running) { throw 'The answers were not saved, or something was started.' }
+          Invoke-RestMethod "$screens/api/stop" -Method Post -ContentType 'application/json' -Body '{}' | Out-Null
+          if (-not $first.WaitForExit(60000)) { throw 'The window did not end after setup was closed.' }
+          $said = Get-Content $out -Raw; "---"; $said
+          if (-not (Test-Path "$env:NETMON_HOME\config.json")) { throw 'Setup did not save its answers.' }
           if ($said -notmatch 'To start it, double-click this file again') { throw 'It did not say that the monitor is not running.' }
           Remove-Item Env:NETMON_HOME
           # Set up already: it starts the monitor and opens the page. The second time it only opens the page.

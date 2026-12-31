@@ -840,7 +840,7 @@ test('in the app: while a session is on the readers\' word on each device is kep
       assert.equal(await post({ id: PAD, watch: true }), 200);
       app.monitor.addEvents([{ ts: at(10.5) + 7e3, kind: 'wifi-leave', severity: 'info', mac: mac(21), title: 'Made-up TV left 5 GHz Wi-Fi' }], 'syslog');
       now = at(21); app.streamReportStep();
-      assert.deepEqual(app.snapshot().streamReport.sessions[0].hiccups[0], { ts: at(10.5), kind: 'lost', n: 1, cause: 'unwatched', wifi: [{ id: TV, rssi: -85, signal: 'weak', linkMbps: 144, left: 'left', leftAt: at(10.5) + 7e3 }, { id: PAD, wired: true }] });
+      assert.deepEqual(app.snapshot().streamReport.sessions[0].hiccups[0], { ts: at(10.5), kind: 'lost', n: 1, cause: 'unwatched', wifi: [{ id: TV, rssi: -85, signal: 'weak', linkMbps: 144, left: 'left', leftAt: at(10.5) + 7e3, unverified: true }, { id: PAD, wired: true }] }); // from the live log, and it says so
       // The mark comes off, also off a device the monitor does not know (one it has since forgotten).
       assert.equal(await post({ id: PAD, watch: false }), 200); assert.equal(await post({ id: id(99), watch: false }), 200);
       assert.deepEqual(app.snapshot().watch, [TV]); assert.equal(app.snapshot().streamReport.sessions[0].hiccups[0].cause, 'wifi');
@@ -891,6 +891,8 @@ test('in the app: the device watching is found by the name it was paired under, 
     assert.deepEqual(on(), { Loft: [TV2], tv: [], 'DEN TV': [TV], 'My Loft TV!': [TV2], Device: [], '!!': [], '\u{1F3AE}': [], V: [] }); // a part of a word is no fit, nor is a device with no name of its own
     list = [row(3, 'TV'), row(6, 'tv')]; app.setWatch(PAD, true); app.streamReportStep(); assert.deepEqual(on(), { TV: [TV], tv: [] }); // "TV" was said; "tv" fits two, and a mark made for sessions with no name is not taken for it
     app.rename(TV2, 'tv'); app.streamReportStep(); assert.deepEqual(on().tv, [TV2]); app.rename(TV2, ''); // the name the owner gave a device counts, and exactly that name wins over the marks
+    // What was said of a name can still be taken back once its last session is off the list, but nothing new is said of it.
+    assert.equal(app.setWatch(TV, true, 'Couch'), false); assert.deepEqual(app.setWatch(PAD, false, 'Couch'), { ok: true }); assert.deepEqual(app.monitor.watchers.get('Couch'), []); assert.equal(app.setWatch(PAD, false, 'Somebody'), false); app.monitor.setWatch(PAD, true, 'Couch');
     list = [row(0, 'Loft'), row(3)]; app.streamReportStep(); assert.deepEqual(on(), { Loft: [], '-': undefined }); app.setWatch(TV2, true); assert.deepEqual(on().Loft, [TV2]); app.setWatch(TV2, false); // a part of a name does not go against a mark
     // A device a name was said to be is not let go with the ones long unseen.
     assert.ok(app.monitor.watchers.get('Couch').includes(PAD)); app.setWatch(PAD, false); assert.ok(!app.monitor.watch.has(PAD));
@@ -898,6 +900,7 @@ test('in the app: the device watching is found by the name it was paired under, 
     app.monitor.dropOldestUnseen(); assert.ok(app.monitor.devices.size < 2100); assert.ok(app.monitor.devices.has(mac(22)));
     // Only while a session is on is this computer's own load kept, zero included.
     assert.deepEqual(store.samples('busy', 0, now), []); list = [{ ...row(18, 'TV'), end: null, how: null }]; app.streamReportStep(); assert.deepEqual(store.samples('busy', 0, now).map((r) => [r.ts, r.down, r.up]), [[at(19), 33, 0.2], [at(19) + 10e3, 0, 0]]);
+    assert.deepEqual(app.history('busy', 24).points, []); assert.deepEqual(app.history(`sig:${TV}`, 24).points, []); store.putSample(at(19), 'inside', 9e5, 0); assert.ok(app.history('inside', 1).points.length); // the charts' own route gives out traffic only
     list = [{ ...row(9, 'TV'), end: at(10) + 1e3 }]; store.putSample(at(10) + 8e3, 'busy', 77, 0.4); app.streamReportStep(); assert.deepEqual(app.snapshot().streamReport.sessions[0].hiccups[0].busy, { pc: 77, own: 0.4, usual: null, high: false }); // a hiccup as the session ends has its reading from just after
     later.set('watchers', JSON.parse(JSON.stringify(store.get('watchers'))));
   } finally { await app.stop(); }
@@ -922,4 +925,25 @@ test('the sample page shows the card, and nothing in it is a real name or addres
   assert.deepEqual(house.snapshot(at(0)).watch, ['d-tv']); assert.ok(house.snapshot(at(0)).streamReport.sessions.some((s) => s.hiccups.some((h) => h.wifi)));
   house.setWatch('d-tv', false); house.setWatch('d-ipad', true);
   assert.deepEqual(house.snapshot(at(0)).watch, ['d-ipad']); assert.ok(house.snapshot(at(0)).streamReport.sessions.every((s) => s.hiccups.every((h) => !h.wifi)));
+});
+
+test('a Wi-Fi cause that only the live log speaks for says so; a weak signal that was read, or an event that was read, stands by itself', async () => {
+  const { createDemo } = await import('../src/sources/demo.js'); const { makeBrief } = await import('../src/analyst.js'); const { coverage } = await import('../src/coverage.js'); const { loadPage } = await import('./helpers/page.js');
+  const TV = 'd-tv'; const slot = Math.floor(at(9) / MIN) * MIN; const ping = [0, 1, 2].map((i) => ({ ts: slot + i * MIN, down: 60, up: 0 }));
+  const left = (more = {}) => ({ ts: at(10) - 9e3, kind: 'wifi-leave', device: TV, ...more }); const heard = left({ unverified: true });
+  const judge = (rssi, events) => { const [h] = streamReport([{ start: at(0), end: at(60), how: 'left', detail: true, more: 0, hiccups: [{ ts: at(10), to: at(10), kind: 'lost', n: 1 }] }], { ping, watch: [TV], readings: [{ ts: at(9.5), id: TV, rssi, wired: false, linkMbps: null }], events, now: at(300) }).sessions[0].hiccups; return [h.cause, h.unverified === true, h.wifi[0].unverified === true]; };
+  assert.deepEqual(judge(-50, [heard]), ['wifi', true, true]); assert.deepEqual(judge(-50, [left()]), ['wifi', false, false]); assert.deepEqual(judge(-80, [heard]), ['wifi', false, true]);
+  assert.deepEqual(judge(-50, [{ ...heard, ts: at(10) - 12e3 }, left()]), ['wifi', false, false]); // both say it: the one that was read is told, though the other is a little earlier
+  // a long run: an event that was read six minutes in did not start it, so the one heard just before is what is told
+  const long = streamReport([{ start: at(0), end: at(60), how: 'left', detail: true, more: 0, hiccups: [{ ts: at(10), to: at(20), kind: 'lost', n: 5 }] }], { ping: Array.from({ length: 14 }, (_, i) => ({ ts: slot + i * MIN, down: 60, up: 0 })), watch: [TV], events: [heard, left({ ts: at(16) })], now: at(300) }).sessions[0].hiccups[0];
+  assert.deepEqual([long.cause, long.unverified, long.wifi[0].leftAt], ['wifi', true, at(10) - 9e3]);
+  const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url)); const NOON = new Date(2026, 0, 10, 12).getTime();
+  const snap = createDemo({ start: NOON }).snapshot(NOON); snap.brief = makeBrief(snap); snap.coverage = coverage({ mode: 'demo' });
+  const hic = (min, more, w) => ({ ts: NOON - min * MIN, kind: 'lost', n: 1, cause: 'wifi', ...more, wifi: [{ id: TV, rssi: -50, signal: 'strong', linkMbps: 866, left: 'left', leftAt: NOON - min * MIN - 9e3, ...w }] });
+  snap.streamReport = { sessions: [{ start: NOON - 120 * MIN, end: NOON - 60 * MIN, how: 'left', detail: true, more: 0, hiccups: [hic(100, { unverified: true }, { unverified: true }), hic(90, {}, {}), hic(80, { unverified: true }, { unverified: true, rssi: null, signal: null, linkMbps: null })] }] };
+  const page = await loadPage(PAGE, { hash: '#activity', prefs: { style: 'plain' }, answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': () => snap } });
+  const card = () => page.html().match(/<section class="card stream">.*?<\/section>/)[0].replace(/<[^>]+>/g, '');
+  assert.match(card(), /3 hiccups: 1 while the device watching had weak Wi-Fi, or had just left or joined it, 2 as the device watching left or joined Wi-Fi, going by the router(&#39;|')s live log, which is not checked\./);
+  page.click({ tbl: 'streamtimes' }); await page.settle();
+  assert.match(card(), /left Wi-Fi 9 seconds before \(unverified; strong Wi-Fi signal, link 866 Mbps\)/); assert.match(card(), /left Wi-Fi 9 seconds before \(strong Wi-Fi signal, link 866 Mbps\)/); assert.match(card(), /left Wi-Fi 9 seconds before \(unverified\)/);
 });

@@ -4,7 +4,7 @@ import { isPrivateIp, isRouterAddress, isHouseAddress, houseNames, inHouseWords 
 import { join, isAbsolute } from 'node:path';
 import { existsSync, renameSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Monitor } from './monitor.js';
+import { Monitor, CHART_LINKS } from './monitor.js';
 import { dayKey } from './alerts.js';
 import { Store } from './store.js';
 import { PcSource } from './sources/pc.js';
@@ -254,9 +254,9 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
     knows(id) { return monitor.knows(id); },
     rename(id, name) { monitor.rename(id, name); return { ok: true }; },
     setKind(id, kind) { monitor.setKind(id, kind); return { ok: true }; },
-    /** Marks a device as one the stream is watched on: for the sessions with no name, or, with `who`, for the ones under that paired name. False for a name no listed session has. */
+    /** Marks a device as one the stream is watched on: for the sessions with no name, or, with `who`, for the ones under that paired name. False for a name no listed session has, but a mark saved under one can still come off. */
     setWatch(id, on, who = null) {
-      if (who && !(streamTail && streamTail.sessions().some((x) => x.who === who))) return false;
+      if (who && !(streamTail && streamTail.sessions().some((x) => x.who === who)) && !(on === false && monitor.watchers.has(who))) return false;
       monitor.setWatch(id, on, who); streamKept = { at: -Infinity, report: null }; return { ok: true };
     },
     ack(id) { monitor.ack(id); return { ok: true }; },
@@ -300,9 +300,10 @@ export function createApp({ config, store = null, now = Date.now, sources = {}, 
       return whatThen({ at, ping: db.samples('ping', from, to), pingms: db.samples('pingms', from, to), internet: db.samples('internet', from, to), pc: db.samples('pc', from, to),
         top: db.busiest(from, to), events: db.eventsBetween(from, to).map((e) => monitor.view(e)), ranMin: ran(from, to).length });
     },
+    /** The traffic charts only: the other things saved minute by minute (how busy this computer was, a device's signal) are not given out under a made-up link name. */
     history(link, hours) {
       const to = now(); const from = to - hours * 3600e3;
-      return { link, hours, ...bucketHistory(db.samples(link, from, to), from, to) };
+      return { link, hours, ...bucketHistory(CHART_LINKS.includes(link) ? db.samples(link, from, to) : [], from, to) };
     },
     async ask(question) {
       const snap = api.snapshot();

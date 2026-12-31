@@ -183,9 +183,17 @@ export function renderSteps(steps, { short = false } = {}) {
 /** An address as a person types or pastes it, down to the address: no spaces or quote marks, and nothing of a browser bar's http://, port or page. */
 export const bareAddress = (s) => String(s).trim().replace(/^["']+|["']+$/g, '').replace(/^https?:\/\//i, '').replace(/[/:].*$/, '');
 
-/** Why an address typed as the router's is not taken, or null. box is the first box on this computer's way out, as Windows holds it. */
-export function routerAddressProblem(typed, cfg, box = null) {
+/** The address an AT&T gateway uses unless someone changed it. */
+export const USUAL_GATEWAY = '192.168.1.254';
+/** Why an address typed as the gateway's is not taken, or null. box is the first box on this computer's way out, as Windows holds it. */
+export function gatewayAddressProblem(typed, cfg, box = null) {
   if (!isRouterAddress(typed)) return 'That is not an address inside a house (four plain numbers in a private range).';
+  return (box && box.kind === 'asus' && typed === box.ip) || typed === String(cfg.router.host || '').trim() ? "That is the router's address, not the gateway's." : null;
+}
+
+/** Why an address typed as the router's is not taken, or null. box is the first box on this computer's way out, as Windows holds it. */
+export function routerAddressProblem(typed, cfg, box = null, houseAddress = isRouterAddress) {
+  if (!houseAddress(typed)) return 'That is not an address inside a house (four plain numbers in a private range).';
   // With the gateway left to be found by itself, its address is only known from the box: saved as the router's, the gateway would never be read again.
   const gateway = String(cfg.gateway.host || 'auto').trim();
   if (gateway === typed || (gateway === 'auto' && box && box.kind === 'att' && box.ip === typed && layoutOf(cfg).box !== 'asus')) return "That is the gateway's address, not the router's.";

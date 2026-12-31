@@ -413,3 +413,31 @@ test('the switches for parts of the monitor are on the sample page only: on the 
   const real = await (await loadPage(PAGE, { hash: '#look', prefs: { style: 'plain' }, answers: { 'api/snapshot': JSON.parse(JSON.stringify(snap)), 'api/session': { signedIn: true, here: true } } })).html();
   assert.doesNotMatch(real, /Parts of the monitor/, 'the real page changes no setting of the monitor from here');
 });
+
+test('a house with one ASUS router: what is left for the others is not told when it cannot be, and a missing sent count is not a zero', async () => {
+  const { Monitor } = await import('../src/monitor.js'); const { DEFAULTS, merge } = await import('../src/config.js'); const { Store } = await import('../src/store.js'); const { answer } = await import('../src/analyst.js');
+  const M = 125000; let t = Date.now() - 120e3; let rx = 1000; let tx = 1000; const store = new Store();
+  const m = new Monitor({ config: merge(DEFAULTS, { layout: { boxes: 1, box: 'asus' }, gateway: { enabled: false }, router: { host: '192.168.50.1' } }), store, now: () => t });
+  m.way('web', 'ok', 'Read'); m.source('router', 'ok', 'Read'); m.source('pc', 'ok', 'Read');
+  const step = (pc, wan, sent = true) => { t += 10e3; rx += wan[0] * M * 10; tx += wan[1] * M * 10;
+    m.onRouterClients([{ mac: '02:00:00:00:00:01', ip: '192.168.50.21', name: 'Made Up TV', online: true, wired: true }], t); m.onRouterInfo({ wanRxBytes: rx, wanTxBytes: sent ? tx : null, groups: { internet: { rxBytes: rx, ...(sent ? { txBytes: tx } : {}) }, wired: { rxBytes: tx, txBytes: rx } } }, t);
+    if (pc) m.onPc({ ts: t, host: 'den-pc', nic: { name: 'Ethernet', linkBps: 1e9, errors: 0, discards: 0 }, downBps: pc[0] * M, upBps: pc[1] * M, programs: [], listeners: [], adapterMacs: ['02:00:00:00:00:09'] });
+    m.sample(t); return m.snapshot(t); };
+  const run = (n, ...a) => { let s; for (let i = 0; i < n; i++) s = step(...a); return s; }; const gap = (s) => [s.routerGap.down / M, s.routerGap.up / M];
+  const card = async (s) => (await loadPage(PAGE, { hash: '#now', answers: { 'api/session': HERE, 'api/snapshot': s } })).html().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  assert.deepEqual(gap(run(4, [40, 1], [50, 3])), [10, 2]);
+  // a copy to a box at home: this computer sends 60 and the router counts 3 going out, so the 10 coming in may not be all of it either
+  let s = run(3, [40, 60], [50, 3]); assert.deepEqual(gap(s), [0, 0]);
+  assert.doesNotMatch(answer('what is using the most', s).text, /devices on the router\.|cabled/i); assert.doesNotMatch(await card(s), /not split by device yet|Cabled into the router/);
+  assert.match(await card(s), /Everything else\|1 device\|–\| not known: this computer moves more than the router counts/);
+  // this computer's own reading stops: what the router counts holds its share, so none of it is put down to the others
+  s = run(4, [40, 1], [50, 3]); for (let i = 0; i < 40 && s.links.find((l) => l.id === 'pc').known !== false; i++) s = step(null, [50, 3]);
+  assert.equal(s.links.find((l) => l.id === 'pc').known, false); assert.equal(s.links.find((l) => l.id === 'internet').down, 50 * M); assert.deepEqual(gap(s), [0, 0]);
+  assert.match(await card(s), /Everything else\|[^|]*\|–\| not known: this computer is part of what the router counts/);
+  assert.match(await card(s), /Busiest right now \|All devices\|No device has a speed to show right now\./);
+  assert.match(answer('what is using the most', s).text, /^50\.0 Mbps is coming in and 3\.0 Mbps is going out, but which device that is for is not known right now\./, 'never "the network is quiet"');
+  // a router answer with no sent count: the last whole reading stands until it is too old, and no zero is shown or saved
+  s = run(4, [40, 1], [50, 3]); const from = t; s = run(3, [40, 1], [50, 3], false); assert.equal(s.links.find((l) => l.id === 'internet').up, 3 * M); assert.deepEqual(s.router.groups.map((g) => g.id), ['wired'], 'the internet port is left out, not shown as sending nothing');
+  s = run(1, [40, 1], [50, 3]); assert.ok(s.router.groups.every((g) => g.up > 0 && g.down > 0), 'nor at the first whole answer after it');
+  s = run(30, [40, 1], [50, 3], false); assert.equal(s.links.find((l) => l.id === 'internet').known, false); assert.ok(store.samples('internet', from + 1, t).every((r) => r.up > 0));
+});

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, renameSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runKeeper } from '../src/keeper.js';
-import { makeToken, writeLicence, licenceState, recordExists, removeLicence, removeLicenceIf, keeperRefusal, logLine, carryArgs, runChild, waitUnlessAsked, KEEPER_RECORD } from '../src/keeper-files.js';
+import { makeToken, writeLicence, licenceState, recordExists, startedWith, launchKeeper, removeLicence, removeLicenceIf, keeperRefusal, logLine, carryArgs, runChild, waitUnlessAsked, KEEPER_RECORD } from '../src/keeper-files.js';
 
 const folder = (t) => { const d = mkdtempSync(join(tmpdir(), 'netmon-keeper-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
 const script = (dir, name, body) => { const f = join(dir, name); writeFileSync(f, body); return f; };
@@ -150,4 +150,13 @@ test('waitUnlessAsked: ends at its time, or at the first look that finds the sto
   const q = waitUnlessAsked(7000, { asked: () => false, pollMs: 5000, setTimer: set2 });
   t2.shift().fn(); assert.equal(t2[0].ms, 2000); t2.shift().fn(); await q;
   assert.equal(t2.length, 0);
+});
+
+test('the licence says what the hidden start was given, for the router walk to start it again the same way, and nothing a start would refuse is read back', (t) => {
+  const d = folder(t); const tok = makeToken();
+  assert.equal(startedWith(d), null); writeLicence(d, tok); assert.equal(startedWith(d), null, 'a licence from before it was kept');
+  writeLicence(d, tok, Date.now, { started: { bind: null, port: null } }); assert.deepEqual(startedWith(d), { bind: null, port: null }, 'started with neither is not the same as not known');
+  writeLicence(d, tok, Date.now, { started: { bind: '192.168.50.20', port: '9000' } }); assert.deepEqual(startedWith(d), { bind: '192.168.50.20', port: '9000' }); assert.equal(licenceState(d, tok), 'mine');
+  for (const bad of ['{"bind":"--home","port":null}', '{"bind":null,"port":"9000 --x"}', '{"bind":null,"port":99999}', 'null', 'x']) { writeFileSync(join(d, KEEPER_RECORD), bad); assert.equal(startedWith(d), null, bad); }
+  let given; assert.throws(() => launchKeeper({ home: d, script: 'x.js', stdio: 'ignore', started: { bind: null, port: '9000' }, write: (...a) => { given = a[3]; return false; } })); assert.deepEqual(given, { started: { bind: null, port: '9000' } });
 });

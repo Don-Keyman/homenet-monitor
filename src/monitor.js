@@ -14,7 +14,7 @@ const STEP_MS = 10e3; // one history point every 10 seconds
 const DATED_MS = 10 * 60e3; // the router's last look counts as an old reading, not one from now, only when it is older than this: a reader that failed once or signed in again does not make a reading from seconds ago old
 const FACTS_FRESH_MS = 86400e3; // the router's moment-in-time figures from the last look are shown only while the look is younger than this
 const HIST = 180; // 30 minutes on screen
-const LINKS = ['internet', 'pc', 'router', 'gwwifi'];
+const LINKS = ['internet', 'pc', 'router', 'gwwifi']; export const CHART_LINKS = [...LINKS, 'inside']; // the links whose traffic is saved for the charts
 const ONLINE_MS = 3 * 60e3;
 const ACK_MAX = 500; // dismissed cards kept, in memory and saved
 const WATCH_MAX = 12; // devices a person can mark as the ones the stream is watched on
@@ -617,19 +617,20 @@ export class Monitor {
       this.router.wifiNumbers = info.wifiNumbers.slice(0, MAX_WIFI_NUMBER).filter((w) => w && isWifiNumber(w.number) && Number.isInteger(w.devices) && w.devices >= 0)
         .map((w) => ({ number: w.number, devices: w.devices, band: BAND_NAMES.includes(w.band) ? w.band : null }));
     }
-    if (info.wanRxBytes != null) this.routerWanSeen = true; // once the router has given WAN counts the cable is waited for for the rest of the run
-    if (info.wanRxBytes != null && !this.cfg.gateway.enabled) {
+    const counted = info.wanRxBytes != null && info.wanTxBytes != null; // half a count is no count: a sent figure that is missing is not a zero
+    if (counted) this.routerWanSeen = true; // once the router has given WAN counts the cable is waited for for the rest of the run
+    if (counted && !this.cfg.gateway.enabled) {
       const down = this.rates64.update('wan:rx', info.wanRxBytes, ts); const up = this.rates64.update('wan:tx', info.wanTxBytes, ts);
-      if (down != null) Object.assign(this.link.router, { down, up: up || 0, known: true, at: this.clock(), src: 'router' });
+      if (down != null && up != null) Object.assign(this.link.router, { down, up, known: true, at: this.clock(), src: 'router' });
     }
     // Running totals per group (each radio, and all cabled ports together) become speeds. The router "sends" to its devices,
     // so its sent count is their download. The internet port is the other way round.
     if (info.groups && typeof info.groups === 'object') {
       const out = [];
       for (const [id, g] of Object.entries(info.groups).slice(0, 12)) {
-        if (!/^(wl\d|wired|internet|bridge)$/.test(id) || !g) continue;
+        if (!/^(wl\d|wired|internet|bridge)$/.test(id) || !g || g.txBytes == null || g.rxBytes == null) continue; // half a count is no count here either
         const tx = this.rates64.update(`grp:${id}:tx`, g.txBytes, ts); const rx = this.rates64.update(`grp:${id}:rx`, g.rxBytes, ts);
-        if (tx == null && rx == null) continue;
+        if (tx == null || rx == null) continue;
         const inward = id === 'internet';
         out.push({ id, band: id.startsWith('wl') ? this.bands()[id] || null : null, down: (inward ? rx : tx) || 0, up: (inward ? tx : rx) || 0 });
       }

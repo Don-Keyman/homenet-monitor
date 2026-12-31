@@ -39,8 +39,13 @@ export function routerGap(snap) {
   const others = ups.filter((d) => d.id !== 'd-pc'); // this computer measures itself, so its speed says nothing of what the router counts for each device
   const blind = others.filter((d) => d.hasRate === false);
   const seen = ups.filter((d) => d.hasRate !== false).reduce((a, d) => [a[0] + (d.down || 0), a[1] + (d.up || 0)], [0, 0]);
-  return { down: Math.max(0, Math.round((router.down || 0) - seen[0])), up: Math.max(0, Math.round((router.up || 0) - seen[1])),
-    devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: others.length > 0 && blind.length === others.length,
+  const left = [(router.down || 0) - seen[0], (router.up || 0) - seen[1]];
+  // With one router the count is the internet alone. When this computer is not being read, or the measured devices move over 1 Mbps more than that count either way
+  // (some of it stays in the house), what is left for the others cannot be told: none is given, and `unknown` says why.
+  const unknown = oneBox(snap) && (left.some((v) => v < -INSIDE_SAID) || (snap.links.find((l) => l.id === 'pc') || {}).known === false);
+  if (unknown) left.fill(0);
+  return { down: Math.max(0, Math.round(left[0])), up: Math.max(0, Math.round(left[1])),
+    ...(unknown ? { unknown } : {}), devices: blind.map((d) => d.id), names: blind.map((d) => d.name), all: others.length > 0 && blind.length === others.length,
     unread: Boolean(snap.router && snap.router.listing === false) }; // the router is not being read at all, so what is left over is not known to be cabled devices
 }
 const INSIDE_SAID = 125000; // 1 Mbps in bytes a second: smaller amounts of traffic inside the house are not worth a sentence
@@ -243,7 +248,8 @@ export function answer(question, snap) {
     }
     case 'top': {
       const tops = [...on].sort((a, b) => total(b) - total(a)).filter((d) => total(d) > 20e3).slice(0, 5);
-      const gp = snap.routerGap || routerGap(snap);
+      const gp = snap.routerGap || routerGap(snap); const net = snap.links.find((l) => l.id === 'internet') || {};
+      if (!tops.length && gp && gp.unknown && net.known !== false && net.down + net.up > 250e3) return say(`${fmtBits(net.down)} is coming in and ${fmtBits(net.up)} is going out, but which device that is for is not known right now.`);
       if (!tops.length && !(gp && gp.down + gp.up > 250e3)) return say('The network is quiet. Nothing is using more than a trickle.');
       tops.forEach((d) => refs.push(d.id));
       return say('Using the most right now:\n' + tops.map((d) => `- ${d.name}${onlyPc(snap) ? '' : ` (${floorName(snap, d.floor)})`}: ${fmtBits(d.down)} in, ${fmtBits(d.up)} out, ${guessActivity(d)}`).join('\n') + (gp && gp.down + gp.up > 250e3 ? '\n' + gapLines(snap, gp).join(' ') : ''));

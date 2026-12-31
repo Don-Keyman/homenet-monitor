@@ -63,7 +63,7 @@ export function createPingTail({ file, now = Date.now, kept = false, from = null
       let fd = null;
       try {
         fd = io.openSync(file, 'r'); const size = io.fstatSync(fd).size;
-        if (at === null || size < at || size - at > MAX_READ) { at = size; carry = Buffer.alloc(0); quiet = 0; }
+        if (at === null || size < at || size - at > MAX_READ) { at = size; carry = Buffer.alloc(0); quiet = 0; lostAt = null; } // a lost ping before the gap is not the start of one after it
         else if (size === at) quiet++;
         else if (size > at) {
           quiet = 0; const buf = Buffer.alloc(size - at); const got = io.readSync(fd, buf, 0, buf.length, at); at += got;

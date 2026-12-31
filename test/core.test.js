@@ -621,7 +621,7 @@ test('web server: the start-up switch and stop are only taken from the computer 
   });
   let on = false; const sets = []; let stopped = 0;
   const autostart = { status: () => ({ supported: true, on }), set: (v) => { sets.push(v); on = v; return { supported: true, on }; } };
-  await withServer(app, { autostart, onStop: () => { stopped++; } }, async (base) => {
+  await withServer(app, { autostart, kept: 'a'.repeat(32), onStop: () => { stopped++; } }, async (base) => {
     assert.deepEqual(await (await fetch(`${base}/api/autostart`)).json(), { supported: true, on: false, here: true });
     for (const bad of [{}, { on: 'yes' }, { on: 1 }, { on: null }]) assert.equal((await post(`${base}/api/autostart`, bad)).status, 400);
     assert.deepEqual(sets, []);
@@ -635,6 +635,7 @@ test('web server: the start-up switch and stop are only taken from the computer 
     assert.equal(stopped, 0);
     autostart.set = () => { throw new Error('The Startup folder could not be written.\nstack'); };
     const failed = await post(`${base}/api/autostart`, { on: true }); assert.equal(failed.status, 409); assert.deepEqual(await failed.json(), { error: 'The Startup folder could not be written.' });
+    assert.equal((await post(`${base}/api/stop`, { kept: 'b'.repeat(32) })).status, 409); await new Promise((r) => setTimeout(r, 120)); assert.equal(stopped, 0); // a stop meant for the hidden monitor of another data folder
     assert.equal((await post(`${base}/api/stop`, {})).status, 200);
     await new Promise((r) => setTimeout(r, 120)); assert.equal(stopped, 1);
   });

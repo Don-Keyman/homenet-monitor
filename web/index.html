@@ -116,6 +116,9 @@ try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',function
 // a few words: the page tells the lines apart by it), and a plain sentence or two. The list goes out with the code, so it holds no
 // house's own names or addresses and no ticket numbers. Keep the newest 30. Nothing is fetched: an update brings its own lines.
 var NEWS=[
+ ['2027-01-01','One note for several new devices','Several new devices on the same box are now one note that says how many, with a button for each. A router sign-in from a device with a name says that name.'],
+ ['2026-12-31','A button to change setup','On the Look screen, on the computer the monitor runs on, "Change setup" opens the first-time questions again. Most answers count from the monitor\'s next start.'],
+ ['2026-12-30','Setup as screens in your browser','The first-time questions are now screens to click through, one at a time. The first double-click opens them, and nothing is saved until you press save.'],
  ['2026-12-27','Wi-Fi hiccups say when it is only heard','When only the router\'s live log says the device watching left Wi-Fi, the stream report card now says that log is not checked.'],
  ['2026-12-26','One router: this computer is counted once','In a house with only an ASUS router, the internet figure had this computer in it twice. It now shows just what the router counts.'],
  ['2026-12-26','A stream card that is easier to read','Each session\'s length sits beside its time, and each hiccup is set apart. With a device picked, the small print is short until you open the times.'],
@@ -308,6 +311,8 @@ if(Demo){
     device:function(id,hours){return j('api/device?id='+encodeURIComponent(id)+'&hours='+hours)},settings:function(patch){return j('api/settings',patch)},importLog:function(text){return j('api/import-log',{text:text})},
     autostart:function(){return j('api/autostart')},setAutostart:function(on){return j('api/autostart',{on:!!on})},
     parts:function(){return j('api/parts')},setPart:function(id,on){return j('api/parts',{id:id,on:!!on})},
+    // A refusal comes back as words to show: they say how to open setup by hand.
+    openSetup:function(){return post('api/setup-open',{}).then(function(r){return r.json().catch(function(){return{}}).then(function(b){if(!r.ok&&!b.error)b.error='That did not work. Nothing was opened.';return b})})},
     session:function(){return fetch('api/session').then(function(r){return r.ok?r.json():null})},
     login:function(code){return post('api/login',{passcode:code}).then(function(r){return r.json().catch(function(){return{}}).then(function(b){return{ok:r.ok,status:r.status,wait:num(b.wait)}})})},
     logout:function(){return post('api/logout',{})},
@@ -329,6 +334,7 @@ function isNetPage(k){return NETPAGES.some(function(x){return x[0]===k})}
 S.net=(function(k){return isNetPage(k)?k:'gateway'})(load('netmon.net','gateway'));
 function route(){
   if(S.suHash&&S.suHash===location.hash&&Date.now()-S.suT<600){S.suHash='';return} // a setup screen has just drawn itself and then set the address: that change of address is not a second move
+  if(S.view==='setup'&&S.su)suKeep(S.su); // the browser's own Back and Forward leave a setup screen too: what was typed on it is kept, as the screen's own buttons keep it
   var h=(location.hash||'#now').slice(1),p=h.split('/');
   if(h==='pc'){p=['network','pc'];try{history.replaceState(null,'','#network/pc')}catch(e){}} // the PC used to be a section of its own, under an older name; old links and saved choices land on its page
   if(backend.mode==='setup'){if(!S.su)return;S.view='setup';suAt(p[0]==='setup'?p[1]:'')} // setup itself: there is nothing else to go to
@@ -411,9 +417,11 @@ function alertRow(a){
   // A new device is named right from its alert: the sheet opens with the name ready to type, and a saved name ends the alert.
   if(a.device&&a.kind==='new-device'&&dev(a.device))acts+='<button class="btn sm pri" data-nameit="'+esc(a.device)+'">Name it</button>';
   if(a.device)acts+='<button class="btn sm" data-dev="'+esc(a.device)+'">Open the device</button>';
+  if(a.kind==='new-device'&&Array.isArray(a.devices)){var xs=a.devices.map(dev).filter(Boolean),nth=Object.create(null); // one alert for several new devices: a button for each, by its name, opens that device. Devices with the same name are numbered, so no two buttons read alike
+    xs.forEach(function(x){var twin=xs.filter(function(y){return y.name===x.name}).length>1;nth[x.name]=(nth[x.name]||0)+1;acts+='<button class="btn sm" data-dev="'+esc(x.id)+'">'+esc(x.name+(twin?' '+nth[x.name]:''))+'</button>'})}
   if(a.kind==='autostart')acts+='<a class="btn sm pri" href="#network/pc/autostart">Open the switch</a>';
   else if(a.kind!=='sign-in')acts+='<button class="btn sm" data-ask="'+esc(a.kind==='login-fail'?'Tell me about the failed sign-ins':a.kind==='new-device'?'What is the new device?':a.kind==='heavy-upload'?'What is sending the most out?':'Is anything wrong?')+'">Ask about it</button>';
-  acts+='<button class="btn sm" data-ack="'+esc(a.id)+'">'+(a.kind==='new-device'?'I know this device':'Hide')+'</button>';
+  acts+='<button class="btn sm" data-ack="'+esc(a.id)+'">'+(a.kind==='new-device'?(a.devices?'I know these devices':'I know this device'):'Hide')+'</button>';
   var sv=own(SEV,a.severity)?a.severity:'notice';
   return '<div class="alert sv-'+sv+fresh(a.id)+'"><div class="sv">'+(SEV[sv].svg||SEV.notice.svg)+'<span class="vh">'+esc(SEV[sv].label)+': </span></div><div class="body"><b>'+esc(a.title)+'</b><span class="muted small">'+esc(a.detail||'')+' · <span class="when">'+ago(a.ts)+'</span></span><div class="acts">'+acts+'</div></div></div>';
 }
@@ -1058,6 +1066,18 @@ function vAsk(){
    '<div class="suggest" role="group" aria-label="Questions to try">'+suggest().map(function(q){return'<button class="fchip" data-ask="'+esc(q)+'">'+esc(q)+'</button>'}).join('')+'</div></section>'+
    '<p class="note">'+(S.snap.claude?'Answers come from Claude, which looks things up in the same data as the rest of the page. If it cannot be reached, the built-in helper answers instead.':'These answers come from the built-in helper, which reads the same data as the rest of the page and needs no account. A Claude-powered helper can be switched on later for open-ended questions, such as comparing days or explaining a pattern.')+' <a class="linkish" href="#sees">What it can see</a></p>';
 }
+// "Change setup": the first-time questions again, as screens (further down). The real page offers it only on the computer the monitor
+// runs on, and only where the monitor can open them (S.session.setup): they open in a tab and a window of their own, from a small
+// server beside the monitor's. On the sample page the same button opens the sample of those screens.
+function setupCard(){
+  var sample=backend.mode==='demo',o=S.setupOpen||{};
+  if(!sample&&!(S.session&&S.session.setup&&backend.openSetup))return'';
+  var at=o.url?'<a class="linkish" href="'+esc(o.url)+'" target="_blank" rel="noopener">'+esc(o.url)+'</a>':'';
+  return'<section class="card"><h2>Setup</h2>'+
+    (o.error?'<p class="sub" role="alert">'+esc(o.error)+'</p>':!at?'':'<p class="sub" role="status">'+(o.already?'Setup is already open on this computer: '+at:'Setup is opening in a new tab, and a small window opens with it. Leave that window open until you are done. If no tab opens: '+at)+'</p>')+
+    '<div class="set"><span class="lab">The first-time questions, again<small>'+(sample?'A sample of first-time setup that you click through. Nothing is saved, and no box is asked anything.':'Which boxes this house has, what they are called and who can open the page, as screens in a new tab. Nothing changes until you save there, and most answers then count from the monitor\'s next start.')+'</small></span>'+
+    (sample?'<a class="btn" href="#setup">Change setup</a>':'<button class="btn" data-setupopen="1">Change setup</button>')+'</div></section>';
+}
 function vLook(){
   function seg(key,opts,label){return'<div class="seg" role="group" aria-label="'+esc(label||key)+'">'+opts.map(function(o){return'<button data-pref="'+key+'" data-val="'+o[0]+'" class="'+(prefs[key]===o[0]?'on':'')+'" aria-pressed="'+(prefs[key]===o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'}
   var d=isDark();
@@ -1069,12 +1089,11 @@ function vLook(){
     '<div class="set"><span class="lab">Spacing</span>'+seg('density',[['cozy','Roomy'],['compact','Compact']],'Spacing')+'</div>'+
     '<div class="set"><span class="lab">Movement<small>The moving dashes on the wires, the windows lighting up and bumping, '+(!isLit()?'':'the ship over the house, ')+'and new items sliding in.</small></span>'+seg('motion',[['auto','Match device'],['off','Off']],'Movement')+'</div>'+
     '<div class="set"><span class="lab">Speeds shown in<small>Mbps is what internet plans use. MB/s is what downloads show.</small></span>'+seg('units',[['bits','Mbps'],['bytes','MB/s']],'Speed units')+'</div>'+
-    (backend.mode==='demo'?'<div class="set"><span class="lab">Sample house<small>A gateway with a router behind it, or one router of a make the monitor cannot read yet.</small></span>'+seg('sampleHouse',[['two','Gateway and router'],['one','One box']],'Sample house')+'</div>'+
-      '<div class="set"><span class="lab">Setup, as screens<small>A sample of first-time setup that you click through. Nothing is saved, and no box is asked anything.</small></span><a class="btn" href="#setup">Try the setup screens</a></div>':'')+'</section>'+
+    (backend.mode==='demo'?'<div class="set"><span class="lab">Sample house<small>A gateway with a router behind it, or one router of a make the monitor cannot read yet.</small></span>'+seg('sampleHouse',[['two','Gateway and router'],['one','One box']],'Sample house')+'</div>':'')+'</section>'+
    (gwGone()||rtGone()?'':'<section class="card"><h2>Names for the two sides of the house</h2>'+
     '<div class="set tg"><label for="fl-up">Devices on the '+nb(esc(nm('router')))+'<small>For example Upstairs</small></label><input type="text" id="fl-up" data-floor="up" maxlength="20" value="'+esc(prefs.floors.up)+'"></div>'+
     '<div class="set tg"><label for="fl-down">Devices on the gateway<small>For example Downstairs</small></label><input type="text" id="fl-down" data-floor="down" maxlength="20" value="'+esc(prefs.floors.down)+'"></div></section>')+
-   partsCard('look')+'<section class="card"><h2>Cards to show</h2>'+Object.keys(CARD_NAMES).map(function(k){return'<div class="set tg"><label for="c-'+k+'">'+esc(CARD_NAMES[k])+'</label><input class="toggle" type="checkbox" id="c-'+k+'" data-card="'+k+'"'+(prefs.cards[k]?' checked':'')+'></div>'}).join('')+'</section>'+
+   partsCard('look')+'<section class="card"><h2>Cards to show</h2>'+Object.keys(CARD_NAMES).map(function(k){return'<div class="set tg"><label for="c-'+k+'">'+esc(CARD_NAMES[k])+'</label><input class="toggle" type="checkbox" id="c-'+k+'" data-card="'+k+'"'+(prefs.cards[k]?' checked':'')+'></div>'}).join('')+'</section>'+setupCard()+
    (S.session&&!S.session.here&&S.session.signedIn?'<section class="card"><h2>This device</h2><div class="set"><span class="lab">Signed in with the passcode<small>Signing out here does not affect other devices.</small></span><button class="btn" data-signout="1">Sign out</button></div></section>':'')+
    '<section class="card"><h2>What\'s new</h2><div class="set"><span class="lab">What changed in the monitor lately<small>Newest: '+esc(NEWS[0][1])+'</small></span><a class="btn" href="#new">See the list</a></div></section>'+
    '<section class="card"><h2>Start over</h2><div class="set"><span class="lab">Put the look back to how it started<small>Device names you gave are kept.</small></span><button class="btn" data-reset="1">Reset the look</button></div></section>';
@@ -1118,7 +1137,7 @@ function suLoad(){
     if(r.error){S.snap=null;S.err='Setup hit a problem. The window it was started from says why.';render();return}
     var u=suNew();u.real=u.fresh=true;suTake(u,r);
     S.su=u;S.snap={ts:Date.now(),mode:'setup',title:'Home network monitor',links:[],devices:[],alerts:[],events:[]};route();suWatch()
-  }).catch(function(){S.snap=null;S.err='The window that setup was started from may be closed. Start setup there again, then press Try again.';render()})}
+  }).catch(function(){S.snap=null;S.err='Its window may be closed. Open setup again the way you opened it, then press Try again.';render()})}
 function suKept(u){u.kept={boxes:u.boxes,box:u.box,att:u.att,gw:u.gw,gwOff:u.gwOff,who:u.who,names:{pc:u.names.pc,gateway:u.names.gateway,router:u.names.router}}}
 function suPassOk(u){return u.passN>0||(u.passOld&&!u.repass)} // a passcode was chosen here, or before
 function suGwAt(u){return u.gw||u.ip} // where the gateway is read: the address given for it, or the first box, which is it
@@ -1281,7 +1300,7 @@ function suAsk(b,busy,then){
       if(cmp){u.trust='';u.code=code} // a code trusted before is still saved, but it is not the one that was pasted now
       if((r.at||from)!==u.at)suGo(r.at||from);u.err=r.error;render();suFocus();suWatch();return}
     if(cmp)u.codeOk=code;suTake(u,r);if(u.at!==from)suGo(from);then(r);suWatch() // the browser's Back may have left the screen the answer belongs to
-  }).catch(function(){u.busy='';u.err='Setup is not answering. The window it was started from may be closed. Start setup there again and load this page again.';render();suFocus()})}
+  }).catch(function(){u.busy='';u.err='Setup is not answering. Its window may be closed. Open setup again the way you opened it, then load this page again.';render();suFocus()})}
 // The end of the router steps: the monitor that was stopped for them is started again, whatever came of them.
 function suDone(){var u=su();if(u.real&&u.held)suAsk({router:{do:'finish'}},'One moment',function(){suGo('done')});else suGo('done')}
 // A start that is on its way is followed until the monitor's page answers.
@@ -1291,8 +1310,8 @@ function suWatch(){
     u.watch=0;if(S.su!==u||S.ended)return;
     if(u.busy){suWatch();return}
     backend.setup().then(function(r){
-      var was=suSoon(u);if(r.error||u.busy){suWatch();return}
-      if(u.at==='running'||u.at==='done'){suTake(u,r);if(u.started||suSoon(u)!==was){
+      var was=suSoon(u),none=u.startsIn==null;if(r.error||u.busy){suWatch();return} // none: no start is on its way, which reads "now" as well
+      if(u.at==='running'||u.at==='done'){suTake(u,r);if(u.started||suSoon(u)!==was||(u.startsIn==null)!==none){
         var y=window.scrollY,open=[].map.call(document.querySelectorAll('.su-more'),function(d){return d.open});render(); // what was unfolded stays unfolded
         [].forEach.call(document.querySelectorAll('.su-more'),function(d,i){d.open=!!open[i]});if(document.activeElement===document.body)suFocus();window.scrollTo(0,y)}} // and the page stays where it was
       else{u.held=r.steps.held;u.startsIn=r.steps.startsIn;u.started=r.running;u.own=r.own;
@@ -1327,7 +1346,7 @@ function suScreen(u){
     body:'<div class="su-picks" role="group" aria-label="The box from your internet company">'+suPick(u,'att','no','No, or not sure','That box is left alone. Nothing asks it anything.')+suPick(u,'att','yes','Yes, an AT&T fiber box','Also called a gateway. The monitor reads it once a minute at most'+(u.gw0||!u.ip?'':', at '+u.ip)+'.')+'</div>'+(u.att==='yes'&&u.gw0?suField('su-gw','The gateway\'s own address',u.gw,' inputmode="decimal" maxlength="60"')+'<p class="su-fine">An AT&amp;T gateway uses '+SU_AT.gw+' unless someone changed it.</p>':''),
     main:['Next','next'],more:[u.gw0?'The gateway\'s address is asked for because the first box this computer reaches is another one.':'An AT&T gateway uses '+SU_AT.gw+' unless someone changed it.','The monitor asks a gateway or router at most once a minute, one request at a time, and slows down when a box answers slowly. That limit is built in.','Nothing is asked during setup.'],
     ask:'whether the box from my internet company is an AT&T fiber gateway, the only make of gateway the monitor can read so far'};
-  if(k==='box')return{help:'This decides what the page can show. The make that was found is already picked.',
+  if(k==='box')return{help:'This decides what the page can show.'+(u.ip&&u.box===u.def.box?' The make that was found is already picked.':''),
     body:'<div class="su-picks" role="group" aria-label="The one box">'+suPick(u,'box','att','An AT&T fiber gateway','The page shows this computer\'s own numbers, and the gateway\'s device list and line.')+suPick(u,'box','asus','An ASUS router','This computer\'s own numbers now. Every device on the router after the optional router steps.')+suPick(u,'box','other','Something else, or not sure','This computer\'s own numbers only, for now.')+'</div>',
     main:['Next','next'],more:['The monitor reads an AT&T fiber gateway or an ASUS router. With any other box it still measures this computer.','Nothing is asked during setup.'],
     ask:'what make the one box is: an AT&T fiber gateway, an ASUS router, or something else'};
@@ -1335,7 +1354,7 @@ function suScreen(u){
     body:suField('su-n-pc','This computer',u.names.pc,' maxlength="40"')+(suGw(u)?suField('su-n-gateway','The box from your internet company',u.names.gateway,' maxlength="40"'):'')+(suRt(u)?suField('su-n-router','Your own router',u.names.router,' maxlength="40"'):''),
     main:['Keep these names','next'],more:['A name can be 40 characters. A box left empty keeps the name it had.'],
     ask:'what I want to call this computer and the boxes. They are only labels on the page'};
-  if(k==='page')return{help:'The page is where the monitor shows your network. '+(u.kept&&u.kept.who==='house'?'Phones and tablets in the house can open it now.':'The safe choice is already picked, and you can let phones in later.'),
+  if(k==='page')return{help:'The page is where the monitor shows your network. '+(u.who!=='house'?'The safe choice is already picked, and you can let phones in later.':u.kept&&u.kept.who==='house'?'Phones and tablets in the house can open it now.':'Phones and tablets in the house will be able to open it too, with the passcode.'),
     body:'<div class="su-picks" role="group" aria-label="Who can open the page">'+suPick(u,'who','here','This computer only','The page opens on this computer and nowhere else.')+suPick(u,'who','house','Phones and tablets in the house too','They sign in with a passcode you choose.')+'</div>'+
       (u.who!=='house'?'':suPassOk(u)?suRc(u.passN?'A passcode of '+plural(u.passN,'character')+' is chosen. It is not shown.':'The passcode chosen before still counts. It is not shown.')+'<p><button class="btn sm" data-su="repass">Choose another</button></p>':
         '<div class="su-f"><label for="su-p1">Choose a passcode</label><input type="password" id="su-p1" autocomplete="new-password" maxlength="200"></div><div class="su-f"><label for="su-p2">Type it once more</label><input type="password" id="su-p2" autocomplete="new-password" maxlength="200"></div>'+
@@ -1398,8 +1417,8 @@ function suScreen(u){
     main:['Not now','later'],
     more:['It first checks the connection and the code, and stops there if anything is off. Then it signs in once, reads the device list twice ten seconds apart, and signs out.','If the router\'s own page is open and signed in anywhere, sign out there first: the router lets one in at a time.','After a refusal, one more try is offered only once the password has been entered again, and never within a minute.'],
     ask:'whether the saved name is the one I sign in to my router\'s own page with, before one test sign-in is made'};
-  var half=suRtOk(s)&&u.sign!=='yes'&&(u.hostOk||u.pwN),nx=half&&u.sign!=='no'?(u.trust!=='ok'?!u.hostOk?'addr':!u.pwN?'login':'code':!u.pwN?'login':'try'):'',on=u.sign==='yes'||u.rt==='asks'||u.rt==='fed',to=function(a){return u.real?'begin':a},
-    rw=!suRt(s)?'':!suRtOk(s)?'off, because the monitor cannot read this make of router yet':u.sign==='yes'?'on':u.refs>=2?'locked, after the router refused two sign-ins':u.sign==='no'?'stopped, after the router refused a sign-in':half?'half done':'off, and optional',st=function(c,w,t,l,b){return'<div class="set su-st"><span class="lab">'+esc(t)+'<small>'+esc(l)+'</small>'+(b||'')+'</span><span class="tag st '+c+'">'+w+'</span></div>'};
+  var on=u.sign==='yes'||u.rt==='asks'||u.rt==='fed',half=suRtOk(s)&&!on&&(u.hostOk||u.pwN),nx=half&&u.sign!=='no'?(u.trust!=='ok'?!u.hostOk?'addr':!u.pwN?'login':'code':!u.pwN?'login':'try'):'',to=function(a){return u.real?'begin':a}, // on: the router's list is read already, also another way, so an address that is still saved is not a step half done
+    rw=!suRt(s)?'':!suRtOk(s)?'off, because the monitor cannot read this make of router yet':on?'on':u.refs>=2?'locked, after the router refused two sign-ins':u.sign==='no'?'stopped, after the router refused a sign-in':half?'half done':'off, and optional',st=function(c,w,t,l,b){return'<div class="set su-st"><span class="lab">'+esc(t)+'<small>'+esc(l)+'</small>'+(b||'')+'</span><span class="tag st '+c+'">'+w+'</span></div>'};
   return{help:'Change any of this later by opening setup again.',say:'Change any of this later by opening setup again.'+(rw?' Reading the router: '+rw+'.':''),
     body:(u.real&&!u.started&&u.startsIn!=null?'<p class="su-note" role="status">The monitor starts '+(u.held==='asked'?'':'again ')+suSoon(u)+'. It waits so that the gateway and the router get a rest. Keep the window setup was started from open.</p>':'')+st('ok','Done','This house',suHouse(s)+'.')+st('ok','Done','Names',suNames(s))+st('ok','Done','Who can open the page',s.who==='house'?'Phones and tablets in the house too, with the passcode.':'This computer only.')+
       (suGw(s)?st(suGwOn(s)?'ok':'off',suGwOn(s)?'On':'Off','Reading the internet company\'s box',suGwOn(s)?'Once a minute at most, with no sign-in.':'The monitor cannot read that box yet.'):'')+
@@ -1683,7 +1702,7 @@ function ask(q){
 
 // ---- events --------------------------------------------------------------
 document.addEventListener('click',function(e){
-  var t=e.target.closest('[data-dev],[data-nameit],[data-ack],[data-unack],[data-ask],[data-series],[data-devf],[data-actf],[data-prog],[data-pref],[data-reset],[data-resetalerts],[data-close],[data-savename],[data-clearimp],[data-seesf],[data-range],[data-drange],[data-kind],[data-watch],[data-tbl],[data-retry],[data-devclear],[data-signout],[data-pause],[data-then],[data-fold],[data-copy],[data-su]');if(!t)return;
+  var t=e.target.closest('[data-dev],[data-nameit],[data-ack],[data-unack],[data-ask],[data-series],[data-devf],[data-actf],[data-prog],[data-pref],[data-reset],[data-resetalerts],[data-close],[data-savename],[data-clearimp],[data-seesf],[data-range],[data-drange],[data-kind],[data-watch],[data-tbl],[data-retry],[data-devclear],[data-signout],[data-pause],[data-then],[data-fold],[data-copy],[data-su],[data-setupopen]');if(!t)return;
   var d=t.dataset;
   try{var pc=t.closest('#view section.card'),row=t.closest('#view .seg,#view .fchips,#view .stream .suggest');S.press=pc||row?{ix:[].indexOf.call($('view').querySelectorAll('section.card'),pc),at:Date.now(),view:S.view,k:row?fkey(t,$('view')):null}:null}catch(e){S.press=null}
   if(d.close){closeSheet()}
@@ -1699,6 +1718,10 @@ document.addEventListener('click',function(e){
     copyText(troubleText(S.snap.lineReport)).then(function(){said('trouble')},function(){said('trouble-no')})}
   else if(d.tbl){S.tbl[d.tbl]=!S.tbl[d.tbl];S.hover=null;if(d.tbl.indexOf('dev:')===0)fillDevHist();else render()}
   else if(d.devclear){S.dev.q='';render();var dq=$('devq');if(dq)dq.focus()}
+  else if(d.setupopen&&backend.openSetup){if(S.setupOpen&&S.setupOpen.busy)return;S.setupOpen={busy:true};render();
+    backend.openSetup().then(function(r){S.setupOpen=r;render();
+      // What a press did is said for two minutes: after that setup may be closed again, and the link would lead nowhere. A refusal stays, because it says what to type.
+      if(!r.error)setTimeout(function(){if(S.setupOpen===r){S.setupOpen=null;if(S.view==='look')render()}},120000)},function(){S.setupOpen={error:'That did not work. Nothing was opened.'};render()})}
   else if(d.signout&&backend.logout){backend.logout().then(function(){S.session=null;S.snap=null;S.lock={canSign:true,err:''};closeSheet();render()},function(){})}
   else if(d.savename){var nm=$('devname').value,was=dev(d.savename);
     if(was&&nm.trim()===was.name){closeSheet();return} // nothing typed: a number the page added ("iPad 2") is not saved as a name

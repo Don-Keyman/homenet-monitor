@@ -11,6 +11,8 @@ This is a spare-time project. Expect a first answer within about two weeks. Fixe
 ## What it listens on
 
 - **The page, port 8787.** As installed it answers the computer it runs on and nothing else. Opened to the house (your choice, in setup), it listens on that computer's one house address as well, and other devices must sign in with a passcode.
+- **The setup screens, port 8791.** Only while setup is open (`node bin\netmon.js setup screens`, "Change setup" on the page, or the first double-click of `Home network monitor.cmd`). They answer the computer they run on and nothing else.
+- **The sample page, port 8790.** Only while `node bin\netmon.js demo` runs, with made-up data. It answers the computer it runs on and nothing else, also when `--bind` is given.
 - **Off until you switch them on:** the router's live log (UDP 5514) and the router feed (port 8788). Each listens on one house address and takes messages from one sender address.
 
 The page listens on every address of the computer only when you opened it to the house and the monitor, as it starts, cannot tell which house address to use: for example the computer has more than one, or none yet. It still answers house addresses only, and asks them for the passcode. It opens nothing on your router, and nothing in it is meant to be reached from the internet. It sends nothing home: it asks your gateway and your router, looks up names through the name server your computer already uses, and talks to Anthropic only if you switch a Claude part on.

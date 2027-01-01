@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSessionReader, createStreamTail, streamReport, STALE_MS, WAIT_MS, RETUNE_MS, READ_MS, LEFT_MS, BUSY_MS, BUSIER } from '../src/stream-report.js';
+import { stripTags } from './helpers/tags.js';
 
 // Made-up log lines in the shape a Sunshine-family streaming host writes, in this computer's own time as the host does.
 const T0 = new Date(2026, 0, 31, 20, 0, 0).getTime(); const MIN = 60e3;
@@ -942,7 +943,7 @@ test('a Wi-Fi cause that only the live log speaks for says so; a weak signal tha
   const hic = (min, more, w) => ({ ts: NOON - min * MIN, kind: 'lost', n: 1, cause: 'wifi', ...more, wifi: [{ id: TV, rssi: -50, signal: 'strong', linkMbps: 866, left: 'left', leftAt: NOON - min * MIN - 9e3, ...w }] });
   snap.streamReport = { sessions: [{ start: NOON - 120 * MIN, end: NOON - 60 * MIN, how: 'left', detail: true, more: 0, hiccups: [hic(100, { unverified: true }, { unverified: true }), hic(90, {}, {}), hic(80, { unverified: true }, { unverified: true, rssi: null, signal: null, linkMbps: null })] }] };
   const page = await loadPage(PAGE, { hash: '#activity', prefs: { style: 'plain' }, answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': () => snap } });
-  const card = () => page.html().match(/<section class="card stream">.*?<\/section>/)[0].replace(/<[^>]+>/g, '');
+  const card = () => stripTags(page.html().match(/<section class="card stream">.*?<\/section>/)[0]);
   assert.match(card(), /3 hiccups: 1 while the device watching had weak Wi-Fi, or had just left or joined it, 2 as the device watching left or joined Wi-Fi, going by the router(&#39;|')s live log, which is not checked\./);
   page.click({ tbl: 'streamtimes' }); await page.settle();
   assert.match(card(), /left Wi-Fi 9 seconds before \(unverified; strong Wi-Fi signal, link 866 Mbps\)/); assert.match(card(), /left Wi-Fi 9 seconds before \(strong Wi-Fi signal, link 866 Mbps\)/); assert.match(card(), /left Wi-Fi 9 seconds before \(unverified\)/);

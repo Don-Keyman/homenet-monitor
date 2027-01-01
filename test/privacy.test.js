@@ -1,4 +1,4 @@
-// Task 14: the privacy guard. Every address and hardware address in the repository is made-up, or is on a reviewed list with its reason.
+// The privacy guard. Every address and hardware address in the repository is made-up, or is on a reviewed list with its reason.
 // The walk reads only inside the repository, skips .git (a folder, or a file in a git worktree) and node_modules, follows no link, and normalises line endings, so Windows and Linux agree.
 // A failure reports the path, the line, the kind and the reason, and never the value, so a house address cannot reach the test output.
 import test from 'node:test';
@@ -345,7 +345,7 @@ test('a name in a shape the finder does not see is still not printed whole', () 
     }
   }
   // names with nothing address-like in them are printed as they are
-  for (const p of ['README.md', 'src/sources/router-http.js', 'test/router-e2e.test.js', 'docs/working-together.md']) assert.equal(safePath(p), p);
+  for (const p of ['README.md', 'src/sources/router-http.js', 'test/router-e2e.test.js', 'docs/router-live-test.md']) assert.equal(safePath(p), p);
 });
 
 test('a file or folder the walk cannot read is named by its safe path and the error code, never by the full path', () => {

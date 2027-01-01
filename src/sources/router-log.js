@@ -288,7 +288,7 @@ export function parseLog(text, ctx = {}) {
     e.idTs = k ? `${ms}#${k}` : ms;
     if (n) e.ts = new Date(ms + n);
   }
-  // Task 11 writes unmatchedLines to log-unmatched.txt in the data folder, through scrubLog. Not here: they stay in memory.
+  // netmon import-log writes unmatchedLines to log-unmatched.txt in the data folder, through scrubLog. Not here: they stay in memory.
   // One real join or leave makes the router write several lines: they are one event, so the repeats go before the bursts are counted.
   // The ids above came from the whole list, so a kept line has the id it has always had.
   const single = dropRepeats(events);

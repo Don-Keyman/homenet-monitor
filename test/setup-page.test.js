@@ -2,7 +2,7 @@
 // and who may ask. Made-up settings in a folder of their own, a made-up monitor, and nothing here reaches the network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, readdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,7 +11,7 @@ import { DEFAULTS, merge, loadConfig, saveConfig } from '../src/config.js';
 import { loadPasscode, savePasscode } from '../src/auth.js';
 import { createServer } from '../src/server.js';
 import { answersNow, patchFor, createSetup } from '../src/setup-page.js';
-import { REST_FILE } from '../src/setup-rest.js';
+import { openRest, byHand, REST_FILE } from '../src/setup-rest.js';
 import { loadPage } from './helpers/page.js';
 import { house, screens, PAGE, ASUS, ATT, OTHER } from './helpers/setup.js';
 
@@ -103,6 +103,20 @@ test('saving says what is left to do: a monitor that does not start is said, a s
   assert.match((await noLink.save({ auto: 'on' })).notes[0], /^The start-at-sign-in shortcut could not be made\. The rest of setup is saved\./);
   const full = house(t, { over: { write: () => { throw Object.assign(new Error('ENOSPC: no space left, write C:/somewhere'), { code: 'ENOSPC' }); } } });
   assert.match((await full.save({}, true)).error, /could not be saved on this computer \(ENOSPC\)/); assert.ok(!full.did.includes('start'));
+});
+
+test('a passcode that was kept before the settings could not be written is said to be the one that counts now', async (t) => {
+  const write = () => { throw new Error('made up'); };
+  // the passcode goes first, so the house is never let in without one: it has changed by the time the settings cannot be written
+  for (const before of [null, 'made-up words']) {
+    const h = house(t, { passcode: before, over: { write } }); const was = JSON.stringify(loadPasscode(h.home)); const r = await h.save({ who: 'house', passcode: 'other words' });
+    assert.match(r.error, /^The answers could not be saved on this computer\. The window setup was started from says why\. The passcode was saved, though: the one typed here is the one that counts now\.$/);
+    assert.ok(loadPasscode(h.home)); assert.notEqual(JSON.stringify(loadPasscode(h.home)), was, 'the passcode has changed');
+  }
+  // no passcode was kept: nothing is said about one
+  assert.doesNotMatch((await house(t, { passcode: 'made-up words', over: { write } }).save({ who: 'house' })).error, /passcode/);
+  const none = house(t, { over: { write, passcode: { has: () => false, keep: () => { throw new Error('made up'); } } } });
+  assert.doesNotMatch((await none.save({ who: 'house', passcode: 'other words' })).error, /passcode/);
 });
 
 test('a monitor that was already running keeps its old settings, and that is said until it has been stopped', async (t) => {
@@ -208,6 +222,35 @@ test('Ctrl+C is the same way out, and a monitor that an earlier window stopped i
   const stop = spawnSync(process.execPath, [NETMON, 'stop', '--port', '59874'], { env: { ...process.env, NETMON_HOME: home, APPDATA: home }, encoding: 'utf8' }); assert.match(stop.stdout, /not running\. Setup was going to start it again, and that has been called off/); assert.equal(JSON.parse(readFileSync(file, 'utf8')).again, false);
 });
 
+test('a setup window whose last note could not be saved still follows a stop typed in another window, and no wait gets shorter for it', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-rest-')); t.after(() => rmSync(home, { recursive: true, force: true })); let now = 1e12;
+  const rest = openRest(home, { now: () => now }); rest.set({ again: true, stoppedAt: now }); // the monitor was stopped for the router steps, and the file says so
+  const tmp = join(home, `.${REST_FILE}.${process.pid}.tmp`); mkdirSync(tmp); // no file can be written in its place
+  now += 30e3; rest.set({ askedAt: now }); rmSync(tmp, { recursive: true });
+  assert.deepEqual([rest.get().again, rest.get().askedAt, rest.mine()], [true, now, true], 'nobody else wrote, so what only this window knows counts');
+  assert.equal(byHand(home), true); // netmon stop, typed in another window
+  assert.deepEqual([rest.get().again, rest.mine()], [false, false], 'the stop wins, so this window starts nothing');
+  assert.deepEqual([rest.get().askedAt, rest.get().stoppedAt], [now, now - 30e3], 'the router is still not asked twice within the minute');
+  byHand(home, { started: true }); assert.equal(rest.get().again, false); assert.equal(rest.get().askedAt, now);
+  rest.set({ again: true }); assert.deepEqual([openRest(home).get().again, openRest(home).get().askedAt], [true, now], 'the next note reaches the file, with what was missing from it');
+  assert.equal(byHand(home), true); assert.equal(rest.get().again, false, 'and the file is read as before');
+});
+
+test('the password press names the variable that is read off Windows, and no router password is left waiting', { skip: process.platform === 'win32' && 'on Windows the press opens the real password box' }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-cli-')); t.after(() => rmSync(home, { recursive: true, force: true })); const env = { ...process.env, NETMON_HOME: home, APPDATA: home };
+  const secrets = () => readdirSync(home).filter((f) => f.endsWith('.secret')); const left = join(home, 'router-login-new.secret'); const long = new Date(Date.now() - 5 * 60e3);
+  saveConfig(home, { router: { host: '192.168.50.1' } }); writeFileSync(left, 'left by a prompt that was cut off'); utimesSync(left, long, long);
+  const child = spawn(process.execPath, [NETMON, 'setup', 'screens', '--screens-port', '0', '--no-open', '--port', '59883'], { env }); t.after(() => child.kill());
+  let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; }); const ended = new Promise((resolve) => { child.on('exit', resolve); });
+  while (!/http:\/\/localhost:\d+/.test(out)) { assert.equal(child.exitCode, null, out); await new Promise((r) => { setTimeout(r, 30); }); }
+  const post = async (path, body) => (await fetch(`http://127.0.0.1:${/http:\/\/localhost:(\d+)/.exec(out)[1]}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  assert.equal((await post('/api/setup', { router: { do: 'begin' } })).error, undefined);
+  assert.equal((await post('/api/setup', { router: { do: 'login', user: 'admin' } })).error, 'On this system set the NETMON_ROUTER_LOGIN environment variable instead.');
+  assert.deepEqual(secrets(), [], 'what the cut-off prompt left is cleared by the next one'); await post('/api/stop', {}); assert.equal(await ended, 0);
+  for (const name of ['router-login', 'router-login-new', 'router-login-new-made-up']) writeFileSync(join(home, `${name}.secret`), 'made up');
+  assert.match(spawnSync(process.execPath, [NETMON, 'forget-router-login'], { env, encoding: 'utf8' }).stdout, /Removed/); assert.deepEqual(secrets(), []);
+});
+
 // ---- the page of it ----
 test('the real screens: from the first question to a running monitor, with every answer saved', async (t) => {
   const h = house(t); const s = await screens(h);
@@ -254,6 +297,14 @@ test('the real screens: a held Enter is one press, "Save the changes" starts not
   await s.press('skip'); assert.equal(s.main(), 'Save the changes'); h.stop(); await s.press('start');
   assert.ok(!h.did.includes('start')); assert.equal(s.main(), 'Start the monitor'); await s.press('end'); assert.match(s.page.html(), /Setup is closed/);
   const held = await screens(house(t)); assert.equal(await held.page.key('su-go', 'Enter', { repeat: true }), true);
+});
+
+// The router's list can come another way (another computer feeds it) while the router's address is still saved here from before.
+test('the real screens: a router whose list comes another way is on, and not called half done, with its address still saved', async (t) => {
+  const s = await screens(house(t, { config: { router: { host: '192.168.50.1', push: { enabled: true } } }, first: ATT, up: true })); await s.press('skip', 'start'); await s.page.go('#setup/done'); await s.page.settle();
+  assert.equal(s.title(), 'Where setup stands');
+  assert.match(s.page.html(), /Reading the router<small>[^<]*<\/small><\/span><span class="tag st ok">On<\/span>/);
+  assert.match(s.page.html(), /Nothing is half done\./); assert.doesNotMatch(s.page.html(), /half done: reading the router|Half done/);
 });
 
 test('the real screens: the review says which boxes a start would read', async (t) => {

@@ -1,4 +1,4 @@
-// Task 11: the scrubber, its self-check and the capture. Made-up values only. Nothing here depends on the computer's time zone.
+// The scrubber, its self-check and the capture. Made-up values only. Nothing here depends on the computer's time zone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';

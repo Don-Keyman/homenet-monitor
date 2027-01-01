@@ -14,6 +14,7 @@ import { createApp } from '../src/app.js';
 import { createServer } from '../src/server.js';
 import { answer } from '../src/analyst.js';
 import { loadPage } from './helpers/page.js';
+import { stripTags } from './helpers/tags.js';
 
 const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url));
 const HERE = { here: true, signedIn: true, passcodeSet: false };
@@ -339,7 +340,7 @@ test('a house with one ASUS router: this computer is behind it, so the house fig
       const html = (await loadPage(PAGE, { hash, answers, prefs: { style } })).html();
       assert.doesNotMatch(html.replace(/<h2>What's new[\s\S]*$/, ''), /through the gateway|on the gateway|between the gateway|all ports|gateway wi-fi/i, `${style} ${hash}`);
     }
-    const now = (await loadPage(PAGE, { hash: '#now', answers, prefs: { style } })).html().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+    const now = stripTags((await loadPage(PAGE, { hash: '#now', answers, prefs: { style } })).html(), '|').replace(/\|+/g, '|');
     assert.match(now, /Everything else\|1 device\|[^|]*\|?10\.0\|/, style);
   }
   for (let i = 0; i < 14; i++) s = step(false); // the router goes quiet: not known, never this computer alone shown as the house
@@ -370,7 +371,7 @@ test('a house with one ASUS router: a laptop on its Wi-Fi, a restart, and what m
   const night = { bucketSec: 300, points: Array.from({ length: 84 }, (_, i) => ({ at: new Date(2026, 5, 9, 23, i * 5).toISOString(), in_avg: 1e6 })) };
   assert.match(overnightLine(s, night, { always: true }).text, /came in between 11 PM/);
   const answers = (x) => ({ 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': x });
-  const now = async (x, style) => (await loadPage(PAGE, { hash: '#now', answers: answers(x), prefs: { style } })).html().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  const now = async (x, style) => stripTags((await loadPage(PAGE, { hash: '#now', answers: answers(x), prefs: { style } })).html(), '|').replace(/\|+/g, '|');
   for (const style of ['plain', 'house']) assert.match(await now(s, style), /den-laptop\|5 GHz Wi-Fi at/, style);
 
   s = run(48, [100, 60], [20, 2]); // a copy to and from another computer at home, while the phone takes 20 from the internet
@@ -424,7 +425,7 @@ test('a house with one ASUS router: what is left for the others is not told when
     if (pc) m.onPc({ ts: t, host: 'den-pc', nic: { name: 'Ethernet', linkBps: 1e9, errors: 0, discards: 0 }, downBps: pc[0] * M, upBps: pc[1] * M, programs: [], listeners: [], adapterMacs: ['02:00:00:00:00:09'] });
     m.sample(t); return m.snapshot(t); };
   const run = (n, ...a) => { let s; for (let i = 0; i < n; i++) s = step(...a); return s; }; const gap = (s) => [s.routerGap.down / M, s.routerGap.up / M];
-  const card = async (s) => (await loadPage(PAGE, { hash: '#now', answers: { 'api/session': HERE, 'api/snapshot': s } })).html().replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  const card = async (s) => stripTags((await loadPage(PAGE, { hash: '#now', answers: { 'api/session': HERE, 'api/snapshot': s } })).html(), '|').replace(/\|+/g, '|');
   assert.deepEqual(gap(run(4, [40, 1], [50, 3])), [10, 2]);
   // a copy to a box at home: this computer sends 60 and the router counts 3 going out, so the 10 coming in may not be all of it either
   let s = run(3, [40, 60], [50, 3]); assert.deepEqual(gap(s), [0, 0]);

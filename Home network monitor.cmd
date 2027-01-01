@@ -20,12 +20,18 @@ exit /b 0
 :first
 rem The last screen of setup opens the page itself, so it is not opened a second time here.
 node bin\netmon.js setup screens
+rem Setup that was closed before its save button leaves no settings, so there is no monitor to look for.
+if not exist "%NM_HOME%\config.json" goto unsaved
 curl.exe -s -o nul -m 3 --retry 5 --retry-connrefused --retry-delay 1 http://localhost:8787/ || goto down
 echo.
 echo The monitor is running. Its page is http://localhost:8787
 echo Read the lines above, then press any key to close this window.
 pause >nul
 exit /b 0
+:unsaved
+echo Nothing was saved, so setup is not done. What it said is above. To run setup, double-click this file again.
+pause
+exit /b 1
 :down
 echo The monitor is not running, so there is no page to open. What it said is above. To start it, double-click this file again.
 pause

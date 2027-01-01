@@ -1,4 +1,4 @@
-// Task 14: the whole app, started from settings, against the in-process stand-in router. Made-up values only.
+// The whole app, started from settings, against the in-process stand-in router. Made-up values only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';

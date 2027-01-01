@@ -13,6 +13,7 @@ import { answer, makeBrief } from '../src/analyst.js';
 import { buildAlerts, dayKey } from '../src/alerts.js';
 import { runTool } from '../src/tools.js';
 import { loadPage } from './helpers/page.js';
+import { stripTags } from './helpers/tags.js';
 
 const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url));
 const HERE = { here: true, signedIn: true, passcodeSet: false };
@@ -22,7 +23,7 @@ const MIN = 60e3; const HOUR = 60 * MIN; const DAY = 24 * HOUR;
 const cfg = () => ({ ...merge(DEFAULTS, {}), home: '/nonexistent' });
 const LINKS = ['internet', 'pc', 'router', 'gwwifi'];
 const THIS_PC = (down = 0, up = 0) => ({ ts: NOW, host: 'MADE-UP', nic: { name: 'Ethernet', linkBps: 1e9, errors: 0, discards: 0 }, downBps: down, upBps: up, programs: [], listeners: [] });
-const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
+const text = (html) => stripTags(html, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
 const BAD = /Invalid Date|undefined|NaN|\bnull\b/;
 
 const opened = [];

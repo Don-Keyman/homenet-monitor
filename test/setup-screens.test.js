@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadPage } from './helpers/page.js';
+import { house, screens } from './helpers/setup.js';
+import { stripTags } from './helpers/tags.js';
 import { createDemo } from '../src/sources/demo.js';
 import { makeBrief } from '../src/analyst.js';
 import { coverage } from '../src/coverage.js';
@@ -35,7 +37,7 @@ function redraw(page) {
 const open = async (hash = '#setup') => { const page = await loadPage(SAMPLE, { hash, prefs: DONE }); redraw(page); return page; };
 const title = (page) => (/<h2 class="su-t"[^>]*>(.*?)<\/h2>/.exec(page.html()) || [])[1];
 const said = (page) => (/<p class="su-msg"[^>]*>.*?<span>(.*?)<\/span><\/p>/.exec(page.html()) || [])[1] || '';
-const ledger = (page) => (/<div class="su-sent" id="su-led">(.*?)<\/div>/.exec(page.html()) || [])[1].replace(/<\/b>/g, ': ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const ledger = (page) => stripTags((/<div class="su-sent" id="su-led">(.*?)<\/div>/.exec(page.html()) || [])[1].replace(/<\/b>/g, ': '), ' ').replace(/\s+/g, ' ').trim();
 // the part of the ledger that says what was saved and sent, without the line about the monitor itself
 const sent = (page) => ledger(page).replace(/ (The monitor|Now running): .*$/, '');
 const running = (page) => (/ ((?:The monitor|Now running): .*)$/.exec(ledger(page)) || [])[1] || '';
@@ -352,8 +354,8 @@ test('setup screens: a second refusal locks sign-ins, and no screen or address l
   clean(page);
 });
 
-test('setup screens: they are a sample. A real install has no way in, and its Look screen does not offer them', async () => {
-  assert.match((await loadPage(SAMPLE, { hash: '#look', prefs: DONE })).html(), /<a class="btn" href="#setup">Try the setup screens<\/a>/);
+test('setup screens: on the monitor\'s own page they are a sample. A real install has no way into them there, and its Look screen does not link to them', async () => {
+  assert.match((await loadPage(SAMPLE, { hash: '#look', prefs: DONE })).html(), /<a class="btn" href="#setup">Change setup<\/a>/);
   const at = new Date(2026, 11, 14, 12, 0, 0).getTime();
   const snap = createDemo({ start: at }).snapshot(at); snap.brief = makeBrief(snap); snap.coverage = coverage({ mode: 'demo' });
   const answers = { 'api/session': { here: true, signedIn: true, passcodeSet: false }, 'api/snapshot': snap };
@@ -363,4 +365,62 @@ test('setup screens: they are a sample. A real install has no way in, and its Lo
     assert.equal(page.root.getAttribute('data-setup'), null, hash);
   }
   assert.ok(!(await loadPage(PAGE, { hash: '#look', prefs: DONE, answers })).html().includes('#setup'));
+});
+
+// ---- The real screens, as setup serves them, over a made-up setup in a folder of its own (helpers/setup.js) ----
+// What the sample cannot show: what the server says back, and the boxes as a browser would hold them. No router or gateway is asked anything here.
+const help = (s) => (/id="su-h"[^>]*>(.*?)<\/p>/.exec(s.page.html()) || [])[1];
+
+test('setup screens: a name with an & in it stays as it was typed, however often its screen is drawn', async (t) => {
+  const s = await screens(house(t)); await s.press('next', 'next');
+  assert.equal(s.title(), 'What do you call them?');
+  await s.page.type('su-n-pc', 'Games & Films PC'); await s.press('next', 'back');
+  assert.equal(s.page.el('su-n-pc').value, 'Games & Films PC', 'the box holds the name, as a browser reads what the page drew');
+  await s.press('next', 'back');
+  assert.match(s.page.html(), /id="su-n-pc" value="Games &amp; Films PC"/);
+});
+
+test('setup screens: the browser\'s own Back and Forward keep what was typed, as the Back button on the screen does', async (t) => {
+  const s = await screens(house(t)); const p = s.page; await s.press('next', 'pick:att=yes');
+  await p.type('su-gw', '192.168.1.253'); await p.go('#setup/house'); await p.go('#setup/box');
+  assert.match(p.html(), /id="su-gw" value="192\.168\.1\.253"/);
+  await s.press('next'); assert.equal(s.title(), 'What do you call them?');
+  await p.type('su-n-pc', 'Attic PC'); await p.go('#setup/box'); await p.go('#setup/names');
+  assert.match(p.html(), /id="su-n-pc" value="Attic PC"/);
+  // a passcode that was typed is never kept: only the Next on its own screen takes one
+  await s.press('next', 'pick:who=house'); await p.type('su-p1', 'made-up words'); await p.type('su-p2', 'made-up words'); await p.go('#setup/names'); await p.go('#setup/check');
+  assert.match(p.html(), /No passcode is chosen yet/);
+});
+
+test('setup screens: a start that came to nothing gives the start button back without a reload', async (t) => {
+  const h = house(t, { config: {} }); const state = h.setup.state; let startsIn = 0;
+  h.setup.state = async () => { const r = await state(); return { ...r, steps: { ...r.steps, startsIn } }; }; // a start is on its way, and later is not any more
+  const s = await screens(h, '#setup/running');
+  assert.equal(s.title(), 'The basic setup is done'); assert.equal(s.main(), 'The monitor starts now');
+  assert.match(s.page.html(), /id="su-go"[^>]* disabled>/);
+  startsIn = null; await s.page.advance(1500);
+  assert.equal(s.main(), 'Start the monitor'); assert.doesNotMatch(s.page.html(), /id="su-go"[^>]* disabled>/);
+  assert.match(help(s), /The monitor is not running yet\./);
+});
+
+test('setup screens: the help on who can open the page follows the choice on the screen, not only what is saved', async (t) => {
+  const s = await screens(house(t)); await s.press('next', 'next', 'next');
+  assert.equal(s.title(), 'Who can open the monitor&#39;s page?'); assert.match(help(s), /The safe choice is already picked/);
+  await s.press('pick:who=house');
+  assert.doesNotMatch(s.page.html(), /The safe choice is already picked/, 'not in the words for a helper either');
+  assert.match(help(s), /Phones and tablets in the house will be able to open it too, with the passcode\.$/);
+  assert.doesNotMatch(help(s), /can open it now/, 'nothing is saved yet');
+  const inside = await screens(house(t, { config: { bind: '0.0.0.0' }, passcode: 'made-up words' })); await inside.press('next', 'next', 'next');
+  assert.match(help(inside), /Phones and tablets in the house can open it now\.$/);
+  await inside.press('pick:who=here');
+  assert.match(help(inside), /The safe choice is already picked/);
+});
+
+test('setup screens: the one-box screen says a make is already picked only where a box was found, and only while that make is the one picked', async (t) => {
+  const none = await screens(house(t, { first: null })); await none.press('pick:boxes=one', 'next');
+  assert.equal(none.title(), 'What is that one box?'); assert.equal(help(none), 'This decides what the page can show.');
+  const found = await screens(house(t)); await found.press('pick:boxes=one', 'next');
+  assert.equal(help(found), 'This decides what the page can show. The make that was found is already picked.');
+  await found.press('pick:box=att'); assert.equal(help(found), 'This decides what the page can show.', 'another make is picked now');
+  await found.press('pick:box=asus'); assert.match(help(found), /The make that was found is already picked\.$/);
 });

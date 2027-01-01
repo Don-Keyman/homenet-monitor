@@ -37,11 +37,12 @@ export function house(t, { first = ASUS, config = null, passcode = null, up = fa
 
 /** The real screens over such a setup, in the page harness. press() presses buttons that are drawn, and no others. */
 const BOXES = ['su-n-pc', 'su-n-gateway', 'su-n-router', 'su-gw', 'su-p1', 'su-p2', 'su-host', 'su-user', 'su-code'];
+const AS_TEXT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }; // the five the page's own esc() writes
 export async function screens(h, hash = '') {
   const answers = { 'api/setup': async (body) => { const r = body ? await h.setup.save(body) : await h.setup.state(); return { status: r.error ? 400 : 200, body: r }; }, 'api/stop': { ok: true } };
   const page = await loadPage(PAGE, { app: 'setup', hash, answers });
-  // a browser makes each box anew when a screen is drawn: it holds what the page drew into it
-  const redraw = () => { for (const id of BOXES) { const m = new RegExp(`id="${id}" value="([^"]*)"`).exec(page.html()) || new RegExp(`<textarea id="${id}"[^>]*>([^<]*)<`).exec(page.html()); if (page.html().includes(`id="${id}"`)) page.el(id).value = m ? m[1] : ''; } };
+  // a browser makes each box anew when a screen is drawn: it holds what the page drew into it, read as text (an & is drawn as &amp;)
+  const redraw = () => { for (const id of BOXES) { const m = new RegExp(`id="${id}" value="([^"]*)"`).exec(page.html()) || new RegExp(`<textarea id="${id}"[^>]*>([^<]*)<`).exec(page.html()); if (page.html().includes(`id="${id}"`)) page.el(id).value = m ? m[1].replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => AS_TEXT[e]) : ''; } };
   redraw();
   const press = async (...what) => { for (const w of what) { assert.ok(page.html().includes(`data-su="${w}"`), `no button for "${w}"`); await page.click({ su: w }); const end = Date.now() + 10e3;
     do { await new Promise((r) => { setTimeout(r, 20); }); await page.settle(); } while (/<fieldset class="su-all"[^>]* disabled>/.test(page.html()) && Date.now() < end); // a press that asks the stand-in router takes as long as it takes

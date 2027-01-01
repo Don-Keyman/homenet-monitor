@@ -1,4 +1,4 @@
-// Task 9: the live log's limits and the unverified mark. Made-up addresses only (documentation ranges and the sample house).
+// The live log's limits and the unverified mark. Made-up addresses only (documentation ranges and the sample house).
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
@@ -277,7 +277,7 @@ test('a down line and a back line in one datagram: the later line is the newer e
   assert.equal(mon.snapshot(T0 + 100).alerts.some((a) => a.kind === 'wan-down'), false);
 });
 
-// ---- five small points left from the review of task 9. ----
+// ---- five more small points about the live log's limits ----
 
 const DOWN = '<13>Dec 10 14:02:11 WAN Connection: Ethernet link down.';
 const BACK = '<13>Dec 10 14:02:11 WAN Connection: WAN was restored.';

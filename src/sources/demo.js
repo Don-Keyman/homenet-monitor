@@ -25,8 +25,8 @@ function hash(n) {
 }
 /** Smooth repeatable noise in 0..1. */
 /**
- * Made-up API credit use for the month so far, in the shape a real reader would give: one figure a day, and who spent it.
- * Every number here is invented. It is the same all day, so the sample page does not flicker.
+ * Made-up API credit use for the month so far, in the shape the real reader gives: one figure a day, and what each model cost,
+ * the dearest first, with "Other" for what has no model. Every number here is invented. It is the same all day, so the sample page does not flicker.
  */
 export function claudeUsageSample(now) {
   const d = new Date(now); const y = d.getFullYear(); const m = d.getMonth(); const today = d.getDate();
@@ -38,8 +38,8 @@ export function claudeUsageSample(now) {
   }
   const used = Math.round(days.reduce((a, x) => a + x.usd, 0) * 100) / 100;
   const part = (f) => Math.round(used * f * 100) / 100;
-  const by = [{ label: 'Cloud worker', usd: part(0.62) }, { label: 'Cloud reviewer', usd: part(0.27) }];
-  by.push({ label: 'Ask tab', usd: Math.round((used - by[0].usd - by[1].usd) * 100) / 100 });
+  const by = [{ label: 'Claude Opus 5.5', usd: part(0.71) }, { label: 'Claude Haiku 5.5', usd: part(0.24) }];
+  by.push({ label: 'Other', usd: Math.round((used - by[0].usd - by[1].usd) * 100) / 100 });
   return { sample: true, year: y, month: m + 1, daysInMonth, creditUsd: 100, usedUsd: used, days, by, tokens: { in: Math.round(used * 190000), out: Math.round(used * 21000) }, asOf: now };
 }
 

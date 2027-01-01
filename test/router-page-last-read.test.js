@@ -13,6 +13,7 @@ import { DEFAULTS, merge } from '../src/config.js';
 import { makeBrief, answer, routerGap } from '../src/analyst.js';
 import { runTool } from '../src/tools.js';
 import { loadPage } from './helpers/page.js';
+import { stripTags } from './helpers/tags.js';
 
 const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url));
 const HERE = { here: true, signedIn: true, passcodeSet: false };
@@ -200,7 +201,7 @@ async function pageOf(mon, now, hash = '#network/router', prefs = { style: 'plai
   const snap = JSON.parse(JSON.stringify(mon.snapshot(now)));
   return (await loadPage(PAGE, { hash, prefs, answers: { 'api/snapshot': snap, 'api/session': HERE } })).html();
 }
-const sentence = (text) => text.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const sentence = (text) => stripTags(text, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 test('the line under the tabs is true in each state', async () => {
   try {
@@ -416,6 +417,29 @@ test('radios and cabled ports: no remembered speed under "not being read", at an
     }
     const later = await card(T0 + 240e3);
     assert.match(later, /As of the last full look[^]*5 GHz Wi-Fi: 5 devices/); assert.doesNotMatch(later, /bps|Radio \d/);
+  } finally { cleanup(); }
+});
+
+test('radios and cabled ports: a read that gives no speed leaves none, so an older speed is never shown as this read\'s', async () => {
+  try {
+    const m = open(...Object.values(fresh()), T0);
+    // whole: both counts for each group. Not whole: each group has lost one of its two counts, so none of them is a count.
+    const groups = (n, whole = true) => ({ wl1: { txBytes: n * 2.5e6, ...(whole ? { rxBytes: n * 2.5e5 } : {}) }, wired: { rxBytes: n * 1e4, ...(whole ? { txBytes: n * 1e5 } : {}) } });
+    let t = T0; const read = (g) => { t += MIN; m.at(t); m.onRouterClients(LIST, t, 'web'); m.onRouterInfo({ groups: g }, t); return m.snapshot(t).router.groups; };
+    const card = async () => { const html = await pageOf(m, t); const c = html.slice(html.indexOf('Radios and cabled ports')); return sentence(c.slice(0, c.indexOf('Devices on the router'))); };
+    const BLANK = /The router has not given speeds for each radio yet/;
+    assert.equal((read(groups(1)) || []).length, 0, 'the first read after a start has nothing to work a speed out from');
+    assert.match(await card(), BLANK); assert.doesNotMatch(await card(), /bps/);
+    assert.deepEqual(read(groups(2)).map((g) => g.id), ['wl1', 'wired']); assert.match(await card(), /Radio 2[^]*kbps[^]*Cabled ports, all together[^]*kbps/);
+    assert.deepEqual(read(groups(3, false)), [], 'every group came as half a count: the speeds of the read before are gone');
+    assert.match(await card(), BLANK); assert.doesNotMatch(await card(), /bps|Radio 2|Cabled ports, all together/);
+    const back = read(groups(4)); assert.deepEqual(back.map((g) => g.id), ['wl1', 'wired']);
+    assert.equal(back[0].down, 2.5e6 / 60, 'the next whole read is the average since the last whole one'); assert.match(await card(), /Radio 2[^]*kbps/);
+    // the router started again, so its counts began again from nothing: no speed can be worked out from this one read
+    assert.deepEqual(read(groups(0.5)), []); assert.match(await card(), BLANK); assert.doesNotMatch(await card(), /bps/);
+    assert.equal(read(groups(1.5)).length, 2);
+    // a read that names no groups at all says nothing about them either way
+    t += MIN; m.at(t); m.onRouterInfo({ cpuPct: 5 }, t); assert.equal(m.snapshot(t).router.groups.length, 2);
   } finally { cleanup(); }
 });
 

@@ -2,6 +2,7 @@
 // was started from first, so on Windows each one is started by its full path under the system folder instead.
 const WHERE = {
   'powershell.exe': 'WindowsPowerShell\\v1.0\\powershell.exe',
+  'cmd.exe': 'cmd.exe',
   'ping.exe': 'PING.EXE',
   'ssh.exe': 'OpenSSH\\ssh.exe',
   'ssh-keygen.exe': 'OpenSSH\\ssh-keygen.exe',
@@ -13,7 +14,7 @@ const plainFolder = (v) => typeof v === 'string' && /^[A-Za-z]:(\\[^\\/:*?"<>|\r
 /**
  * The full path of a Windows program under %SystemRoot%\System32 on Windows, and the bare name anywhere else.
  * `platform` and `env` are there so the Windows answer can be tested on another system.
- * @param {'powershell.exe'|'ping.exe'|'ssh.exe'|'ssh-keygen.exe'} name
+ * @param {'powershell.exe'|'cmd.exe'|'ping.exe'|'ssh.exe'|'ssh-keygen.exe'} name
  */
 export function systemExe(name, { platform = process.platform, env = process.env } = {}) {
   if (!Object.hasOwn(WHERE, name)) throw new Error(`No full path is known for ${name}.`);

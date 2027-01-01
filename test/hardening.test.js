@@ -1,4 +1,4 @@
-// Task 13: fixes to the existing router code, and the command printer for Windows Firewall. Made-up values only.
+// Fixes to the existing router code, and the command printer for Windows Firewall. Made-up values only.
 // Nothing here starts a program, dials a port outside this computer, or depends on the system it runs on.
 import test, { mock } from 'node:test';
 import http from 'node:http';
@@ -158,7 +158,7 @@ test('a request body is not read before the sign-in check', async () => {
     const big = JSON.stringify({ text: 'x'.repeat(1024 * 1024) });
     for (const auth of [createAuth({ home }), null]) {
       await withPage({ auth, isHere: () => false }, async (port, watched) => {
-        for (const path of ['/api/ask', '/api/name', '/api/ack', '/api/settings', '/api/autostart', '/api/stop', '/api/import-log', '/api/nothing-here']) {
+        for (const path of ['/api/ask', '/api/name', '/api/ack', '/api/settings', '/api/autostart', '/api/setup-open', '/api/stop', '/api/import-log', '/api/nothing-here']) {
           const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
           assert.equal(r.status, 401, path);
           assert.equal(watched.at(-1).status, 401);
@@ -632,6 +632,9 @@ const PLATFORM_ENV_KNOWN = {
     /(?<![\w$.])autostartStatus\(\{ dir, platform \}\)/g,
     /(?<![\w$.])env: \{ \.\.\.process\.env, NETMON_LNK: file, NETMON_NODE: node, NETMON_ARGS: args, NETMON_DIR: cwd \}/g,
   ],
+  'src/setup-open.js': [
+    /(?<![\w$.])env: windowVars\(process\.env, o\)/g, // the window the setup screens open in: what the monitor was started with, without the keeper's token, and where the program is
+  ],
 };
 const READ_ON = String.raw`\s*(?:[,)\]};:]|\?(?!\?=)|&&(?!=)|\|\|(?!=)|[!=]==)`;
 const spansOf = (text, re) => [...text.matchAll(re)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
@@ -923,7 +926,7 @@ test('the router\'s saved-identity path may not hold an apostrophe', () => {
 });
 
 
-// ---- Task 15: the router page, run through the page's own script with a bare-bones stand-in for the browser ----
+// ---- the router page, run through the page's own script with a bare-bones stand-in for the browser ----
 // No real browser is used here, so layout, colours and real clicks are not checked by these tests.
 const PAGE = join(ROOT, 'web', 'index.html');
 const ROW_NAMES = ['Saved log', 'Router sign-in', 'Live log', 'Router sends its numbers', 'SSH'];

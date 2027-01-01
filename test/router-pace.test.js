@@ -1,4 +1,4 @@
-// Task 6b: the router readers go easier. Once a minute at most, one pass at a time on one timer,
+// The router readers go easier. Once a minute at most, one pass at a time on one timer,
 // and a longer wait after a failed or slow pass. Made-up answers only; the clock and the timer are moved by hand.
 import test from 'node:test';
 import { readFileSync } from 'node:fs';

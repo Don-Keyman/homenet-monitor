@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadPage } from './helpers/page.js';
 import { claudeUsageSample, createDemo } from '../src/sources/demo.js';
+import { modelLabel } from '../src/claude-usage.js';
 import { makeBrief } from '../src/analyst.js';
 import { coverage } from '../src/coverage.js';
 import { Store } from '../src/store.js';
@@ -23,6 +24,9 @@ test('the made-up month adds up: the days make the total, the parts make the tot
   assert.equal(cents(u.by), Math.round(u.usedUsd * 100));
   assert.ok(u.usedUsd > 0 && u.usedUsd < u.creditUsd);
   assert.deepEqual({ ...claudeUsageSample(NOON + 3 * 3600e3), asOf: 0 }, { ...u, asOf: 0 });
+  // the rows read as the real card's do: each model by its name, the one that cost most first, and what has no model last as "Other"
+  assert.deepEqual(u.by.map((x) => x.label), ['claude-opus-5-5', 'claude-haiku-5-5', null].map(modelLabel));
+  assert.deepEqual(u.by.map((x) => x.usd), u.by.map((x) => x.usd).sort((a, b) => b - a));
 });
 
 test('the sample page shows the card, marked Sample, and the Look screen can switch it off', async () => {

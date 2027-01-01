@@ -1,4 +1,4 @@
-// Task 12: the router check. Real check against the in-process stand-in router, or with the connection and the adapter list
+// The router check. Real check against the in-process stand-in router, or with the connection and the adapter list
 // handed in. No test starts a program or depends on the system it runs on. Made-up values only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,7 +116,8 @@ test('Windows programs are started by full path', () => {
   assert.equal(systemExe('ssh-keygen.exe', { platform: 'win32', env: { SystemRoot: 'C:\\Windows' } }), 'C:\\Windows\\System32\\OpenSSH\\ssh-keygen.exe');
   assert.throws(() => systemExe('netsh.exe', { platform: 'win32', env: { SystemRoot: 'C:\\Windows' } }), /No full path/);
   assert.equal(systemExe('powershell.exe', { platform: 'linux', env: {} }), 'powershell.exe');
-  assert.throws(() => systemExe('cmd.exe', { platform: 'win32', env: {} }));
+  assert.equal(systemExe('cmd.exe', { platform: 'win32', env: {} }), 'C:\\Windows\\System32\\cmd.exe'); // the window the setup screens open in (src/setup-open.js)
+  assert.throws(() => systemExe('calc.exe', { platform: 'win32', env: {} }));
 });
 
 test('readInterfaces is null off Windows and starts nothing; on Windows it is one read-only call by full path', async () => {

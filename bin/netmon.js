@@ -39,7 +39,7 @@ import { recordExists, removeLicence, launchKeeper, isToken, tokenIn, keeperRefu
 import { keepPingLog, askPingLog, pingTargetOk } from '../src/ping-keep.js';
 import { guessBox, whatWorks } from '../src/box-guess.js';
 import { autostartStatus, setAutostart, applySwitch, switchFailed, shortcutCommand, shortcutLine, startupDir, SHORTCUT } from '../src/autostart.js';
-import { takeHome, cleanHome, homeToCarry } from '../src/home-flag.js';
+import { takeHome, cleanHome, homeToCarry, homeMark } from '../src/home-flag.js';
 import { createAuth, loadPasscode, savePasscode, removePasscode, passcodeProblem, MIN_PASSCODE } from '../src/auth.js';
 import { typedFrom, typedWords } from '../src/typed.js';
 import { createSetup, SCREENS_PORT, PHONE_STEPS, KEEPS_OLD } from '../src/setup-page.js';
@@ -407,7 +407,7 @@ async function setupScreens(standing, seenBox) {
     },
     windows: process.platform === 'win32', log: (l) => sayErr(clean(l)),
   });
-  let last = null; const page = { state: setup.state, save: async (body) => { const r = await setup.save(body); if (!r.error) last = r; return r; } };
+  let last = null; const page = { state: setup.state, home: homeMark(dataHome()), save: async (body) => { const r = await setup.save(body); if (!r.error) last = r; return r; } };
   let end; const ended = new Promise((resolve) => { end = resolve; });
   const web = createServer({}, { port, setup: page, look: loadConfig().look, words: pageWords, onStop: () => end() });
   let bound; try { bound = await web.listen(); } catch (e) { throw e.code === 'EADDRINUSE' ? new Error(`Something already answers on port ${port}, most likely setup that is still open: http://localhost:${port}`) : e; }
@@ -453,7 +453,7 @@ const commands = {
     // The page's start-at-sign-in switch. A shortcut made from here starts the monitor the way this one was started.
     const auto = { status: () => autostartStatus(), set: (on) => setAutostart(on, { bind: given('bind'), port: given('port'), home: homeToCarry() }) };
     // The page's "Change setup" button. Setup opened from there looks for this monitor where it was started.
-    const setupOpen = setupOpener({ script: SCRIPT, cwd: APP, args: carryArgs({ bind: given('bind'), port: given('port') }) });
+    const setupOpen = setupOpener({ script: SCRIPT, cwd: APP, home: homeMark(dataHome()), args: carryArgs({ bind: given('bind'), port: given('port') }) });
     await serve(createApp({ config: cfg, autostart: auto }), cfg, auto, pageSwitches({ config: cfg, load: () => loadConfig({ home: cfg.home }), save: (patch) => saveConfig(cfg.home, patch) }), setupOpen);
   },
 

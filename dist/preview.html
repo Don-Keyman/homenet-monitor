@@ -1274,7 +1274,10 @@ function inHouseWords(text, names) {
   return text.replace(NAME_WORDS, (w) => (w === 'The PC' ? startName(n.pc) : w === 'the PC' ? n.pc : n.router));
 }
 
-return {RateTracker, fmtBits, fmtBytes, normMac, isRandomMac, isPrivateIp, isLanIp, isHouseAddress, isRouterAddress, isSenderAddress, onSameNetwork, listenProblem, looksLikeIp, HIDDEN, cleanText, portLabel, signalWord, HOUSE_NAMES, nameLabel, startName, houseNames, inHouseWords};
+/** A short mark for a text: the same text always gives the same mark. For telling things apart in an id, never for a secret. */
+const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+
+return {RateTracker, fmtBits, fmtBytes, normMac, isRandomMac, isPrivateIp, isLanIp, isHouseAddress, isRouterAddress, isSenderAddress, onSameNetwork, listenProblem, looksLikeIp, HIDDEN, cleanText, portLabel, signalWord, HOUSE_NAMES, nameLabel, startName, houseNames, inHouseWords, hashId};
 })();
 __m["src/analyst.js"] = (function(){
 // The built-in analyst: turns a snapshot into plain sentences and answers common questions.
@@ -4375,9 +4378,9 @@ document.addEventListener('click',function(e){
   else if(d.tbl){S.tbl[d.tbl]=!S.tbl[d.tbl];S.hover=null;if(d.tbl.indexOf('dev:')===0)fillDevHist();else render()}
   else if(d.devclear){S.dev.q='';render();var dq=$('devq');if(dq)dq.focus()}
   else if(d.setupopen&&backend.openSetup){if(S.setupOpen&&S.setupOpen.busy)return;S.setupOpen={busy:true};render();
-    backend.openSetup().then(function(r){S.setupOpen=r;render();
+    backend.openSetup().then(function(r){S.setupOpen=r;if(S.view==='look')render(); // any other screen is left as it is: a redraw would empty a box being typed in
       // What a press did is said for two minutes: after that setup may be closed again, and the link would lead nowhere. A refusal stays, because it says what to type.
-      if(!r.error)setTimeout(function(){if(S.setupOpen===r){S.setupOpen=null;if(S.view==='look')render()}},120000)},function(){S.setupOpen={error:'That did not work. Nothing was opened.'};render()})}
+      if(!r.error)setTimeout(function(){if(S.setupOpen===r){S.setupOpen=null;if(S.view==='look')render()}},120000)},function(){S.setupOpen={error:'That did not work. Nothing was opened.'};if(S.view==='look')render()})}
   else if(d.signout&&backend.logout){backend.logout().then(function(){S.session=null;S.snap=null;S.lock={canSign:true,err:''};closeSheet();render()},function(){})}
   else if(d.savename){var nm=$('devname').value,was=dev(d.savename);
     if(was&&nm.trim()===was.name){closeSheet();return} // nothing typed: a number the page added ("iPad 2") is not saved as a name

@@ -159,7 +159,7 @@ test('the demo command takes its address from demoListen alone, and only start a
   assert.deepEqual(calls.map(owner), ['definition', 'demo', 'start']);
   // The page's "Change setup" button: start() makes what opens setup, with the --bind and --port it was started with, and serve() hands it to the page's server.
   const start = src.slice(sFrom, sTo);
-  assert.match(start, /const setupOpen = setupOpener\(\{ script: SCRIPT, cwd: APP, args: carryArgs\(\{ bind: given\('bind'\), port: given\('port'\) \}\) \}\);/);
+  assert.match(start, /const setupOpen = setupOpener\(\{ script: SCRIPT, cwd: APP, home: homeMark\(dataHome\(\)\), args: carryArgs\(\{ bind: given\('bind'\), port: given\('port'\) \}\) \}\);/);
   assert.match(start, /await serve\(createApp\(.*, setupOpen\);/);
   assert.match(src, /buildWeb: \(onStop\) => createServer\(app, \{[^\n]*\bsetupOpen\b[^\n]*\}\)/);
 });

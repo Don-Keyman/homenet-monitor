@@ -1719,9 +1719,9 @@ document.addEventListener('click',function(e){
   else if(d.tbl){S.tbl[d.tbl]=!S.tbl[d.tbl];S.hover=null;if(d.tbl.indexOf('dev:')===0)fillDevHist();else render()}
   else if(d.devclear){S.dev.q='';render();var dq=$('devq');if(dq)dq.focus()}
   else if(d.setupopen&&backend.openSetup){if(S.setupOpen&&S.setupOpen.busy)return;S.setupOpen={busy:true};render();
-    backend.openSetup().then(function(r){S.setupOpen=r;render();
+    backend.openSetup().then(function(r){S.setupOpen=r;if(S.view==='look')render(); // any other screen is left as it is: a redraw would empty a box being typed in
       // What a press did is said for two minutes: after that setup may be closed again, and the link would lead nowhere. A refusal stays, because it says what to type.
-      if(!r.error)setTimeout(function(){if(S.setupOpen===r){S.setupOpen=null;if(S.view==='look')render()}},120000)},function(){S.setupOpen={error:'That did not work. Nothing was opened.'};render()})}
+      if(!r.error)setTimeout(function(){if(S.setupOpen===r){S.setupOpen=null;if(S.view==='look')render()}},120000)},function(){S.setupOpen={error:'That did not work. Nothing was opened.'};if(S.view==='look')render()})}
   else if(d.signout&&backend.logout){backend.logout().then(function(){S.session=null;S.snap=null;S.lock={canSign:true,err:''};closeSheet();render()},function(){})}
   else if(d.savename){var nm=$('devname').value,was=dev(d.savename);
     if(was&&nm.trim()===was.name){closeSheet();return} // nothing typed: a number the page added ("iPad 2") is not saved as a name

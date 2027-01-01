@@ -222,3 +222,6 @@ export function inHouseWords(text, names) {
   if (n.pc === HOUSE_NAMES.pc && n.router === HOUSE_NAMES.router) return text;
   return text.replace(NAME_WORDS, (w) => (w === 'The PC' ? startName(n.pc) : w === 'the PC' ? n.pc : n.router));
 }
+
+/** A short mark for a text: the same text always gives the same mark. For telling things apart in an id, never for a secret. */
+export const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };

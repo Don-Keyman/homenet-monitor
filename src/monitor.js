@@ -1,7 +1,7 @@
 // The middle of the app. Every reader (the PC, gateway, router, logs) hands its numbers to the Monitor,
 // and the Monitor answers one question: "what does the whole house look like right now?" (snapshot()).
 import { labelTalking } from './names.js';
-import { RateTracker, isRandomMac, normMac, portLabel, signalWord, cleanText, looksLikeIp, houseNames, inHouseWords, nameLabel, startName } from './util.js';
+import { RateTracker, isRandomMac, normMac, portLabel, signalWord, cleanText, looksLikeIp, houseNames, inHouseWords, nameLabel, startName, hashId } from './util.js';
 import { makeBrief, routerGap } from './analyst.js';
 import { buildAlerts, dayKey } from './alerts.js';
 import { labelDevices } from './device-names.js';
@@ -104,7 +104,6 @@ export function guessKind(name) { for (const [re, k] of KINDS) if (re.test(name 
 const cabledPort = (conn) => Number((/^Ethernet\b.*\bLAN[- ]?(\d{1,2})\b/i.exec(conn || '') || [])[1]) || null; // "Ethernet LAN-3" in the gateway's device list is "Port 3" on its counters page
 const portNumber = (name) => Number((/^Port (\d{1,2})$/i.exec(name || '') || [])[1]) || null;
 const idOf = (mac) => `m-${mac.replace(/:/g, '')}`;
-export const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 
 /** The name the page would show for a listed device (the same rule as nameOf with no personal name): the router's name, else the device's own reported name. Null when there is no real name: a placeholder, an address or a hardware address is not one. */
 function listedName(c) {
@@ -680,10 +679,11 @@ export class Monitor {
   /**
    * The name of the device at `address`, for the words of an event at `ts`, or null. That is the device last read with that address, connected now or
    * not: a sign-in is often the first thing heard from a device after a quiet spell. When more than one has had the address, it is the one connected now.
-   * It must have been seen by `ts` and have a name. This computer's own adapter is not one of the house's devices, so it is never named here.
+   * It must have been read with that address by `ts` and have a name: a line from before (a saved log, or the first minute after a start) keeps
+   * the bare address, since another device may have had it then. This computer's own adapter is not one of the house's devices, so it is never named here.
    */
   nameAt(address, ts, unverified = false) {
-    const had = [...this.devices.values()].filter((d) => d.ip === address && d.firstSeen <= ts);
+    const had = [...this.devices.values()].filter((d) => d.ip === address && d.ipSince <= ts);
     const at = had.length > 1 ? had.filter((d) => d.online) : had;
     const name = at.length === 1 && !at[0].self ? this.nameForMac(at[0].mac, unverified) : null;
     return name && name !== 'Unnamed device' ? name : null;
@@ -882,7 +882,7 @@ export class Monitor {
     }
     // Names and labels come from the devices themselves, so they are trimmed and stripped of hidden characters before they are kept.
     if (f.via && ts) d.via = f.via; // only a device actually seen by that reader: a "known but not connected" row does not say how it was seen
-    if (f.ip != null && looksLikeIp(f.ip)) d.ip = String(f.ip);
+    if (f.ip != null && looksLikeIp(f.ip) && d.ip !== String(f.ip)) { d.ip = String(f.ip); d.ipSince = ts || now; } // since when it has had this address, as far as this run of the monitor has seen
     if (Number.isFinite(Number(f.rssi)) && f.rssi != null && f.rssi !== '') { d.rssi = Number(f.rssi); d.rssiAt = ts; }
     for (const [k, max] of [['conn', 24], ['hostname', 64], ['routerName', 64]]) { const v = cleanText(f[k], max); if (v) d[k] = v; }
     if (ts) { d.lastSeen = ts; d.online = true; }

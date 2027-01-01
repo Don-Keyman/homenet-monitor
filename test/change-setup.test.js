@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setupOpener, windowVars } from '../src/setup-open.js';
+import { homeMark } from '../src/home-flag.js';
 import { createServer } from '../src/server.js';
 import { createDemoApp } from '../src/app.js';
 import { createAuth, hashPasscode } from '../src/auth.js';
@@ -68,6 +69,39 @@ test('change setup: a window that could not be opened is said in plain words, an
   fail = false; assert.deepEqual(await open(), { url: 'http://localhost:8791', already: false }); assert.equal(n, 2);
   // Only plain words are passed on to setup: nothing that the command window would read as more than a word.
   for (const bad of ['a b', '&', '"x"', '%PATH%', '']) assert.throws(() => setupOpener({ ...WIN, args: ['--bind', bad] }), /plain words/, bad);
+});
+
+test('change setup: setup that answers for another data folder is not taken for this monitor\'s, and no window is opened over it', async () => {
+  // The mark tells two folders apart and holds nothing of their names. On Windows the same folder is the same in any case and with either slash.
+  const mine = homeMark('C:\\Users\\made-up\\AppData\\Local\\homenet-monitor', 'win32');
+  assert.match(mine, /^[0-9a-f]{16}$/); assert.equal(homeMark('c:/users/MADE-UP/appdata/local/homenet-monitor/', 'win32'), mine);
+  assert.notEqual(homeMark('C:\\Users\\made-up\\AppData\\Local\\homenet-monitor-trial', 'win32'), mine); assert.notEqual(homeMark('/made-up/Data', 'linux'), homeMark('/made-up/data', 'linux'));
+  let theirs = mine; const runs = []; const asked = [];
+  const open = setupOpener({ ...WIN, home: mine, run: async (o) => { runs.push(o); }, answers: async () => true, whose: async (p) => { asked.push(p); return theirs; } });
+  assert.deepEqual(await open(), { url: 'http://localhost:8791', already: true }); assert.deepEqual(asked, [8791]);
+  theirs = null; assert.deepEqual(await open(), { url: 'http://localhost:8791', already: true }); // no answer in time says nothing either way: a busy setup is still this one's
+  const taken = { message: 'Something else is open where setup opens (http://localhost:8791): setup for another copy of the monitor, or setup left open from before an update. Close it, then press this again.' };
+  for (const other of [homeMark('D:\\made-up\\trial', 'win32'), '']) { theirs = other; await assert.rejects(open(), taken); } // another copy's setup, or something that is not setup at all
+  assert.deepEqual(runs, [], 'a window was opened over it'); assert.ok(taken.message.length <= 200);
+  // where nothing answers the window is opened as before, and nobody is asked whose it is
+  asked.length = 0; const fresh = setupOpener({ ...WIN, home: mine, run: async (o) => { runs.push(o); }, answers: async () => false, whose: async (p) => { asked.push(p); return ''; } });
+  assert.deepEqual(await fresh(), { url: 'http://localhost:8791', already: false }); assert.deepEqual([runs.length, asked.length], [1, 0]);
+
+  // The real question, put to a real setup server on this computer, to the monitor's own page, and to a port where nothing answers any more.
+  const setup = createServer({}, { port: 0, setup: { state: async () => ({}), save: async () => ({}), home: mine } }); const port = await setup.listen();
+  const ask = (home, at = port) => setupOpener({ ...WIN, home, port: at, run: async () => { throw new Error('made-up: nothing is to be opened here'); }, answers: async () => true })();
+  try {
+    assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/api/setup-home`)).json(), { home: mine });
+    assert.deepEqual(await ask(mine), { url: `http://localhost:${port}`, already: true });
+    await assert.rejects(ask(homeMark('D:\\made-up\\trial', 'win32')), /^Error: Something else is open where setup opens/);
+    const away = createServer({}, { port: 0, setup: { state: async () => ({}), save: async () => ({}) }, isHere: () => false }); const far = await away.listen();
+    try { assert.equal((await fetch(`http://127.0.0.1:${far}/api/setup-home`)).status, 403); } finally { await away.close(); } // setup says it to this computer only, like everything else it says
+  } finally { await setup.close(); }
+  assert.deepEqual(await ask(mine), { url: `http://localhost:${port}`, already: true }); // gone again between the two looks: as before, the press says where setup was
+  await withServer({}, async (base) => { // the monitor's page, or the sample: not setup
+    assert.equal((await fetch(`${base}/api/setup-home`)).status, 404);
+    await assert.rejects(ask(mine, Number(new URL(base).port)), /^Error: Something else is open where setup opens/);
+  });
 });
 
 test('change setup: the server takes the press only from the computer the monitor runs on, and only where it is offered', async () => {
@@ -134,9 +168,9 @@ test('change setup: the Look screen offers the button where the monitor can open
 test('change setup: a press that is still under way is not sent twice, and a monitor that does not answer is said', async () => {
   const at = new Date(2026, 11, 14, 12, 0, 0).getTime();
   const snap = createDemo({ start: at }).snapshot(at); snap.brief = makeBrief(snap); snap.coverage = coverage({ mode: 'demo' });
-  let free; let fails = false;
+  let free; let drop; let fails = false;
   const page = await loadPage(PAGE, { hash: '#look', prefs: DONE, answers: { 'api/session': { here: true, signedIn: true, passcodeSet: false, setup: true }, 'api/snapshot': snap,
-    'api/setup-open': () => { if (fails) throw new Error('made-up: the monitor is gone'); return new Promise((r) => { free = () => r({ url: 'http://localhost:8791', already: false }); }); } } });
+    'api/setup-open': () => { if (fails) throw new Error('made-up: the monitor is gone'); return new Promise((r, no) => { free = () => r({ url: 'http://localhost:8791', already: false }); drop = () => no(new Error('made-up: the monitor went away meanwhile')); }); } } });
   const sent = () => page.calls.filter((c) => c.url === 'api/setup-open').length;
   await page.click({ setupopen: '1' }); await page.click({ setupopen: '1' }); assert.equal(sent(), 1);
   // The button is not greyed out meanwhile: a greyed-out button drops the keyboard's place on the page.
@@ -144,6 +178,13 @@ test('change setup: a press that is still under way is not sent twice, and a mon
   free(); await page.settle(); assert.match(page.html(), /Setup is opening in a new tab/);
   fails = true; await page.click({ setupopen: '1' }); assert.equal(sent(), 2);
   assert.match(page.html(), /role="alert">That did not work\. Nothing was opened\.<\/p>/);
+  // The answer to a press draws the Look screen only. On another screen nothing is drawn again, so a box being typed in there keeps its words.
+  const view = page.el('view'); let html = view.innerHTML; let drawn = 0; Object.defineProperty(view, 'innerHTML', { get: () => html, set: (v) => { drawn++; html = v; } });
+  for (const [end, said] of [[() => free(), /Setup is opening in a new tab/], [() => drop(), /role="alert">That did not work\. Nothing was opened\.<\/p>/]]) {
+    fails = false; await page.go('#look'); const n = sent(); await page.click({ setupopen: '1' }); assert.equal(sent(), n + 1);
+    await page.go('#devices'); const before = drawn; end(); await page.settle(); assert.equal(drawn, before, 'another screen was drawn again');
+    await page.go('#look'); assert.match(page.html(), said); // and what the press did is there when the Look screen is next opened
+  }
 });
 
 // The real command, the way the window of the button runs it: its data folder comes unseen, and so do the --bind and --port of the monitor.
@@ -163,6 +204,7 @@ test('change setup: the window\'s lines name the data folder, and an answer chan
   const typed = await walk({}); assert.doesNotMatch(await typed.end(), /--home/);
   const w = await walk({ NETMON_SAY_HOME: '1' });
   const state = await (await fetch(`${w.at}/api/setup`)).json(); assert.equal(state.answers.who, 'here');
+  assert.deepEqual(await (await fetch(`${w.at}/api/setup-home`)).json(), { home: homeMark(home) }); // the mark of the data folder it was handed, which is what the monitor's button asks for
   const before = await (await w.post('/api/setup', { off: true })).json();
   assert.ok(before.notes.some((n) => / start --background --bind 127\.0\.0\.1 --port 59876$/.test(n)), before.notes.join(' | ')); // as the monitor was started
   const saved = await (await w.post('/api/setup', { was: state.answers, answers: { ...state.answers, who: 'house', passcode: 'made-up words' }, off: true })).json();

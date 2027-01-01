@@ -1,5 +1,5 @@
 // Decides what deserves a "look at this" card. Pure: give it the current picture, get a list back.
-import { fmtBits, houseNames, startName } from './util.js';
+import { fmtBits, houseNames, startName, hashId } from './util.js';
 import { whenOf } from './analyst.js';
 
 const DAY = 86400e3;
@@ -26,7 +26,7 @@ export function buildAlerts(c) {
       title: `A device you have not named joined ${where}`,
       detail: `${said(d)}${d.privateMac ? '. It uses a private Wi-Fi address, which phones and tablets do by default.' : '.'} Name it if you know it.`,
     } : {
-      id: `new:${up ? 'up' : 'down'}:${fresh.length}:${last}`, severity: 'notice', kind: 'new-device', ts: last, device: null, devices: fresh.map((x) => x.id),
+      id: `new:${up ? 'up' : 'down'}:${fresh.length}:${last}:${hashId(fresh.map((x) => x.id).join(','))}`, severity: 'notice', kind: 'new-device', ts: last, device: null, devices: fresh.map((x) => x.id),
       title: `${fresh.length} devices you have not named joined ${where}`,
       detail: `${told.map(([words, n]) => (n > 1 ? `${words} (${n} of them)` : words)).join(', ')}${more ? ` and ${more} more` : ''}. Name them if you know them.`,
     });

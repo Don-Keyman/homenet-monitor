@@ -18,6 +18,12 @@ const WINDOW = ['/d /k title Home network monitor setup & "%NETMON_NODE%" "%NETM
 const AGAIN_MS = 15e3; // setup takes a few seconds to answer on its port: a second press in that time opens no second window
 const PLAIN = new RegExp('^[\\w:.-]+$');
 
+/** What answers on the port says whose setup it is: a mark, '' from anything that is not setup as this copy knows it, or null when no answer came in time. */
+async function askWhose(port) {
+  let r; try { r = await fetch(`http://127.0.0.1:${port}/api/setup-home`, { signal: AbortSignal.timeout(3000), redirect: 'error' }); } catch { return null; }
+  try { const j = r.ok ? await r.json() : null; return j && typeof j.home === 'string' ? j.home : ''; } catch { return ''; }
+}
+
 /**
  * What the window is started with: everything the monitor was started with (its data folder among it) and where the program is.
  * The keeper's token stays behind: a window that held it would count as a monitor the keeper started, and so would every command typed there.
@@ -41,16 +47,23 @@ function openWindow(o) {
  * @param {object} o
  * @param {string} o.script  the whole path of bin/netmon.js  @param {string} o.cwd  the program's folder
  * @param {string[]} [o.args]  the --bind and --port this monitor was started with (carryArgs), so setup looks for it where it answers
+ * @param {string|null} [o.home]  homeMark() (src/home-flag.js) of this monitor's data folder: setup that answers for another folder is not taken for this one's. Without it nothing is asked
  * @param {number} [o.port]  @param {string} [o.node]  @param {() => number} [o.now]
- * @param {(o: object) => Promise<void>} [o.run]  @param {(port: number) => Promise<boolean>} [o.answers]  for tests: no program is started, no port is tried
+ * @param {(o: object) => Promise<void>} [o.run]  @param {(port: number) => Promise<boolean>} [o.answers]  @param {(port: number) => Promise<string|null>} [o.whose]  for tests: no program is started, no port is tried
  * @returns {(() => Promise<{url: string, already: boolean}>)|null}
  */
-export function setupOpener({ script, cwd, args = [], port = SCREENS_PORT, node = process.execPath, platform = process.platform, run = openWindow, answers = (p) => canConnect('127.0.0.1', p, { ms: 1500 }), now = Date.now }) {
+export function setupOpener({ script, cwd, args = [], home = null, port = SCREENS_PORT, node = process.execPath, platform = process.platform, run = openWindow, answers = (p) => canConnect('127.0.0.1', p, { ms: 1500 }), whose = askWhose, now = Date.now }) {
   if (platform !== 'win32') return null;
   if (!args.every((a) => PLAIN.test(a))) throw new Error('Only plain words can be passed on to setup.');
   const url = `http://localhost:${port}`; let last = -Infinity; let busy = null;
   const press = async () => {
-    if (await answers(port)) return { url, already: true };
+    if (await answers(port)) {
+      // Setup for another copy of the monitor may be what answers there, and its screens would change that copy's settings, not this one's.
+      // No answer in time says nothing either way, so it is taken for this one's, as a busy setup would be.
+      const theirs = home ? await whose(port) : null;
+      if (theirs === null || theirs === home) return { url, already: true };
+      throw new Error(`Something else is open where setup opens (${url}): setup for another copy of the monitor, or setup left open from before an update. Close it, then press this again.`);
+    }
     if (now() - last < AGAIN_MS) return { url, already: false }; // still on its way
     last = now();
     try { await run({ cwd, node, script, args }); } catch { last = -Infinity; throw new Error('The setup window could not be opened. To open setup yourself, type on this computer: netmon setup screens'); }

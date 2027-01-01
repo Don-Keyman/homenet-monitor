@@ -1,6 +1,7 @@
 // The global --home <folder> option: it names the data folder and wins over NETMON_HOME.
 // It is applied once, at the very top of bin/netmon.js, by setting NETMON_HOME, so everything the command starts inherits it.
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { dataHome } from './config.js';
 
 export const MAX_HOME = 240;
@@ -47,7 +48,16 @@ export function takeHome(args) {
  * the shortcut stays as it always was). Windows folder names are compared without regard to case or to which slash is used.
  */
 export function homeToCarry({ env = process.env, platform = process.platform } = {}) {
-  const key = (p) => { const r = cleanHome(p); return platform === 'win32' ? r.toLowerCase().replaceAll('/', '\\') : r; };
   const now = dataHome(env);
-  return key(now) === key(dataHome({ ...env, NETMON_HOME: '' })) ? null : cleanHome(now);
+  return homeKey(now, platform) === homeKey(dataHome({ ...env, NETMON_HOME: '' }), platform) ? null : cleanHome(now);
 }
+
+/** One spelling for a data folder, to tell two of them apart: the whole path, and on Windows without regard to case or to which slash is used. */
+export function homeKey(p, platform = process.platform) { const r = cleanHome(p); return platform === 'win32' ? r.toLowerCase().replaceAll('/', '\\') : r; }
+
+/**
+ * A mark for a data folder that says nothing of its name. Setup gives it on its port (/api/setup-home), so a monitor can tell setup for
+ * its own data folder from setup for another copy of the monitor on this computer (src/setup-open.js). Two spellings of one folder that
+ * differ by more than case and slashes (a short name, a link) count as two folders.
+ */
+export const homeMark = (home, platform = process.platform) => createHash('sha256').update(homeKey(home, platform)).digest('hex').slice(0, 16);

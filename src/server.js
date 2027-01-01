@@ -103,7 +103,7 @@ function heavyReads({ keepMs, keepMax, burst, refillMs } = HEAVY, now = Date.now
  * @param {(() => void)|null} [o.onStop]  @param {string|null} [o.kept]  the keeper's token this monitor runs under: a stop that names another one was meant for another monitor
  * @param {{list: () => object[], set: (id: string, on: boolean) => object}|null} [o.parts]  from pageSwitches(); without it the page has no switches for the monitor's parts
  * @param {(() => Promise<{url: string, already: boolean}>)|null} [o.setupOpen]  from setupOpener(): opens the setup screens on this computer, for the page's "Change setup" button; without it the page has no such button
- * @param {{state: () => Promise<object>, save: (body: object) => Promise<object>}|null} [o.setup]  from createSetup(): this server then holds the setup screens and nothing of the monitor, for this computer only
+ * @param {{state: () => Promise<object>, save: (body: object) => Promise<object>, home?: string}|null} [o.setup]  from createSetup(): this server then holds the setup screens and nothing of the monitor, for this computer only. home: homeMark() of its data folder (src/home-flag.js)
  * @param {(sock: object) => boolean} [o.isHere]  for tests: who counts as this computer
  * @param {{perAddress: number, others: number, here: number}} [o.seats]  [o.graceMs]  for tests: how many connections at once, and the pause before open ones are cut on close
  * @param {(line: string) => void} [o.log]  [o.now]  [o.setTimer]  [o.clearTimer]  for tests: where the error line goes, the clock, and the pause before a new bind
@@ -154,7 +154,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
       const here = isHere(req.socket) && local(req.socket.remoteAddress); // a caller let in through the router is never this computer
       if (setup) {
         if (!here) return send(403, { error: 'Setup only opens on the computer it runs on.' });
-        if (![...PAGE_ROUTES, '/api/setup', '/api/stop'].includes(path)) return send(404, { error: 'Not found' });
+        if (![...PAGE_ROUTES, '/api/setup', '/api/setup-home', '/api/stop'].includes(path)) return send(404, { error: 'Not found' });
       }
       const passcodeSet = Boolean(auth && auth.isSet());
       const session = cookieOf(req, COOKIE);
@@ -181,6 +181,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
           return send(200, html, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache',
             'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         }
+        if (setup && path === '/api/setup-home') return send(200, { home: setup.home || '' }); // whose setup this is, for the "Change setup" button of a monitor (src/setup-open.js)
         if (setup) return path === '/api/setup' ? send(200, await setup.state()) : send(404, { error: 'Not found' });
         if (path === '/api/session') return send(200, { here, signedIn, passcodeSet, ...(here && setupOpen ? { setup: true } : {}) }); // setup: this page can open the setup screens
         if (!signedIn) return refuse();

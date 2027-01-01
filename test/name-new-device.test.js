@@ -78,6 +78,17 @@ test('"I know these devices" on the one note ends it for each device on it, and 
   store.close();
 });
 
+test('a press on the note as an older page drew it dismisses no other devices, also when as many are on it and they joined in the same read', () => {
+  const { m, read, notes, store } = house();
+  read([1, 2, 3]); m.rename(id(3), 'Hall Lamp');
+  const old = notes().find((a) => a.devices); assert.deepEqual(old.devices, [1, 2].map(id));
+  m.rename(id(1), 'Desk Lamp'); m.rename(id(3), ''); // one named and one no longer named since: as many as before, and the newest joined when the newest did before
+  const now = notes().find((a) => a.devices); assert.deepEqual(now.devices, [2, 3].map(id)); assert.deepEqual([now.title, now.ts], [old.title, old.ts]);
+  assert.notEqual(now.id, old.id, 'the id says which devices are on the note');
+  m.ack(old.id); assert.deepEqual(notes().find((a) => a.devices), now, 'device 3 was never on the note that was pressed');
+  store.close();
+});
+
 test('the page draws the one note with a button for each device on it, and one press to say they are known', async () => {
   const { m, clock, read, store } = house();
   read([1, 2, 3, 4]); m.rename(id(3), 'Hall Lamp'); read([1, 2, 3, 4]); // a named device is no longer new

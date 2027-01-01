@@ -169,6 +169,11 @@ test('2. a sign-in from a device known by a name says the name and keeps the add
   // a sign-in is often the first thing heard after a quiet spell, when every device has gone quiet: the name is still said
   t += 10 * MIN; m.sample(t); assert.equal(m.snapshot(t).devices.find((d) => d.id === id(1)).online, false);
   assert.equal(last(signIn(t, '192.0.2.21'), 'syslog').title, from('Made Up Phone (192.0.2.21)'));
+  // a device that has moved to another address is named only on sign-ins from after it was read there: before that another device may have had the address
+  m.onRouterClients(LIST.map((c) => (c.mac === mac(1) ? { ...c, ip: '192.0.2.29' } : c)), t, 'web');
+  assert.equal(last(signIn(t - MIN, '192.0.2.29'), 'log').title, from('192.0.2.29'));
+  assert.equal(last(signIn(t + 1, '192.0.2.29'), 'log').title, from('Made Up Phone (192.0.2.29)'));
+  assert.equal(last(signIn(t + 2, '192.0.2.21'), 'log').title, from('192.0.2.21'), 'and no longer at the address it left');
   store.close();
 });
 

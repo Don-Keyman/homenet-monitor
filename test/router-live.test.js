@@ -1,4 +1,4 @@
-// Task 5: a certificate the owner trusts himself. Real reader and real commands against the in-process stand-in router.
+// A certificate the owner trusts himself. Real reader and real commands against the in-process stand-in router.
 // Made-up values only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,7 +113,7 @@ test('the trust command stops with words, and opens nothing, when the settings o
   } finally { tls.connect = real; await r.stop(); }
 });
 
-// ---- Task 6: reader hardening ----
+// ---- reader hardening ----
 import { openGuard } from '../src/router-guard.js';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -295,7 +295,7 @@ test('the monitor keeps at most 2,000 known devices, dropping the oldest unseen 
 });
 
 
-// ---- Task 6, review follow-ups ----
+// ---- more reader hardening ----
 import { createApp } from '../src/app.js';
 
 test('stop() covers a pass that has only just started, and no request follows the one in flight', { skip: tlsSkip() }, async () => {
@@ -395,7 +395,7 @@ test('a missing saved login reaches the reader as kind login and a thrown onData
 });
 
 
-// ---- Task 7: freeing the router's admin seat ----
+// ---- freeing the router's admin seat ----
 test('pausing signs the reader out and holds it off; resuming or time passing brings it back', { skip: tlsSkip() }, async () => {
   const r = await startFakeRouter();
   try {

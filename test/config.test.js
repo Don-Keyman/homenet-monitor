@@ -1,4 +1,4 @@
-// Task 3: safer settings. Made-up values only: sample-house addresses, documentation addresses and made-up- secrets.
+// Safer settings. Made-up values only: sample-house addresses, documentation addresses and made-up- secrets.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
@@ -319,7 +319,7 @@ test('on Windows a saved secret cannot be replaced by an environment variable', 
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
-// ---- Fix round 1 ----
+// ---- more on safer settings ----
 
 test('onSameNetwork takes only strictly written addresses and a mask of ones then zeros', () => {
   assert.equal(onSameNetwork('192.168.050.1', '192.168.50.2', '255.255.255.0'), false); // a leading zero

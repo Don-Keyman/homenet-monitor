@@ -1,8 +1,8 @@
 // What the setup screens keep about the router steps from one window to the next, in one small file in the data folder: when the monitor
-// was stopped for them, when the router was last asked, whether that monitor is still to be started again, and whether a test sign-in is
-// under way. Without it, setup closed or cut off and opened again would ask the router twice within a minute, start the monitor without
+// was stopped for them, when the router was last asked, whether that monitor is still to be started again, and whether a test sign-in or
+// a stop of the monitor is under way. Without it, setup closed or cut off and opened again would ask the router twice within a minute, start the monitor without
 // its rest, never start it again, or not know of a refusal. A start or a stop by hand (netmon start, netmon stop) ends the "to be started again".
-// It holds times, a yes or no, the --bind and --port the monitor was started with, and which window wrote last. No secret, name or code.
+// It holds times, two marks that are yes or no, the --bind and --port the monitor was started with, and which window wrote last. No secret, name or code.
 import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -14,16 +14,27 @@ const time = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 /** @param {string|null} home  null keeps it in memory only, for tests  @param {{now?: () => number}} [o] */
 export function openRest(home = null, { now = Date.now } = {}) {
-  const me = randomBytes(8).toString('hex'); const file = home && join(home, REST_FILE); let last = {}; let unsaved = false; // unsaved: the last write failed, so the file is behind what this window knows
+  const me = randomBytes(8).toString('hex'); const file = home && join(home, REST_FILE); let last = {};
+  let unsaved = false; let seen = null; // unsaved: the last write failed, so the file is behind what this window knows  seen: the file as this window last read or wrote it
   const read = () => {
-    if (file && !unsaved) { try { last = JSON.parse(retrying(() => readFileSync(file, 'utf8'), BUSY)) || {}; } catch { /* none yet, or not readable now: what this window knows counts */ } }
-    return { stoppedAt: time(last.stoppedAt), askedAt: time(last.askedAt), again: last.again === true, started: last.started || null, trying: last.trying || null, by: last.by };
+    if (file) {
+      try {
+        const text = retrying(() => readFileSync(file, 'utf8'), BUSY); const kept = JSON.parse(text) || {};
+        // While the file is behind, it counts only once somebody else has written it since: a stop or a start typed in another window is then followed
+        // here too. The two times never go back for that, so no wait gets shorter.
+        if (!unsaved) last = kept;
+        else if (text !== seen) last = { ...kept, stoppedAt: Math.max(time(kept.stoppedAt), time(last.stoppedAt)), askedAt: Math.max(time(kept.askedAt), time(last.askedAt)) };
+        seen = text;
+      } catch { /* none yet, or not readable now: what this window knows counts */ }
+    }
+    return { stoppedAt: time(last.stoppedAt), askedAt: time(last.askedAt), again: last.again === true, started: last.started || null, trying: last.trying || null, stopping: last.stopping === true, by: last.by }; // stopping: a stop of the monitor was under way and has not been seen to end
   };
   const set = (patch) => {
     const was = read(); if (!was.by && !Object.values(patch).some(Boolean)) return; // nothing was kept and nothing is to be: no file is made for that
     last = { ...was, ...patch, by: me }; if (!file) return;
     const tmp = join(home, `.${REST_FILE}.${process.pid}.tmp`);
-    try { writeFileSync(tmp, JSON.stringify(last), { mode: 0o600 }); retrying(() => renameSync(tmp, file), BUSY); unsaved = false; } catch { unsaved = true; try { rmSync(tmp, { force: true }); } catch { /* left as it is */ } } // kept in memory then, so this window still keeps to it
+    const text = JSON.stringify(last);
+    try { writeFileSync(tmp, text, { mode: 0o600 }); retrying(() => renameSync(tmp, file), BUSY); unsaved = false; seen = text; } catch { unsaved = true; try { rmSync(tmp, { force: true }); } catch { /* left as it is */ } } // kept in memory then, so this window still keeps to it
   };
   return {
     get() {

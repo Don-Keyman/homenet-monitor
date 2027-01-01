@@ -13,6 +13,7 @@ import { DEFAULTS, merge } from '../src/config.js';
 import { makeBrief, answer } from '../src/analyst.js';
 import { runTool } from '../src/tools.js';
 import { loadPage } from './helpers/page.js';
+import { stripTags } from './helpers/tags.js';
 
 const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url));
 const HERE = { here: true, signedIn: true, passcodeSet: false };
@@ -304,7 +305,7 @@ async function pageOf(mon, now, hash, prefs) {
   const snap = JSON.parse(JSON.stringify(mon.snapshot(now)));
   return (await loadPage(PAGE, { hash, prefs, answers: { 'api/snapshot': snap, 'api/session': HERE } })).html();
 }
-const sentence = (text) => text.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const sentence = (text) => stripTags(text, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 test('the house picture says what it knows about the router in each state, in both looks', async (t) => {
   const m = restarted(); t.after(m.cleanup); gatewayDown(m, T0 + 10 * MIN);

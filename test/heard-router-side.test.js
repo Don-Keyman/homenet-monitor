@@ -13,6 +13,7 @@ import { makeBrief, answer } from '../src/analyst.js';
 import { runTool } from '../src/tools.js';
 import { parseLog } from '../src/sources/router-log.js';
 import { loadPage, pageText } from './helpers/page.js';
+import { stripTags } from './helpers/tags.js';
 
 const PAGE = fileURLToPath(new URL('../web/index.html', import.meta.url));
 const HERE = { here: true, signedIn: true, passcodeSet: false };
@@ -25,7 +26,7 @@ const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', min
 const ev = (n, kind, ts, extra = {}) => ({ ts, kind, severity: 'info', mac: mac(n), title: 'Made-up ' + kind + ' ' + n + ' at ' + ts, ...extra });
 const mem = (now = T0) => { const store = new Store(); const clk = { t: now }; return { store, clk, m: new Monitor({ config: cfg(), store, now: () => clk.t }) }; };
 const upOf = (m, now) => m.snapshot(now).devices.filter((d) => d.heardOnly);
-const sentence = (text) => text.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const sentence = (text) => stripTags(text, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 const pageOf = async (m, now, hash) => (await loadPage(PAGE, { hash, prefs: { style: 'plain' }, answers: { 'api/snapshot': JSON.parse(JSON.stringify(m.snapshot(now))), 'api/session': HERE } })).html();
 
 /** A run on a file store; cleanup closes the store before the folder goes (Windows will not remove an open file). */
@@ -368,7 +369,7 @@ test('the Now tile\'s short line can wrap inside its own tile: only the clock ti
   assert.ok(tiles.includes('left ' + day + ' at <span class="nb">' + clock(older) + '</span>'), tiles.join(' | '));
   // The plain style shows the same words, on one line.
   const chips = [...(await draw('plain')).matchAll(/<small class="hn">([^<]*) <i class="lg"/g)].map((x) => x[1]);
-  assert.deepEqual(tiles.map((t) => t.replace(/<[^>]*>/g, '')).sort(), chips.sort());
+  assert.deepEqual(tiles.map((t) => stripTags(t)).sort(), chips.sort());
   // And nothing in the page's styles stops the tile's line from wrapping.
   const css = pageText(PAGE).match(/<style>([\s\S]*?)<\/style>/)[1]; // the page put together, so its styles are in it
   const rules = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((r) => /\.win \.wh\b/.test(r[1]));

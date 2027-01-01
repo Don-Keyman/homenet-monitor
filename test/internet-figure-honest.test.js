@@ -11,6 +11,7 @@ import { Store } from '../src/store.js';
 import { Monitor } from '../src/monitor.js';
 import { DEFAULTS, merge } from '../src/config.js';
 import { loadPage } from './helpers/page.js';
+import { stripTags } from './helpers/tags.js';
 import { createApp } from '../src/app.js';
 import { deviceBuckets } from '../src/tools.js';
 import { BROADBAND_STOPPED, BROADBAND_SLOW_STOPPED } from '../src/sources/gateway.js';
@@ -22,7 +23,7 @@ const HERE = { here: true, signedIn: true, passcodeSet: false };
 const NOW = Date.UTC(2026, 11, 10, 18, 31, 0);
 const STEP = 10e3; const MBPS = 125000;
 const BAD = /Invalid Date|undefined|NaN|\bnull\b/;
-const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
+const text = (html) => stripTags(html, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(/&amp;/g, '&');
 const SERIES = ['internet', 'pc', 'router', 'gwwifi', 'inside'];
 
 const opened = [];

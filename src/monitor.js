@@ -634,7 +634,7 @@ export class Monitor {
         const inward = id === 'internet';
         out.push({ id, band: id.startsWith('wl') ? this.bands()[id] || null : null, down: (inward ? rx : tx) || 0, up: (inward ? tx : rx) || 0 });
       }
-      if (out.length) this.router.groups = out;
+      this.router.groups = out; // a group this read gave no speed for is left out, even when that is all of them: a speed from an older read is not shown as this one's
     }
   }
 
@@ -676,6 +676,17 @@ export class Monitor {
     for (const s of this.signIns) if (!s.used && s.address === address && Math.abs(ts - s.at) <= SIGNIN_MS && (!best || Math.abs(ts - s.at) < Math.abs(ts - best.at))) best = s;
     if (best) best.used = true;
     return Boolean(best);
+  }
+  /**
+   * The name of the device at `address`, for the words of an event at `ts`, or null. That is the device last read with that address, connected now or
+   * not: a sign-in is often the first thing heard from a device after a quiet spell. When more than one has had the address, it is the one connected now.
+   * It must have been seen by `ts` and have a name. This computer's own adapter is not one of the house's devices, so it is never named here.
+   */
+  nameAt(address, ts, unverified = false) {
+    const had = [...this.devices.values()].filter((d) => d.ip === address && d.firstSeen <= ts);
+    const at = had.length > 1 ? had.filter((d) => d.online) : had;
+    const name = at.length === 1 && !at[0].self ? this.nameForMac(at[0].mac, unverified) : null;
+    return name && name !== 'Unnamed device' ? name : null;
   }
 
   /** The name the page shows for the device with this hardware address, or null when none is known: a person's own name, then what the page shows (live entry, or the last look's when no reader is listing). */
@@ -751,7 +762,10 @@ export class Monitor {
       if (gw) { if (this.gwKept >= GATEWAY_NEW_PER_DAY) { this.gwDropped++; continue; } this.gwKept++; }
       if (live) { if (this.liveKept >= LIVE_LOG_PER_DAY) { this.liveDropped++; continue; } this.liveKept++; }
       // A sign-in the monitor's own reader made reads as that, only for a log line that matches one of its sign-ins (see takeSignIn). It stays the same kind of event, and the same source and mark.
-      if ((source === 'syslog' || source === 'log') && ev.kind === 'login-ok' && e.ip && title === `${SIGNIN_FROM}${e.ip}` && this.takeSignIn(e.ip, ts)) ev.title = OWN_SIGNIN;
+      // Any other admin-page sign-in from a device known by a name says the name, and keeps the address the log gave.
+      const signIn = ev.kind === 'login-ok' && e.ip && title === `${SIGNIN_FROM}${e.ip}`; const who = signIn ? this.nameAt(e.ip, ts, live) : null;
+      if (signIn && (source === 'syslog' || source === 'log') && this.takeSignIn(e.ip, ts)) ev.title = OWN_SIGNIN;
+      else if (who) ev.title = this.scrubHidden(`${SIGNIN_FROM}${who} (${e.ip})`);
       this.retitle(ev); // after the id is made, so the id does not depend on a name
       this.eventIds.add(ev.id); this.events.push(ev); fresh.push(ev);
       if (live && mac) this.hear(ev.kind, mac, ts, e);
@@ -1104,9 +1118,15 @@ export class Monitor {
     this.store.setName(id, clean || null);
   }
 
-  /** Dismisses a card. At most ACK_MAX ids are kept, in memory and saved; the oldest go first, so a flood of made-up ids cannot grow it. */
+  /**
+   * Dismisses a card. At most ACK_MAX ids are kept, in memory and saved; the oldest go first, so a flood of made-up ids cannot grow it.
+   * The one card for several new devices dismisses each device on it, as that device's own card would. If that card is not there as the page drew it
+   * (a device joined or was named since), nothing is dismissed: the next look at the page shows the card as it is now.
+   */
   ack(id) {
-    const k = String(id); this.acks.delete(k); this.acks.add(k);
+    const k = String(id);
+    const ids = /^new:(up|down):/.test(k) ? (this.snapshot().alerts.find((a) => a.id === k)?.devices || []).map((d) => `new:${d}`) : [k];
+    for (const x of ids) { this.acks.delete(x); this.acks.add(x); }
     while (this.acks.size > ACK_MAX) this.acks.delete(this.acks.values().next().value);
     this.store.set('acks', [...this.acks]);
   }

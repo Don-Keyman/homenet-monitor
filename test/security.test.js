@@ -89,7 +89,7 @@ test('finding 2: another device gets nothing without a passcode, signs in with i
     for (const p of ['/api/snapshot', '/api/brief', '/api/history', '/api/device?id=x', '/api/events', '/api/coverage', '/api/health', '/api/autostart']) assert.equal((await fetch(`${base}${p}`)).status, 401, p);
     const r = await post(`${base}/api/ask`, { question: 'hi' }); assert.equal(r.status, 401); assert.equal((await r.json()).signIn, false);
     assert.equal((await post(`${base}/api/login`, { passcode: 'made-up-code-1' })).status, 401);
-    for (const p of ['/api/name', '/api/ack', '/api/settings', '/api/import-log', '/api/stop', '/api/autostart']) assert.equal((await post(`${base}${p}`, {})).status, 401, p);
+    for (const p of ['/api/name', '/api/ack', '/api/settings', '/api/import-log', '/api/stop', '/api/autostart', '/api/setup-open']) assert.equal((await post(`${base}${p}`, {})).status, 401, p);
   });
   // On the computer itself nothing changes: no passcode needed.
   await withServer(createDemoApp(), {}, async (base) => { assert.equal((await fetch(`${base}/api/snapshot`)).status, 200); assert.equal((await (await fetch(`${base}/api/session`)).json()).signedIn, true); });
@@ -186,7 +186,7 @@ test('finding 8: the page script runs only with a one-time mark, bodies have lim
   assert.equal(live.knows('d-pc'), true); assert.equal(live.knows('d-nope'), false); await live.stop();
 });
 
-// ---- Task 7: the pause route ----
+// ---- the pause route ----
 function pausable() {
   const web = { onData() {}, onError() {}, start() {}, async stop() {}, pausedUntil: 0, calls: [], async pause(ms) { web.calls.push(ms); web.pausedUntil = clockNow() + ms; }, resume() { web.calls.push('resume'); web.pausedUntil = 0; } };
   return web;

@@ -102,6 +102,7 @@ function heavyReads({ keepMs, keepMax, burst, refillMs } = HEAVY, now = Date.now
  * @param {{status: () => object, set: (on: boolean) => object}|null} [o.autostart]
  * @param {(() => void)|null} [o.onStop]  @param {string|null} [o.kept]  the keeper's token this monitor runs under: a stop that names another one was meant for another monitor
  * @param {{list: () => object[], set: (id: string, on: boolean) => object}|null} [o.parts]  from pageSwitches(); without it the page has no switches for the monitor's parts
+ * @param {(() => Promise<{url: string, already: boolean}>)|null} [o.setupOpen]  from setupOpener(): opens the setup screens on this computer, for the page's "Change setup" button; without it the page has no such button
  * @param {{state: () => Promise<object>, save: (body: object) => Promise<object>}|null} [o.setup]  from createSetup(): this server then holds the setup screens and nothing of the monitor, for this computer only
  * @param {(sock: object) => boolean} [o.isHere]  for tests: who counts as this computer
  * @param {{perAddress: number, others: number, here: number}} [o.seats]  [o.graceMs]  for tests: how many connections at once, and the pause before open ones are cut on close
@@ -110,7 +111,7 @@ function heavyReads({ keepMs, keepMax, burst, refillMs } = HEAVY, now = Date.now
  * @param {((text: string) => string)|null} [o.words]  puts what a person really types in place of "netmon" in every answer but the page itself (src/typed.js)
  * @param {string|null} [o.look]  the look a browser that has saved none opens the page in (the "look" setting); without it the page's own first look, the plain one
  */
-export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide = null, auth = null, allowHosts = [], alsoFrom = null, autostart = null, onStop = null, kept = null, parts = null, setup = null, isHere = sameComputer, log = (line) => console.error(line), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, seats = SEATS, graceMs = GRACE_MS, readPage = assemblePage, look = null, words = null } = {}) {
+export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide = null, auth = null, allowHosts = [], alsoFrom = null, autostart = null, onStop = null, kept = null, parts = null, setup = null, setupOpen = null, isHere = sameComputer, log = (line) => console.error(line), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, seats = SEATS, graceMs = GRACE_MS, readPage = assemblePage, look = null, words = null } = {}) {
   const firstLook = LOOKS.includes(look) ? look : null;
   const heavy = heavyReads();
   // Who may ask at all: an address inside the house, or the one address the owner let in beside those. Anything that is not a
@@ -181,7 +182,7 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
             'Content-Security-Policy': `default-src 'self'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
         }
         if (setup) return path === '/api/setup' ? send(200, await setup.state()) : send(404, { error: 'Not found' });
-        if (path === '/api/session') return send(200, { here, signedIn, passcodeSet });
+        if (path === '/api/session') return send(200, { here, signedIn, passcodeSet, ...(here && setupOpen ? { setup: true } : {}) }); // setup: this page can open the setup screens
         if (!signedIn) return refuse();
         if (path === '/api/snapshot') return send(200, withSignInCard(await app.snapshot()));
         if (path === '/api/brief') return send(200, `${await app.brief()}\n`, 'text/plain; charset=utf-8');
@@ -269,6 +270,12 @@ export function createServer(app, { port = 8787, bind = '127.0.0.1', houseSide =
           if (typeof body.on !== 'boolean') return send(400, { error: 'Say on as true or false.' });
           const r = parts.set(String(body.id || '').slice(0, 40), body.on);
           return r.error ? send(400, r) : send(200, { offered: true, here: true, parts: r });
+        }
+        if (path === '/api/setup-open') {
+          if (!setupOpen) return send(404, { error: 'Not offered here.' });
+          if (!here) return send(403, { error: 'Open setup on the computer the monitor runs on.' });
+          try { return send(200, await setupOpen()); }
+          catch (e) { return send(409, { error: String(e && e.message || e).split('\n')[0].slice(0, 200) }); }
         }
         if (path === '/api/stop') {
           if (!onStop) return send(404, { error: 'Not offered here.' });

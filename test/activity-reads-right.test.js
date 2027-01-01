@@ -140,6 +140,46 @@ test('2. with no sign-in made by the reader, nothing is relabelled', () => {
   store.close();
 });
 
+test('2. a sign-in from a device known by a name says the name and keeps the address', () => {
+  const store = new Store(); let t = T0; const m = new Monitor({ config: cfg(), store, now: () => t });
+  const from = (ip) => `Someone signed in to the router's admin page from ${ip}`;
+  m.onRouterClients(LIST, T0, 'web'); t = T0 + 10 * MIN;
+  const last = (ev, source) => { m.addEvents([ev], source); return m.snapshot(t).events.find((e) => e.ts === ev.ts); };
+  // the live log: the name is said, and the line is still a note from a log nobody can check
+  const heard = last(signIn(T0 + MIN, '192.0.2.21'), 'syslog');
+  assert.equal(heard.title, from('Made Up Phone (192.0.2.21)')); assert.equal(heard.unverified, true); assert.equal(heard.kind, 'login-ok'); assert.equal(heard.severity, 'notice');
+  // a saved log too, and the line is the same line whatever the device is called: reading it again after a rename adds nothing
+  assert.equal(last(signIn(T0 + 2 * MIN, '192.0.2.22'), 'log').title, from('Made Up TV (192.0.2.22)'));
+  m.rename(id(2), 'Den TV'); assert.equal(m.addEvents([signIn(T0 + 2 * MIN, '192.0.2.22')], 'log'), 0);
+  assert.equal(last(signIn(T0 + 3 * MIN, '192.0.2.22'), 'log').title, from('Den TV (192.0.2.22)'), 'the name the owner gave it');
+  // the monitor's own sign-in is still called that, whatever is known at its address
+  m.readerSignedIn({ at: T0 + 4 * MIN, address: '192.0.2.21' });
+  assert.equal(last(signIn(T0 + 4 * MIN + 5e3, '192.0.2.21'), 'syslog').title, OWN_WORDS);
+  // left as the log gave it: an address no device has, a device first seen after the sign-in, and a sign-in over SSH
+  assert.equal(last(signIn(T0 + 5 * MIN, '192.0.2.77'), 'log').title, from('192.0.2.77'));
+  assert.equal(last(signIn(T0 - MIN, '192.0.2.21'), 'log').title, from('192.0.2.21'));
+  assert.equal(last(signIn(T0 + 6 * MIN, '192.0.2.21', { title: 'Someone signed in to the router over SSH from 192.0.2.21' }), 'log').title, 'Someone signed in to the router over SSH from 192.0.2.21');
+  // and a device with no name, and an address two connected devices have
+  const more = (console6) => [...LIST, { mac: mac(3), ip: '192.0.2.23', conn: '5 GHz', online: true },
+    { mac: mac(5), name: 'Made Up Laptop', ip: '192.0.2.25', conn: '5 GHz', online: true }, { mac: mac(6), name: 'Made Up Console', ip: '192.0.2.25', conn: 'Wired', online: console6 }];
+  m.onRouterClients(more(true), t, 'web');
+  for (const [n, ip] of [[7, '192.0.2.23'], [8, '192.0.2.25']]) assert.equal(last(signIn(t + n, ip), 'log').title, from(ip));
+  // of two devices that have had an address, the one connected now is the one meant
+  m.onRouterClients(more(false), t, 'web'); assert.equal(last(signIn(t + 9, '192.0.2.25'), 'log').title, from('Made Up Laptop (192.0.2.25)'));
+  // a sign-in is often the first thing heard after a quiet spell, when every device has gone quiet: the name is still said
+  t += 10 * MIN; m.sample(t); assert.equal(m.snapshot(t).devices.find((d) => d.id === id(1)).online, false);
+  assert.equal(last(signIn(t, '192.0.2.21'), 'syslog').title, from('Made Up Phone (192.0.2.21)'));
+  store.close();
+});
+
+test('2. a sign-in from this computer\'s own adapter is not given the adapter\'s name', () => {
+  const store = new Store(); const m = new Monitor({ config: cfg(), store, now: () => T0 + 10 * MIN });
+  m.onRouterClients(EIGHT, T0, 'web', 0, OWN);
+  m.addEvents([signIn(T0 + MIN), signIn(T0 + 2 * MIN, '192.0.2.30')], 'log');
+  assert.deepEqual(titlesOf(m, 'login-ok').map((e) => e.title), [`Someone signed in to the router's admin page from Made Up Device 1 (192.0.2.30)`, `Someone signed in to the router's admin page from ${OWN}`]);
+  store.close();
+});
+
 test('2. the sign-in cards are the same as before for everything not recognised', () => {
   const cards = (events, source, believed) => {
     const store = new Store(); const m = new Monitor({ config: cfg(), store, now: () => T0 + 10 * MIN });

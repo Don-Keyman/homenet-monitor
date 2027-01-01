@@ -14,7 +14,7 @@ import { selfHost, onlyHere, inLink, hereAt, linkProblem } from '../src/page-lin
 import { keptRun } from '../src/kept.js';
 import { parseLog } from '../src/sources/router-log.js';
 import { fetchGateway } from '../src/sources/gateway.js';
-import { hasSecret, promptAndStore, askInBox, forgetSecret, swapSecret, readSecret, storeSecret, HOW_TO_PASTE, NEW_LOGIN } from '../src/secrets.js';
+import { hasSecret, promptAndStore, askInBox, forgetSecret, swapSecret, readSecret, storeSecret, HOW_TO_PASTE, newLogin, forgetWaiting } from '../src/secrets.js';
 import { CODE_FILE, packCode, readCode } from '../src/code-bundle.js';
 import { systemExe, dropPsModulePath } from '../src/win-paths.js';
 import { firewallAdvice } from '../src/firewall-rule.js';
@@ -43,6 +43,7 @@ import { takeHome, cleanHome, homeToCarry } from '../src/home-flag.js';
 import { createAuth, loadPasscode, savePasscode, removePasscode, passcodeProblem, MIN_PASSCODE } from '../src/auth.js';
 import { typedFrom, typedWords } from '../src/typed.js';
 import { createSetup, SCREENS_PORT, PHONE_STEPS, KEEPS_OLD } from '../src/setup-page.js';
+import { setupOpener } from '../src/setup-open.js';
 
 dropPsModulePath(); // before anything is started: see win-paths.js
 // --home <folder> is applied first, before any setting is read: it becomes NETMON_HOME, so the keeper and the monitor it starts inherit it.
@@ -155,7 +156,7 @@ function phoneAddresses(cfg) {
   if (cfg.bind === '0.0.0.0') { try { return [pageAddressFor(cfg)]; } catch { /* it listens on every address */ } }
   return ownAddresses();
 }
-async function serve(app, cfg, autostart = null, parts = null) {
+async function serve(app, cfg, autostart = null, parts = null, setupOpen = null) {
   const port = Number(flag('port', cfg.port));
   const auth = cfg.home ? createAuth({ home: cfg.home }) : null;
   // The page's server takes no posts from the router; the app starts the router's feed on a listener of its own.
@@ -168,7 +169,7 @@ async function serve(app, cfg, autostart = null, parts = null) {
   // that listens on every address, and that question leaves rules that block the page. With no house address found it listens as before.
   let houseSide = null;
   if (app.mode !== 'demo' && cfg.bind === '0.0.0.0') { try { pageAddressFor(cfg); houseSide = () => { try { return pageAddressFor(cfg); } catch { return null; } }; } catch { /* no house address: every address, as before */ } }
-  const run = keptRun({ app, home: cfg.home, token, buildWeb: (onStop) => createServer(app, { port, bind: houseSide ? '127.0.0.1' : cfg.bind, houseSide, auth, allowHosts: cfg.allowHosts || [], alsoFrom, autostart, parts, onStop, kept: token, look: cfg.look, words: pageWords }) });
+  const run = keptRun({ app, home: cfg.home, token, buildWeb: (onStop) => createServer(app, { port, bind: houseSide ? '127.0.0.1' : cfg.bind, houseSide, auth, allowHosts: cfg.allowHosts || [], alsoFrom, autostart, parts, setupOpen, onStop, kept: token, look: cfg.look, words: pageWords }) });
   const bound = await run.run();
   if (bound === null) return; // stopped while the port was being bound, or the keeper's licence was already gone; the stop is already exiting
   if (app.mode !== 'demo' && !token) byHand(cfg.home, { started: true }); // a setup window that was going to start it does not have to any more
@@ -261,7 +262,8 @@ async function routerSetup(standing, seenBox) {
       : '  Stopped. Start it again yourself when the walk has ended, the way you usually do.');
     say();
   } else if (paused.again) {
-    pause.set({ again: true }); again = true; stoppedAt = paused.stoppedAt; // taken over: a setup window that waits to start it leaves that to this walk
+    stoppedAt = paused.stopping ? Date.now() : paused.stoppedAt; // that window was cut off while the monitor was stopping: the rest counts from now, as it would in the screens
+    pause.set({ again: true, stopping: false, stoppedAt }); again = true; // taken over: a setup window that waits to start it leaves that to this walk
     say(`The monitor was stopped for the router steps on the setup screens. It is started again, hidden, when this walk ends. If this window is closed before that: ${startIt}`); say();
   }
   let lastLive = paused.askedAt; // when the walk itself, or the setup screens before it, last connected to the router
@@ -372,25 +374,25 @@ async function setupScreens(standing, seenBox) {
   const asStarted = () => { const c = loadConfig(); const k = how(); return { ...c, bind: k.bind || c.bind, port: Number(k.port || c.port) }; };
   let rebound = false; // an answer given here says who can open the page, so the --bind of the monitor that is stopped no longer counts
   /** How the monitor is started again. Never open to the house against the settings, also when they were changed since it was stopped. */
-  const back = () => { const s = pause.get().started; return !s ? asked : s.bind && !onlyHere(s.bind) && onlyHere(loadConfig().bind) ? { ...s, bind: null } : s; };
+  const back = () => { const s = pause.get().started; return !s ? (rebound ? { ...asked, bind: null } : asked) : s.bind && !onlyHere(s.bind) && onlyHere(loadConfig().bind) ? { ...s, bind: null } : s; };
   const startLine = () => ['netmon start --background', ...carryArgs(back())].join(' ');
-  // A monitor that was running when setup opened goes on answering where it did, also after an answer here moved the page: it is looked for in both places, so it is never taken for a stopped one.
+  // A monitor that was running when setup opened goes on answering where it did, also after an answer here moved the page or the port in the settings was changed: it is looked for in both places, so it is never taken for a stopped one.
   let at = asStarted(); const opened = at;
   const setup = createSetup({
     load: () => loadConfig(), isNew: () => !existsSync(loadConfig().file), firstBox: seenBox,
     write: (patch) => { saveConfig(dataHome(), patch); const s = patch.bind && pause.get().started; rebound = rebound || Boolean(patch.bind); if (s) pause.set({ started: { ...s, bind: null } }); },
     passcode: { has: () => Boolean(loadPasscode(dataHome())), keep: (p) => savePasscode(dataHome(), p) },
-    autostart: { status: () => autostartStatus(), apply: (on, st) => applySwitch(on, st, { bind: given('bind'), port: given('port'), home: homeToCarry() }) },
+    autostart: { status: () => autostartStatus(), apply: (on, st) => applySwitch(on, st, { bind: rebound ? null : given('bind'), port: given('port'), home: homeToCarry() }) }, // the same rule as back(): the shortcut never keeps a --bind the answers have replaced
     monitor: {
       running: async () => {
         at = asStarted(); if (await canConnect(selfHost(at.bind), at.port, { ms: 1500 })) return true;
-        if (selfHost(opened.bind) === selfHost(at.bind) || !(await canConnect(selfHost(opened.bind), opened.port, { ms: 1500 }))) return false;
+        if ((selfHost(opened.bind) === selfHost(at.bind) && opened.port === at.port) || !(await canConnect(selfHost(opened.bind), opened.port, { ms: 1500 }))) return false;
         at = opened; return true;
       },
       start: () => { const planned = pause.get().again; return background(loadConfig(), back(), () => !planned || (pause.get().again && pause.mine())); }, line: startLine,
       kept: () => recordExists(dataHome()),
       stop: async (o) => {
-        const c = asStarted(); at = c; const was = how(); pause.set({ started: { bind: rebound ? null : was.bind, port: was.port } });
+        const c = at; const was = how(); pause.set({ started: { bind: rebound ? null : was.bind, port: was.port } }); // at: where running() has just found it answering, which is not always where the settings now say
         if (!(await stopForWalk(c, selfHost(c.bind), c.port, o))) return 'The monitor could not be stopped, so the router steps have not started. The window setup was started from says how to go on.';
         say(`The monitor was stopped for the router steps. It starts again when they are done${was.bind && back().bind !== was.bind ? ', and your settings then say who can open its page' : ''}. If this window is closed before that: ${startLine()}`);
         return null;
@@ -401,7 +403,7 @@ async function setupScreens(standing, seenBox) {
     router: {
       guard: openGuard(dataHome()), rest: pause,
       login: { has: () => hasSecret(dataHome(), 'router-login'), password: () => readSecret(dataHome(), 'router-login'),
-        ask: async (user, save) => { const n = await askInBox(dataHome(), NEW_LOGIN, user, { signal: closing.signal }); swapSecret(dataHome(), NEW_LOGIN, 'router-login', save); return n; } },
+        ask: async (user, save) => { const as = newLogin(dataHome()); const n = await askInBox(dataHome(), as, user, { signal: closing.signal }); swapSecret(dataHome(), as, 'router-login', save); return n; } },
     },
     windows: process.platform === 'win32', log: (l) => sayErr(clean(l)),
   });
@@ -420,8 +422,12 @@ async function setupScreens(standing, seenBox) {
   const left = await setup.leave(); clearTimeout(slow); process.removeAllListeners('SIGINT'); await web.close(); say('Setup is closed.');
   // This window is free again, so what the last screen named to type is said here once more, with where setup stands.
   if (last) for (const n of last.notes) say(`  ${n}`);
-  say(); for (const l of standing({ short: true })) say(l);
-  say('Change any of this later: netmon setup screens, or netmon setup to answer in this window.');
+  // Closed before the save button there are no settings, so there is nothing to list: the next setup starts from its first question.
+  if (!existsSync(loadConfig().file)) say('Nothing was saved, so setup is still to be done. To open it again: netmon setup screens');
+  else {
+    say(); for (const l of standing({ short: true })) say(l);
+    say('Change any of this later: "Change setup" on the page\'s Look screen, netmon setup screens, or netmon setup to answer in this window.');
+  }
   if (left === null) return;
   say(); say(`The monitor starts again in ${left >= 90e3 ? `about ${Math.round(left / 60e3)} minutes` : `${Math.ceil(left / 1000)} seconds`}. Keep this window open until it says it has started.`);
   await sleep(left);
@@ -446,7 +452,9 @@ const commands = {
     if (!isToken(process.env.NETMON_KEPT) && recordExists(cfg.home)) throw new Error(keeperRefusal('The monitor is set to be kept running hidden and could start during this.'));
     // The page's start-at-sign-in switch. A shortcut made from here starts the monitor the way this one was started.
     const auto = { status: () => autostartStatus(), set: (on) => setAutostart(on, { bind: given('bind'), port: given('port'), home: homeToCarry() }) };
-    await serve(createApp({ config: cfg, autostart: auto }), cfg, auto, pageSwitches({ config: cfg, load: () => loadConfig({ home: cfg.home }), save: (patch) => saveConfig(cfg.home, patch) }));
+    // The page's "Change setup" button. Setup opened from there looks for this monitor where it was started.
+    const setupOpen = setupOpener({ script: SCRIPT, cwd: APP, args: carryArgs({ bind: given('bind'), port: given('port') }) });
+    await serve(createApp({ config: cfg, autostart: auto }), cfg, auto, pageSwitches({ config: cfg, load: () => loadConfig({ home: cfg.home }), save: (patch) => saveConfig(cfg.home, patch) }), setupOpen);
   },
 
   /** Used by start --background. Starts the monitor, and starts it again after an unexpected stop. A stop that was asked for ends the keeper. */
@@ -635,7 +643,7 @@ const commands = {
     if (first) sayFirstBox(first, guessBox(first));
     else { say('Windows shows no box that this computer reaches the internet through. Is its cable or Wi-Fi connected?'); say("  What can work here: this computer's own numbers."); }
     say();
-    say('Nothing was sent to any box and nothing was changed. To set it up: netmon setup');
+    say('Nothing was sent to any box and nothing was changed. To set it up in your browser: netmon setup screens, or double-click "Home network monitor.cmd". To answer in this window instead: netmon setup');
   },
   async check() {
     const cfg = loadConfig();
@@ -766,15 +774,15 @@ const commands = {
     }
     if (user === cfg.router.web.user) promptAndStore(cfg.home, 'router-login', user);
     else {
-      promptAndStore(cfg.home, NEW_LOGIN, user); // beside the one in use, which stays until the new one is whole
-      swapSecret(cfg.home, NEW_LOGIN, 'router-login', () => saveConfig(cfg.home, { router: { web: { user } } }));
+      const as = newLogin(cfg.home); promptAndStore(cfg.home, as, user); // beside the one in use, which stays until the new one is whole
+      swapSecret(cfg.home, as, 'router-login', () => saveConfig(cfg.home, { router: { web: { user } } }));
     }
     say(`Saved: the router login for the admin name "${clean(user)}", on this computer for this Windows user only. To remove it: netmon forget-router-login`);
     // Only after the password was stored: the record of wrong sign-ins starts again from nothing.
     const guard = openGuard(cfg.home); const before = guard.state(); guard.clear();
     if (before.refused || before.stopped) say('The monitor may try the router sign-in again.');
   },
-  async 'forget-router-login'() { const { home } = loadConfig(); forgetSecret(home, 'router-login'); forgetSecret(home, NEW_LOGIN); say('Removed.'); },
+  async 'forget-router-login'() { const { home } = loadConfig(); forgetSecret(home, 'router-login'); forgetWaiting(home); say('Removed.'); },
 
   /** The owner types a Claude admin key here, for the usage card. It is never shown or logged, and goes only to Anthropic. */
   async 'claude-usage-key'() {
@@ -917,9 +925,11 @@ const commands = {
 };
 // A data folder that is not the usual one goes into the command that is shown, or the command would act on the usual folder.
 // In this window that is a --home that was typed (a NETMON_HOME set here is still set for the next command); on the page and in
-// the keeper's log it is any folder but the usual one, because whoever reads those is in another window.
+// the keeper's log it is any folder but the usual one, because whoever reads those is in another window. The window the page's
+// "Change setup" button opens (NETMON_SAY_HOME, src/setup-open.js) was handed its folder unseen, and some of its lines are for
+// another window by their own words, so there every command names the folder too.
 const inFolder = (t, home) => (home ? `${t} --home "${home}"` : t);
-typed = typedWords(inFolder(typedFrom(SCRIPT, process.cwd(), process.argv[1]), homeFlag), Object.keys(commands));
+typed = typedWords(inFolder(typedFrom(SCRIPT, process.cwd(), process.argv[1]), homeFlag ?? (process.env.NETMON_SAY_HOME ? homeToCarry() : null)), Object.keys(commands));
 pageWords = typedWords(inFolder(typedFrom(SCRIPT, APP), homeToCarry()), Object.keys(commands));
 
 /** The short help: what a new person needs, and where the rest is. */
@@ -1079,7 +1089,8 @@ Options
 Data folder: ${dataHome()}`;
 }
 
-const chosen = cmd === '--help' ? 'help' : cmd;
+// --help (or -h) anywhere is a question, never an option of a command: "netmon setup --help" prints the help and runs no setup.
+const chosen = [cmd, ...rest].some((a) => a === '--help' || a === '-h') ? 'help' : cmd;
 if (!Object.hasOwn(commands, chosen)) {
   // A command it does not know is a mistake, not a request for help: say so where errors go, with the short help, and exit with 1.
   sayErr(`There is no command called "${chosen}".\n\n${startHelp()}`);

@@ -4,13 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { openGuard } from '../src/router-guard.js';
 import { askInBox } from '../src/secrets.js';
 import { saveConfig } from '../src/config.js';
 import { openRest, byHand, REST_FILE } from '../src/setup-rest.js';
+import { makeToken, writeLicence } from '../src/keeper-files.js';
 import { startFakeRouter, tlsSkip, LOOPBACK_NET } from './helpers/fake-router.js';
 import { house, screens, ASUS, ATT, OTHER } from './helpers/setup.js';
 
@@ -178,6 +182,67 @@ test('a start that fails is not forgotten, a second press gets the one on its wa
   fail = false; const both = [h.setup.start(), h.setup.start()]; assert.equal((await steps()).held, ''); go(); await Promise.all(both); assert.equal(starts, 2); assert.equal(await h.setup.leave(), null);
   const rest = openRest(h.home, { now: () => now }); rest.set({ askedAt: now - 10 * MIN }); const tmp = join(h.home, `.${REST_FILE}.${process.pid}.tmp`); mkdirSync(tmp); // no file can be written in its place
   rest.set({ askedAt: now, again: true }); assert.deepEqual([rest.get().askedAt, rest.get().again], [now, true]); rmSync(tmp, { recursive: true }); rest.set({ stoppedAt: now }); assert.equal(openRest(h.home, { now: () => now }).get().askedAt, now);
+});
+
+test('a start that comes back with nothing started is not forgotten, and one that finds a hidden monitor running already is done', async (t) => {
+  let now = 1e12; const timers = []; let up = true; let kept = true; let taken = true; let starts = 0;
+  // start, as the real one: while something else answers on the monitor's port it starts nothing, and says so in its window only
+  const monitor = { running: async () => up, kept: () => kept, stop: async () => { up = false; kept = false; return null; }, start: async () => { starts++; if (!taken) { up = true; kept = true; } }, url: () => '', phones: () => [], line: () => '' };
+  const h = house(t, { config: {}, now: () => now, router: { setTimer: (fn, ms) => { timers.push({ fn, ms }); return 1; }, clearTimer: () => {} }, over: { monitor } }); const steps = async () => (await h.setup.state()).steps;
+  await h.press('begin'); now += 5 * MIN; await h.press('finish'); await timers[0].fn();
+  assert.deepEqual([starts, (await steps()).held, (await steps()).startsIn, openRest(h.home).get().again], [1, 'again', null, true]); assert.equal(await h.setup.leave(), 0, 'the end of setup tries once more');
+  taken = false; await h.setup.start(); assert.deepEqual([starts, openRest(h.home).get().again, await h.setup.leave()], [2, false, null]);
+  // a start that was asked for where none was stopped, and another window has started the hidden monitor meanwhile: nothing more is to be started
+  up = false; kept = false; taken = true; const asked = house(t, { config: {}, now: () => now, router: { setTimer: (fn, ms) => { timers.push({ fn, ms }); return 1; }, clearTimer: () => {} }, over: { monitor } });
+  await asked.press('begin'); openRest(asked.home).set({ askedAt: now }); await asked.setup.save({ start: true }); kept = true; await timers.at(-1).fn(); assert.deepEqual([starts, openRest(asked.home).get().again], [3, false]);
+});
+
+test('setup cut off while the monitor is stopping: its rest counts from when setup is next opened, and a stop that did not work from its end', async (t) => {
+  let now = 1e12; const waits = []; let end; let kept = true; const o = (more) => ({ now: () => now, router: { setTimer: (fn, ms) => { waits.push(ms); return 1; }, clearTimer: () => {} }, ...more });
+  const monitor = { running: async () => true, kept: () => kept, stop: () => { kept = false; return new Promise((r) => { end = r; }); }, start: async () => {}, url: () => '', phones: () => [], line: () => '' };
+  const h = house(t, o({ config: {}, over: { monitor } })); const pressed = h.press('begin'); await new Promise((r) => { setTimeout(r, 5); });
+  now += 50e3; // that window is cut off here, with the monitor still ending
+  assert.equal(await house(t, o({ home: h.home })).setup.open(), true); assert.deepEqual(waits, [5 * MIN], 'not 50 seconds short');
+  now += 10e3; await house(t, o({ home: h.home })).setup.open(); assert.equal(waits.at(-1), 5 * MIN - 10e3, 'counted once: the next window does not move it again');
+  end(null); await pressed;
+  const slow = { ...monitor, stop: async () => { kept = false; now += 30e3; return 'It could not be stopped.'; } }; kept = true; waits.length = 0;
+  assert.equal((await house(t, o({ config: {}, over: { monitor: slow } })).press('begin')).error, 'It could not be stopped.'); assert.deepEqual(waits, [5 * MIN]);
+});
+
+// ---- the real command (netmon setup screens), with a stand-in for the monitor ----
+const NETMON = fileURLToPath(new URL('../bin/netmon.js', import.meta.url));
+/** Something that answers where a monitor would, on this computer only, and ends at a stop the way a monitor does. stops: what each stop carried. */
+async function standIn(t, host = '127.0.0.1') {
+  const stops = []; const web = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { if (req.url === '/api/stop') { stops.push(JSON.parse(b)); web.close(); } res.setHeader('connection', 'close'); res.end('{"ok":true}'); }); });
+  await new Promise((r) => { web.listen(0, host, r); }); const { port } = web.address(); const end = () => new Promise((r) => { web.close(r); web.closeAllConnections(); }); t.after(end);
+  return { port, stops, end };
+}
+/** Setup in a data folder of the test's own. The test ends it by force, so it never comes to start a monitor. */
+async function realSetup(t, home) {
+  const child = spawn(process.execPath, [NETMON, 'setup', 'screens', '--screens-port', '0', '--no-open'], { env: { ...process.env, NETMON_HOME: home, APPDATA: home } }); t.after(() => child.kill('SIGKILL'));
+  let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+  while (!/http:\/\/localhost:\d+/.test(out)) { assert.equal(child.exitCode, null, out); await new Promise((r) => { setTimeout(r, 30); }); }
+  const at = `http://127.0.0.1:${/http:\/\/localhost:(\d+)/.exec(out)[1]}/api/setup`;
+  return { state: async () => (await fetch(at)).json(), press: async (what, more = {}) => (await fetch(at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ router: { do: what, ...more } }) })).json() };
+}
+
+test('a monitor in a window of its own is still seen after the port in the settings was changed while setup is open', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-cli-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const mon = await standIn(t); const spare = await standIn(t); await spare.end(); // spare: a port where nothing answers
+  saveConfig(home, { port: mon.port }); const s = await realSetup(t, home); const seen = async () => { const r = await s.state(); return [r.running, r.url]; };
+  assert.deepEqual(await seen(), [true, `http://localhost:${mon.port}`]); saveConfig(home, { port: spare.port });
+  assert.deepEqual(await seen(), [true, `http://localhost:${mon.port}`], 'it still answers where it was started, so a start from here would be a second monitor');
+});
+
+// 127.0.0.2 is loopback on Linux and Windows; macOS has no such address by default. Here it stands in for the computer's house address.
+test('the stop goes to where the monitor was found answering, so the start that is planned is not called off by the next press', { skip: process.platform === 'darwin' && 'needs a second loopback address' }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-cli-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const mon = await standIn(t, '127.0.0.2'); saveConfig(home, { bind: '127.0.0.2', port: mon.port });
+  const token = makeToken(); writeLicence(home, token, Date.now, { started: { bind: null, port: null } }); // a hidden monitor that listens on that one address, as the settings said when it was started
+  const s = await realSetup(t, home); assert.equal((await s.state()).running, true);
+  saveConfig(home, { bind: '127.0.0.1' }); // "this computer only", saved while the monitor still answers on the other address
+  const r = await s.press('begin'); assert.deepEqual([r.error, r.running, r.steps.held], [undefined, false, 'again']); assert.deepEqual(mon.stops, [{ kept: token }]);
+  assert.match((await s.press('address', { host: '8.8.8.8' })).error, /not an address inside a house/); assert.equal(JSON.parse(readFileSync(join(home, REST_FILE), 'utf8')).again, true);
 });
 
 test('the screens for real: another code that is not taken is never said to match, a typed name stays, and a monitor that is back is said', { skip }, async (t) => {

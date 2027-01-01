@@ -50,12 +50,16 @@ export function createRouterSteps({ load, write, firstBox, guard, login, monitor
   const held = () => { const r = rest.get(); if (starting && !r.again) notYet(); return launching ? '' : r.again ? (r.stoppedAt ? 'again' : 'asked') : begun ? 'idle' : ''; };
   const restMs = () => { const r = rest.get(); return restartWaitMs({ stoppedAt: r.stoppedAt, lastLive: r.askedAt, now: now(), minWaitMs }); };
   const runs = async () => (await monitor.running()) || monitor.kept();
-  /** Only a start that went out ends the "to be started again", so one that fails or is cut off is not forgotten. A second press gets the one that is on its way. */
+  /**
+   * Only a start that went out ends the "to be started again", so one that fails or is cut off is not forgotten. Nor is one that came back
+   * with nothing started, as when something else answers on the monitor's port: a start that went out leaves the monitor kept running
+   * hidden, so while none is kept it is still to be started. A second press gets the one that is on its way.
+   */
   const start = () => {
     if (launching) return launching;
     begun = false; startedAt = now(); const r = rest.get();
     launching = (r.again && r.stoppedAt && monitor.kept() ? Promise.resolve() : monitor.start()) // kept again since it was stopped: another window has just started it
-      .then(() => { launching = null; if (rest.mine()) rest.set({ again: false, stoppedAt: 0, started: null }); }, (e) => { launching = null; startedAt = 0; throw e; });
+      .then(() => { launching = null; if (rest.get().again && !monitor.kept()) startedAt = 0; else if (rest.mine()) rest.set({ again: false, stoppedAt: 0, started: null }); }, (e) => { launching = null; startedAt = 0; throw e; });
     return launching;
   };
 
@@ -70,10 +74,10 @@ export function createRouterSteps({ load, write, firstBox, guard, login, monitor
         : 'The monitor that is running was started in a window of its own, so setup does not stop it. Stop it there, or with: netmon stop. Then press the button again. Nothing was changed.' };
     }
     notYet();
-    if (kept) { // noted before the stop: a window that is cut off during it leaves word that the monitor is to come back
-      startedAt = 0; rest.set({ again: true, stoppedAt: now() }); const no = await monitor.stop({ up, kept });
+    if (kept) { // noted before the stop: a window that is cut off during it leaves word that the monitor is to come back, and that it was still stopping
+      startedAt = 0; rest.set({ again: true, stoppedAt: now(), stopping: true }); const no = await monitor.stop({ up, kept });
+      rest.set({ stoppedAt: now(), stopping: false }); // the rest counts from the end of the stop, also of one that did not work: that monitor may have been ending all the while
       if (no) { if (monitor.kept()) rest.set({ again: false }); else finish(); return { error: no }; } // no longer kept: it may still end by itself, so it is looked after like one that was stopped
-      rest.set({ stoppedAt: now() });
     }
     begun = true; return {};
   }
@@ -170,7 +174,8 @@ export function createRouterSteps({ load, write, firstBox, guard, login, monitor
      * One that still answers may be ending, so only a hidden one that was started since (it is kept again) needs no start.
      */
     open() {
-      const { again, trying } = rest.get();
+      const { again, trying, stopping } = rest.get();
+      if (stopping) rest.set({ stopping: false, stoppedAt: now() }); // that window was cut off while the monitor was stopping, so when the stop ended is not known: the rest counts from now, never from earlier
       if (trying) { // that window was cut off before it knew how a sign-in ended. If it was sent, it counts as refused, so no third wrong one can follow
         if (guard.state().lastTryAt !== trying.since && guard.state().refused < trying.refusals) { guard.refused({ known: true }); cut = true; log('Setup was cut off during a test sign-in, so how that ended is not known. It counts as refused: check the name and password on the router\'s own page first.'); }
         rest.set({ trying: null, askedAt: now() });

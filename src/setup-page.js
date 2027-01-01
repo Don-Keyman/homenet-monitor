@@ -123,8 +123,9 @@ export function createSetup({ load, write, isNew, firstBox, passcode, autostart,
       // The page is never opened to the house without a passcode, whatever the screens allowed.
       const wrong = !house ? null : a.passcode !== undefined ? passcodeProblem(a.passcode) : had ? null : 'No passcode is chosen yet.';
       if (wrong) return { error: `${wrong} Nothing was saved, and ${had ? 'the passcode chosen before still counts' : 'the page stays on this computer until a passcode is chosen'}.`, at: 'page' };
-      try { if (house && a.passcode !== undefined) passcode.keep(a.passcode); if (Object.keys(patch).length || isNew()) write(patch); }
-      catch (e) { log(`The answers could not be saved: ${e.message}`); return { error: `The answers could not be saved on this computer${e.code ? ` (${e.code})` : ''}. The window setup was started from says why.` }; }
+      let kept = false; // the passcode goes first, so it has changed already when the settings then cannot be written: the message says which one counts
+      try { if (house && a.passcode !== undefined) { passcode.keep(a.passcode); kept = true; } if (Object.keys(patch).length || isNew()) write(patch); }
+      catch (e) { log(`The answers could not be saved: ${e.message}`); return { error: `The answers could not be saved on this computer${e.code ? ` (${e.code})` : ''}. The window setup was started from says why.${kept ? ' The passcode was saved, though: the one typed here is the one that counts now.' : ''}` }; }
       waiting = waiting || (wasUp && Object.keys(patch).length > 0);
       const st = autostart.status(); const on = a.auto === 'on';
       if (st.supported) { try { autostart.apply(on, st); } catch (e) { notes.push(switchFailed(on, e)); } }

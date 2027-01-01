@@ -6,7 +6,6 @@ The monitor never changes a setting on the router, the gateway or Windows Firewa
 
 Never type a password, key or access code into a chat, an issue or a comment. You type each of them yourself, on the PC or at the router's own prompt, where the typing is hidden.
 
-
 ## Where the settings live
 
 Some stages ask you to change a setting on the PC. They live in a file called `config.json` in the monitor's data folder:

@@ -1,4 +1,4 @@
-// Task 18: The PC on two networks. The cable to the gateway and the router's own Wi-Fi can both be up, either can go,
+// The PC on two networks. The cable to the gateway and the router's own Wi-Fi can both be up, either can go,
 // and the monitor has to stay right through each change. Made-up adapter lists only: nothing here reads the real adapters.
 // No program is started, nothing is dialled but this computer's own loopback, and the timers are moved by hand.
 import test, { mock } from 'node:test';

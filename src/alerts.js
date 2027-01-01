@@ -12,13 +12,23 @@ export function buildAlerts(c) {
   const out = [];
   const { now, cfg } = c;
 
-  // Devices never seen before.
-  for (const d of c.devices) {
-    if (!d.isNew) continue;
-    out.push({
+  // Devices never seen before. Several on the same box are one card that says how many, not the same words once for each.
+  // That card lists them (`devices`, in the order they joined) so the page can open every one, and its id changes whenever they do.
+  for (const up of [true, false]) {
+    const fresh = c.devices.filter((d) => d.isNew && (d.floor === 'up') === up).sort((a, b) => a.firstSeen - b.firstSeen || (a.id < b.id ? -1 : 1));
+    if (!fresh.length) continue;
+    const where = up ? 'on the router' : 'on the gateway'; const said = (d) => `${d.name}${d.conn ? ` on ${d.conn}` : ''}`;
+    const d = fresh[0]; const last = fresh[fresh.length - 1].firstSeen;
+    const same = new Map(); for (const x of fresh) same.set(said(x), (same.get(said(x)) || 0) + 1); // devices that read the same are said once, with how many
+    const told = [...same].slice(0, 3); const more = fresh.length - told.reduce((n, [, c]) => n + c, 0);
+    out.push(fresh.length === 1 ? {
       id: `new:${d.id}`, severity: 'notice', kind: 'new-device', ts: d.firstSeen, device: d.id,
-      title: `A device you have not named joined ${d.floor === 'up' ? 'on the router' : 'on the gateway'}`,
-      detail: `${d.name}${d.conn ? ` on ${d.conn}` : ''}${d.privateMac ? '. It uses a private Wi-Fi address, which phones and tablets do by default.' : '.'} Name it if you know it.`,
+      title: `A device you have not named joined ${where}`,
+      detail: `${said(d)}${d.privateMac ? '. It uses a private Wi-Fi address, which phones and tablets do by default.' : '.'} Name it if you know it.`,
+    } : {
+      id: `new:${up ? 'up' : 'down'}:${fresh.length}:${last}`, severity: 'notice', kind: 'new-device', ts: last, device: null, devices: fresh.map((x) => x.id),
+      title: `${fresh.length} devices you have not named joined ${where}`,
+      detail: `${told.map(([words, n]) => (n > 1 ? `${words} (${n} of them)` : words)).join(', ')}${more ? ` and ${more} more` : ''}. Name them if you know them.`,
     });
   }
 

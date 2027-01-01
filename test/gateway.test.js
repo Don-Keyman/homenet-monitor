@@ -52,7 +52,7 @@ test('the gateway reader asks for names on every fourth pass, one request at a t
   assert.equal(asked.filter((a) => a === 'devices.ha').length, 2); assert.equal(data, 5); assert.equal(errors, 0);
 });
 
-// ---------- going easier on the gateway (Task 17) ----------
+// ---------- going easier on the gateway ----------
 const devicesHtml = readFileSync(new URL('./fixtures/gateway-devices.html', import.meta.url), 'utf8');
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
 /** A clock and a timer list the test moves by hand. Nothing waits on real time. */
@@ -258,7 +258,7 @@ test('the gateway address may not be the router\'s', async () => {
   await app.stop();
 });
 
-// ---------- review fixes (Task 17, fix round 1) ----------
+// ---------- more on going easier on the gateway ----------
 test('after a slow read that gave data, the gateway source stays ok through the longer wait', async () => {
   const { DEFAULTS, merge } = await import('../src/config.js');
   const { createApp } = await import('../src/app.js');

@@ -2,8 +2,9 @@
 // encrypts it for that Windows account (DPAPI). This program never prints it, logs it or sends it anywhere
 // except to the router's own login page.
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { systemExe } from './win-paths.js';
 import { retrying } from './router-guard.js';
 
@@ -19,6 +20,8 @@ const envName = (name) => `NETMON_${name.toUpperCase().replace(/[^A-Z0-9]/g, '_'
 // The NETMON_<NAME> environment variable stands in for a saved secret only off Windows, where the tests run. On Windows
 // the saved, encrypted one is the only one, so nothing else running as the same user can swap it by setting a variable. (P13)
 const fromEnv = (name, platform, env) => (platform !== 'win32' && env[envName(name)] ? env[envName(name)] : null);
+// What a prompt says where it cannot ask. A router password that would have waited for its name is read as the router login, so that variable is the one named.
+const setInstead = (name) => `On this system set the ${envName(name.startsWith(NEW_LOGIN) ? 'router-login' : name)} environment variable instead.`;
 
 export function hasSecret(home, name, { platform = process.platform, env = process.env } = {}) {
   return existsSync(fileFor(home, name)) || Boolean(fromEnv(name, platform, env));
@@ -32,7 +35,7 @@ const nameShown = (user) => String(user ?? '').replace(/[\u0000-\u001f\u007f]/g,
 // typed straight into PowerShell worked, so both prompts run them the way that worked.
 // Before anything is stored: nothing typed is one refusal, and a character outside plain ASCII is another. In the older kind of Windows
 // console window Ctrl+V does not paste at a hidden prompt, it types one such character, and that would be saved as the password. A letter
-// with an accent comes back from Windows as a different one (tried 2026-12-30), and the router would count that as a wrong password.
+// with an accent comes back from Windows as a different one, and the router would count that as a wrong password.
 // The typed text is looked at inside PowerShell only, where it already is. Then the prompt says how many characters came in, never which.
 const SAVE = '; if ($s.Length -eq 0) { exit 3 }'
   + '; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); $p = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b); [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)'
@@ -53,7 +56,7 @@ const PUSH_PROMPT = '$s = Read-Host -AsSecureString -Prompt "Push key (the one t
  * `platform`, `env` and `run` are there so a test starts no program.
  */
 export function promptAndStore(home, name, user, { platform = process.platform, env = process.env, run = spawnSync, ask = 'password' } = {}) {
-  if (platform !== 'win32') throw new Error(`On this system set the ${envName(name)} environment variable instead.`);
+  if (platform !== 'win32') throw new Error(setInstead(name));
   mkdirSync(home, { recursive: true });
   const shown = nameShown(user);
   const file = newFile(home, name); const before = existsSync(file) ? statSync(file).mtimeMs : null;
@@ -85,7 +88,7 @@ $s = New-Object Security.SecureString; foreach ($c in $t.Text.ToCharArray()) { $
  * Not started hidden: Windows would keep the box itself out of sight too. It opens no console of its own, for setup runs in one.
  */
 export function askInBox(home, name, user, { platform = process.platform, env = process.env, run = spawn, signal } = {}) {
-  if (platform !== 'win32') return Promise.reject(new Error(`On this system set the ${envName(name)} environment variable instead.`));
+  if (platform !== 'win32') return Promise.reject(new Error(setInstead(name)));
   mkdirSync(home, { recursive: true }); const shown = nameShown(user); const file = newFile(home, name); rmSync(file, { force: true });
   return new Promise((resolve, reject) => {
     let out = ''; const fail = () => reject(new Error('Windows could not store that, so nothing was saved.'));
@@ -106,7 +109,7 @@ export function askInBox(home, name, user, { platform = process.platform, env = 
  * Windows on standard input, never on a command line, where other programs could read it.
  */
 export function storeSecret(home, name, value, { platform = process.platform } = {}) {
-  if (platform !== 'win32') throw new Error(`On this system set the ${envName(name)} environment variable instead.`);
+  if (platform !== 'win32') throw new Error(setInstead(name));
   if (typeof value !== 'string' || !value || /[\r\n]/.test(value)) throw new Error('That value cannot be stored.');
   mkdirSync(home, { recursive: true });
   const r = ps('$b = [Console]::In.ReadLine(); $s = ConvertTo-SecureString $b -AsPlainText -Force; ConvertFrom-SecureString $s', `${value}\n`);
@@ -129,8 +132,22 @@ export function readSecret(home, name, { platform = process.platform, env = proc
 /** When the saved secret's file last changed (its change time), or null when there is none. Cheap; starts nothing. */
 export function secretStamp(home, name) { try { return statSync(fileFor(home, name)).ctimeMs; } catch { return null; } }
 
-/** Where a router password waits while the admin name it goes with is being saved. */
+/** How the name begins that a router password waits under while the admin name it goes with is being saved. */
 export const NEW_LOGIN = 'router-login-new';
+/**
+ * A waiting name for one prompt, and no other. Two prompts can be open at once, the box of the setup screens and a typed netmon router-login:
+ * under one shared name the one could move in the password the other had just stored, with its own admin name.
+ * What a prompt that was cut off left behind is removed here. A password waits for a moment only, between the prompt and the move, so one that
+ * is a minute old belongs to no prompt that is still at work. None of them is ever read: only swapSecret() makes one the login.
+ */
+export function newLogin(home) { try { forgetWaiting(home, Date.now() - 60e3); } catch { /* left for the next prompt */ } return `${NEW_LOGIN}-${randomBytes(6).toString('hex')}`; }
+/** Removes every router password that waits, or only those stored before the time `before`. */
+export function forgetWaiting(home, before = Infinity) {
+  for (const n of existsSync(home) ? readdirSync(home) : []) {
+    const f = join(home, n); const at = n.startsWith(NEW_LOGIN) && n.endsWith('.secret') && statSync(f, { throwIfNoEntry: false });
+    if (at && at.mtimeMs < before) rmSync(f, { force: true });
+  }
+}
 /**
  * Puts the secret stored under `from` in the place of `to`, for a password whose name changes with it. The old one is removed first, then `save`
  * keeps the new name, then the new one moves in. So wherever it is cut off, there is no login at all rather than one person's name with

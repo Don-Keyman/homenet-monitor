@@ -157,6 +157,11 @@ test('the demo command takes its address from demoListen alone, and only start a
   const calls = [...src.matchAll(/\bserve\(/g)].map((m) => m.index);
   const owner = (at) => (/async function $/.test(src.slice(Math.max(0, at - 16), at)) ? 'definition' : at > dFrom && at < dTo ? 'demo' : at > sFrom && at < sTo ? 'start' : 'elsewhere');
   assert.deepEqual(calls.map(owner), ['definition', 'demo', 'start']);
+  // The page's "Change setup" button: start() makes what opens setup, with the --bind and --port it was started with, and serve() hands it to the page's server.
+  const start = src.slice(sFrom, sTo);
+  assert.match(start, /const setupOpen = setupOpener\(\{ script: SCRIPT, cwd: APP, args: carryArgs\(\{ bind: given\('bind'\), port: given\('port'\) \}\) \}\);/);
+  assert.match(start, /await serve\(createApp\(.*, setupOpen\);/);
+  assert.match(src, /buildWeb: \(onStop\) => createServer\(app, \{[^\n]*\bsetupOpen\b[^\n]*\}\)/);
 });
 
 test('a first-run mistake is said in plain words: a file that is not there', (t) => {

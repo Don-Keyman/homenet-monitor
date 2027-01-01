@@ -28,7 +28,7 @@ test('the router step names the one thing that is missing, in the order the READ
   const next = (router, facts = {}) => step(setupSteps(cfg({ router }), facts), 'router');
   assert.match(next({}).next, /^netmon setup router /);
   assert.match(next({ web: { enabled: true } }).next, /router\.host/);
-  assert.equal(next({ host: ROUTER }).state, 'off'); assert.match(next({ host: ROUTER }).next, /^netmon setup router /); // also what the README's undo leaves: nothing half done
+  assert.equal(next({ host: ROUTER }).state, 'part'); assert.match(next({ host: ROUTER }).next, /^netmon setup screens, or netmon setup router /); // the setup screens save the address first. The README's undo leaves this too
   assert.equal(next({ host: ROUTER, web: { enabled: true } }).next, 'netmon router-login');
   assert.equal(next({ host: ROUTER, web: { enabled: true } }, { routerLogin: true }).next, 'netmon router-pin --trust');
   const done = next({ host: ROUTER, web: { enabled: true, pin: 'ab'.repeat(32) } }, { routerLogin: true });
@@ -65,6 +65,28 @@ test('reading the gateway is "done" only when the first box looks like one, and 
   const second = gw({ router: { relayTo: 'http://192.168.1.20:8788' } }, { ip: BOX, kind: 'asus' });
   assert.equal(second.state, 'off'); assert.match(second.line, /^Not read from this computer/);
   assert.match(renderSteps(setupSteps(cfg(), {})).join('\n'), /\n {2}\[ on \] Reading the gateway\n/);
+});
+
+// The setup screens save the router's address first and switch the reading on last, after a test sign-in that worked. Stopped anywhere
+// in between, their last screen says the router is half done, so the list in the window says the same.
+test('a router address that is saved while the reading is not on is half done, as the last setup screen says', (t) => {
+  const pin = 'ab'.repeat(32);
+  for (const [router, facts] of [[{ host: ROUTER }, {}], [{ host: ROUTER }, { routerLogin: true }], [{ host: ROUTER, web: { pin } }, { routerLogin: true }]]) {
+    const steps = setupSteps(cfg({ router }), facts);
+    assert.equal(step(steps, 'router').state, 'part'); assert.equal(step(steps, 'router').line, "The router's address is saved, and the reading is not switched on.");
+    assert.match(renderSteps(steps).at(-1), /^One thing is half done: reading the Wi-Fi router's device list\. Next: netmon setup screens, or netmon setup router /);
+    const short = renderSteps(steps, { short: true });
+    assert.ok(short.includes("  [next] Reading the Wi-Fi router's device list")); assert.ok(!short.some((l) => l.startsWith('If your router is an ASUS')), 'no hint to begin what is begun');
+  }
+  // a house whose router list comes another way (fed by another computer here) has switched this off by choice: off as before, nothing half done
+  const fed = setupSteps(cfg({ router: { host: ROUTER, push: { enabled: true } } }), { pushKey: true });
+  assert.equal(step(fed, 'router').state, 'off'); assert.equal(renderSteps(fed).at(-1), 'Nothing is half done.');
+  // what the address screen saves, read by the command. The gateway's address is named, as the screens save it behind a router: left to be
+  // found, the gateway step would be the half-done one on a Windows computer whose first box is not a gateway, and the list would end with that
+  const home = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  assert.match(renderSteps(setupSteps(cfg({ gateway: { host: '192.168.1.254' }, router: { host: ROUTER } }), { firstBox: { ip: ROUTER, kind: 'asus' } })).at(-1), /^One thing is half done: reading the Wi-Fi router's device list\. /);
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ gateway: { host: '192.168.1.254' }, router: { host: '192.168.50.1', web: { pin: null, enabled: false } } }));
+  assert.match(run(home, 'setup', '--status').stdout, /\[next\] Reading the Wi-Fi router's device list\n[\s\S]*\nOne thing is half done: reading the Wi-Fi router's device list\. Next: /);
 });
 
 test('the list setup ends with is short: done is one line, half done is said in full, and what is off is counted', () => {
@@ -171,6 +193,32 @@ test('setup that is broken off leaves no settings file, so the double-click file
   const cmd = readFileSync(new URL('../Home network monitor.cmd', import.meta.url), 'utf8');
   assert.ok(!/[^\r]\n/.test(cmd), 'every line ends the way Windows needs it to');
   assert.match(cmd, /if not exist "%NM_HOME%\\config\.json" goto first\r\n/); assert.match(cmd, /\r\n:first\r\n(rem [^\r]*\r\n)?node bin\\netmon\.js setup screens\r\n/, 'the first double-click opens the screens');
+  // setup that was closed before anything was saved: it says that, and does not go on to the words for a monitor that is set up and not running
+  assert.match(cmd, /setup screens\r\n(rem [^\r]*\r\n)?if not exist "%NM_HOME%\\config\.json" goto unsaved\r\n/);
+  assert.match(cmd, /\r\n:unsaved\r\necho Nothing was saved[^\r]* To run setup, double-click this file again\.\r\npause\r\nexit \/b 1\r\n:down\r\n/);
+});
+
+test('setup screens closed before anything was saved says so in the window, and lists no steps as if setup were done', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const child = spawn(process.execPath, [SCRIPT, 'setup', 'screens', '--screens-port', '0', '--no-open', '--port', '59868'], { env: { ...process.env, NETMON_HOME: home, APPDATA: home } }); t.after(() => child.kill());
+  let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+  const ended = new Promise((resolve) => { child.on('exit', resolve); });
+  while (!/http:\/\/localhost:\d+/.test(out)) { assert.equal(child.exitCode, null, out); await new Promise((r) => { setTimeout(r, 30); }); }
+  await fetch(`http://127.0.0.1:${/http:\/\/localhost:(\d+)/.exec(out)[1]}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); // the screens' own Close setup
+  assert.equal(await ended, 0, out); assert.equal(existsSync(join(home, 'config.json')), false);
+  assert.match(out, /Setup is closed\.\nNothing was saved, so setup is still to be done\. To open it again: node \S*netmon\.js setup screens\n$/);
+  assert.doesNotMatch(out, /Where setup stands|Nothing is half done|Change any of this later/);
+});
+
+// Asking for help is only ever a question: typed after a command it must not run that command.
+test('--help after a command prints the short help and changes nothing', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'netmon-setup-')); t.after(() => rmSync(home, { recursive: true, force: true }));
+  for (const args of [['setup', '--help'], ['setup', '-h'], ['setup', '--page', 'this', '--help'], ['parts', 'off', 'ask', '--help']]) {
+    const r = run(home, ...args);
+    assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /^Home network monitor: one page/); assert.equal(r.stderr, '');
+    assert.doesNotMatch(r.stdout, /Home network monitor setup|Where setup stands|The Ask tab: off/, args.join(' '));
+    assert.equal(existsSync(join(home, 'config.json')), false, `${args.join(' ')} saved nothing`);
+  }
 });
 
 test('setup beside a running monitor says when what was changed takes effect, and only when something was', async (t) => {

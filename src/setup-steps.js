@@ -70,7 +70,10 @@ export function setupSteps(cfg, facts = {}) {
   if (noRouter) add('router', lay.box === 'att' ? 'Reading a router' : title, 'off', lay.box === 'att' ? 'Not in this house: its one box is the gateway.' : 'Not possible yet: this make of router has no reader.', null);
   else if (!web.enabled && !a.host) add('router', title, 'off', 'Not set up. It changes nothing on the router; it saves a login and a certificate fingerprint on this computer.', 'netmon setup router (a walk through the steps; it asks before each one)', true);
   else if (!a.host) add('router', title, 'part', "Switched on, but the router's inside address is not set.", 'set router.host in config.json (monitor stopped)', true);
-  else if (!web.enabled) add('router', title, 'off', "Off. The router's address is saved.", 'netmon setup router (a walk through the steps; it asks before each one)', true);
+  // The setup screens save the address first and switch the reading on last, after a test sign-in that worked. Anywhere in between,
+  // their last screen says half done, so this list says the same. Not where the router's list comes another way: there it is off by choice.
+  else if (!web.enabled && ((a.ssh && a.ssh.enabled) || (a.push && a.push.enabled) || a.relayTo)) add('router', title, 'off', "Off. The router's address is saved.", 'netmon setup router (a walk through the steps; it asks before each one)', true);
+  else if (!web.enabled) add('router', title, 'part', "The router's address is saved, and the reading is not switched on.", 'netmon setup screens, or netmon setup router (a walk through the steps; it asks before each one)', true);
   else if (!facts.routerLogin) add('router', title, 'part', 'Switched on. The router login has not been typed on this computer.', 'netmon router-login', true);
   else if (!web.pin) add('router', title, 'part', "Switched on, login saved. The router's certificate has not been trusted yet.", 'netmon router-pin --trust', true);
   else if (facts.routerStopped) add('router', title, 'part', 'The router did not accept the saved login, so the monitor has stopped trying.', "sign in to the router's own page in a browser to check the name and the password, sign out there, then netmon router-login", true);
